@@ -129,11 +129,12 @@ function seedShop(tenant, products) {
       );
       for (const line of lines) {
         db.run(
-          `INSERT INTO order_items (id, order_id, tenant_id, product_id, name, unit_price, quantity, line_total)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO order_items (id, order_id, tenant_id, product_id, name, unit_price, quantity, line_total, unit_cost)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             `itm_demo_${orderId.slice(-8)}_${line.product.id.slice(-2)}_${line.qty}`,
-            orderId, tenant.id, line.product.id, line.product.name, line.product.price, line.qty, line.product.price * line.qty
+            orderId, tenant.id, line.product.id, line.product.name, line.product.price, line.qty,
+            line.product.price * line.qty, line.product.cost
           ]
         );
       }
@@ -176,6 +177,13 @@ function main() {
     if (!tenant) continue;
     const products = seedCatalogue(tenant);
     seedShop(tenant, products);
+    // A line written before the cost column was filled in would make the profit
+    // card read zero, so the demo shops' lines are given their cost every run.
+    db.run(
+      `UPDATE order_items SET unit_cost = (SELECT p.cost FROM products p WHERE p.id = order_items.product_id)
+        WHERE tenant_id = ? AND unit_cost IS NULL AND product_id IS NOT NULL`,
+      [tenant.id]
+    );
     const counts = {
       products: db.get('SELECT count(*) AS c FROM products WHERE tenant_id = ?', [tenant.id]).c,
       orders: db.get('SELECT count(*) AS c FROM orders WHERE tenant_id = ?', [tenant.id]).c,
