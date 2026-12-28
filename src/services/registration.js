@@ -346,6 +346,16 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
     if (mode !== 'none' && mode !== 'active') {
       billing.recordTrialClaim({ tenantId, phone: request.phone, email: request.email, source: trialBlocked ? 'founder_override' : 'registration' });
     }
+    // A store customer's address is a shop from the first minute: without a
+    // store row the link he is handed answers 404 until he opens the settings.
+    if (system === 'store' || system === 'business') {
+      try {
+        require('./store').ensureStore(tenantId);
+      } catch (err) {
+        // The account is still correct without it; the store row is created the
+        // first time the merchant opens the store, as it always was.
+      }
+    }
     db.run(
       `UPDATE registration_requests SET status = 'approved', reviewed_by = ?, reviewed_at = ?, tenant_id = ?, review_note = ?, updated_at = ? WHERE id = ?`,
       [actor ? actor.id : null, now, tenantId, options.note || null, now, requestId]
