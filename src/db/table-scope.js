@@ -32,7 +32,7 @@ const TENANT = [
   'orders', 'order_items', 'order_status_history',
   'order_returns', 'order_return_items',
   'store_customers', 'store_settings', 'coupons', 'carts', 'cart_items',
-  'customer_threads', 'customer_messages',
+  'customer_threads', 'customer_messages', 'support_tickets', 'support_messages',
   'shipping_branches',
   'shipping_pickups',
   'warehouses', 'inventory_levels', 'inventory_movements',
