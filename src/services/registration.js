@@ -286,7 +286,7 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
        VALUES (?, ?, ?, 'owner', 'active', ?, ?)`,
       [security.randomId('mem'), tenantId, userId, now, now]
     );
-    const branding = defaultBranding(request.company_name);
+    const branding = defaultBranding(tenantName);
     db.run(
       `INSERT INTO tenant_branding (tenant_id, display_name, logo_url, color_primary, color_secondary, color_accent, contact_email, contact_phone, address, updated_at)
        VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
