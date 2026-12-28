@@ -145,22 +145,14 @@ router.use((req, res, next) => {
   // include it. A Basic store never reaches a coupon screen it cannot use.
   const planSections = require('../services/plan-sections');
   const section = planSections.sectionFor(fullPath);
-  if (section && planSections.simplePanel(req.tenant.id) && !planSections.simplePanelAllows(req.tenant.id, section)) {
-    return errorView.send(res, 403, {
-      titleAr: 'القسم ده في باقة أعلى',
-      titleEn: 'This section needs a higher plan',
-      messageAr: 'القسم ده مش ضمن باقتك الحالية. تقدر ترقّي الباقة من صفحة الاشتراك وتفتحه فورًا.',
-      messageEn: 'This section is not part of your current plan. Upgrade from the subscription page to open it.'
-    });
-  }
-  const feature = planSections.featureFor(fullPath);
-  if (feature && !planSections.allows(req.tenant.id, feature)) {
-    return errorView.send(res, 403, {
-      titleAr: 'القسم ده في باقة أعلى',
-      titleEn: 'This section needs a higher plan',
-      messageAr: 'القسم ده مش ضمن باقتك الحالية. تقدر ترقّي الباقة من صفحة الاشتراك وتفتحه فورًا.',
-      messageEn: 'This section is not part of your current plan. Upgrade from the subscription page to open it.'
-    });
+  // The plan decides for the owner; staff permissions are RBAC's own question and
+  // are answered where they are enforced, not by redirecting them home.
+  const isOwner = !req.membership || req.membership.role_key === 'owner';
+  if (isOwner && req.method === 'GET' && section && planSections.simplePanel(req.tenant.id) && !planSections.simplePanelAllows(req.tenant.id, section)) {
+    // A page the plan does not open sends the merchant home rather than to an
+    // error page, with the reason in the flash.
+    if (req.flash) req.flash('error', bi(req.locale, 'القسم ده مش ضمن باقتك الحالية. تقدر ترقّي من صفحة الاشتراك.', 'That section is not in your current plan. Upgrade from the subscription page.'));
+    return res.redirect(303, '/app');
   }
   return next();
 });
@@ -591,7 +583,8 @@ router.get('/', async (req, res, next) => {
     // Store plans run the simple panel: the shop link, the count, the plan and
     // the three actions. The full workspace belongs to the higher plans.
     const planSections = require('../services/plan-sections');
-    if (planSections.simplePanel(result.body.tenant.id)) {
+    const holdsStore = Array.isArray(ctx.modules) && ctx.modules.includes('store');
+    if (holdsStore && planSections.simplePanel(result.body.tenant.id)) {
       return res.type('html').send(
         views.storeSimplePanel(ctx, {
           store: storeResult && storeResult.status === 200 ? storeResult.body : null,
