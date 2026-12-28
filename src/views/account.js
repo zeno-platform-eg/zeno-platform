@@ -29,6 +29,62 @@ const CATALOGUE = [
   { system: 'ship', ar: 'شحن', en: 'Ship', descAr: 'شحنات ومندوبين وتحصيل الدفع عند الاستلام', descEn: 'Shipments, couriers and cash on delivery' }
 ];
 
+/**
+ * The client's account with the platform, kept deliberately small.
+ *
+ * One calm page that answers two questions and nothing else: what did I buy
+ * from them, and where is my system. No dashboard, no tabs, no tiles, no
+ * settings — the system itself lives on its own link, not here.
+ */
+function clientAccount(page, ctx, { systems = [] } = {}) {
+  const locale = ctx.locale;
+  const chip = (row) => CHIPS[row.sub_status] || { tone: 'badge-muted', ar: 'من غير اشتراك', en: 'No subscription' };
+  const startsAt = (row) => row.sub_started_at || row.created_at || null;
+  const endsAt = (row) => row.trial_ends_at || row.current_period_end || null;
+  const cards = systems.length
+    ? systems
+        .map((row) => {
+          const state = chip(row);
+          const saved = String(row.client_link || '').trim();
+          return `<div class="panel">
+      <div class="panel-head"><h2>${esc(row.name)}</h2><span class="badge ${state.tone}">${esc(bi(locale, state.ar, state.en))}</span></div>
+      <div class="detail-grid">
+        <div class="detail"><span>${esc(bi(locale, 'الباقة', 'Plan'))}</span><strong>${esc((locale === 'en' ? row.plan_name_en : row.plan_name_ar) || '—')}</strong></div>
+        <div class="detail"><span>${esc(bi(locale, 'بدأ في', 'Started'))}</span><strong>${esc(date(startsAt(row), locale))}</strong></div>
+        <div class="detail"><span>${esc(bi(locale, 'ينتهي في', 'Ends'))}</span><strong>${esc(endsAt(row) ? date(endsAt(row), locale) : bi(locale, 'مفتوح', 'Open'))}</strong></div>
+      </div>
+      ${saved
+        ? `<div class="copy-row">
+        <a class="btn btn-primary" href="${attr(saved)}">${esc(bi(locale, 'افتح نظامك', 'Open your system'))}</a>
+        <form method="post" action="/app/account/link" class="inline-form">
+          <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+          <input type="hidden" name="tenant_id" value="${attr(row.id)}">
+          <input type="hidden" name="url" value="">
+          <button class="btn btn-ghost btn-sm" type="submit">${esc(bi(locale, 'غيّر اللينك', 'Change the link'))}</button>
+        </form>
+      </div>`
+        : `<form method="post" action="/app/account/link">
+        <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+        <input type="hidden" name="tenant_id" value="${attr(row.id)}">
+        <label class="field">
+          <span class="field-label">${esc(bi(locale, 'لينك نظامك', 'Your system link'))}</span>
+          <input type="url" name="url" placeholder="https://" dir="ltr" required>
+          <span class="field-hint">${esc(bi(locale, 'الصق اللينك اللي وصلك واحفظه هنا عشان تلاقيه في أي وقت.', 'Paste the link you were given and save it here, so you always know where it is.'))}</span>
+        </label>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'احفظ اللينك', 'Save the link'))}</button></div>
+      </form>`}
+    </div>`;
+        })
+        .join('')
+    : `<div class="panel"><div class="empty">${esc(bi(locale, 'مفيش نظام على حسابك لسه.', 'No system on your account yet.'))}</div></div>`;
+  const body = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'اللي عندك', 'What you hold'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'نظامك بتفتحه من رابطه الخاص. اللينك بتاعك انت اللي بتحفظه هنا.', 'Your system opens from its own link, and the link is yours to keep here.'))}</p>
+  </div>
+  ${cards}`;
+  return page(ctx, { title: bi(locale, 'حسابي', 'My account'), active: 'account', body });
+}
+
 function accountHome(page, ctx, { systems = [], invoices = [], plans = [] } = {}) {
   const locale = ctx.locale;
   const user = ctx.user || {};
@@ -150,4 +206,4 @@ function accountHome(page, ctx, { systems = [], invoices = [], plans = [] } = {}
   return page(ctx, { title: bi(locale, 'حسابي', 'My account'), active: 'account', body });
 }
 
-module.exports = { accountHome };
+module.exports = { accountHome, clientAccount };
