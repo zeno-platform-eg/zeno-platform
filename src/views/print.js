@@ -89,6 +89,7 @@ function invoiceA4({ locale, store, branding, tenantId, order }) {
     <div><span>${esc(bi(locale, 'المجموع', 'Subtotal'))}</span><strong>${esc(money(order.subtotal))}</strong></div>
     <div><span>${esc(bi(locale, 'الشحن', 'Shipping'))}</span><strong>${esc(money(order.shipping_fee))}</strong></div>
     ${order.discount ? `<div><span>${esc(bi(locale, 'الخصم', 'Discount'))}${order.discount_kind === 'percent' ? ` (${order.discount_value}%)` : ''}</span><strong>-${esc(money(order.discount))}</strong></div>` : ''}
+    ${order.tax ? `<div><span>${esc(bi(locale, 'الضريبة', 'Tax'))}${order.tax_rate ? ` (${order.tax_rate}%)` : ''}</span><strong>${esc(money(order.tax))}</strong></div>` : ''}
     <div class="print-grand"><span>${esc(bi(locale, 'الإجمالي', 'Total'))}</span><strong>${esc(money(order.total))}</strong></div>
   </div>
   <p class="print-small print-foot">${esc(bi(locale, 'الدفع عند الاستلام. الأسعار بالجنيه المصري.', 'Cash on delivery. Prices in Egyptian pounds.'))}</p>`;
