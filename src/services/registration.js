@@ -15,6 +15,7 @@ const plans = require('./plans');
 const subscriptions = require('./subscriptions');
 const notifications = require('./notifications');
 const tokens = require('./tokens');
+const accessLinks = require('./accessLinks');
 const config = require('../config');
 
 function reference() {
@@ -224,6 +225,37 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
     plans.defaultPlanForSystem(request.requested_system);
   if (!plan) throw new Error('No plan available for the requested system');
 
+  // The system the Founder approves is the system whose address the customer is
+  // handed, so the chosen system and the chosen plan have to agree.
+  const system = accessLinks.family(options.system || request.requested_system || plan.system);
+  if (!system) throw new Error('Choose the system this customer is buying');
+  if (accessLinks.family(plan.system) !== system) throw new Error('The plan does not belong to the chosen system');
+
+  // What the Founder decided on the approval screen. Anything he leaves out
+  // falls back to what the customer wrote in the request.
+  const storeName = validate.text(options.name, { max: 120 }) || request.company_name;
+  const ownerEmail = String(options.ownerEmail || request.email || '').trim();
+  const ownerEmailNormalized = ownerEmail.toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ownerEmailNormalized)) throw new Error('The owner email is not valid');
+  const ownerName = validate.text(options.ownerName, { max: 120 }) || request.full_name;
+
+  const minLen = Number(settings.get('security.password_min_length', 10));
+  let password = String(options.password || '');
+  let generatedPassword = null;
+  if (!password) {
+    generatedPassword = security.generatePassword(14);
+    password = generatedPassword;
+  } else {
+    const problems = security.passwordProblems(password, { email: ownerEmail, name: ownerName, minLength: minLen });
+    if (problems.length) throw new Error(problems[0]);
+  }
+  const passwordHash = await security.hashPassword(password);
+
+  // Only a file this platform stored: the logo field arrives from a form, and a
+  // form field must never become an arbitrary address on the customer's page.
+  const logoRaw = String(options.logoUrl || '').trim();
+  const logoUrl = logoRaw && /^\/assets\/uploads\/[A-Za-z0-9._\/-]+$/.test(logoRaw) ? logoRaw : null;
+
   const billing = require('./billing');
   const trialSetting = options.trial || {};
   const trialEnabled = settings.get('trial.enabled', true);
@@ -251,16 +283,17 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
   const now = new Date().toISOString();
   const tenantId = security.randomId('tnt');
   const userId = security.randomId('usr');
-  const slug = uniqueSlug(request.company_name);
+  const slug = uniqueSlug(storeName);
+  const access = accessLinks.forSystem({ slug, system });
 
-  const existingUser = db.get('SELECT * FROM users WHERE email_normalized = ?', [request.email_normalized]);
+  const existingUser = db.get('SELECT * FROM users WHERE email_normalized = ?', [ownerEmailNormalized]);
   if (existingUser) throw new Error('A user with this email already exists');
 
   db.tx(() => {
     db.run(
       `INSERT INTO users (id, email, email_normalized, phone, full_name, password_hash, status, is_platform, locale, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, 'active', 0, 'ar', ?, ?)`,
-      [userId, request.email, request.email_normalized, request.phone, request.full_name, request.password_hash, now, now]
+      [userId, ownerEmail, ownerEmailNormalized, request.phone, ownerName, passwordHash, now, now]
     );
     db.run(
       `INSERT INTO tenants (id, slug, name, status, business_activity, business_description, country, city, owner_user_id, access_url, created_at, activated_at, updated_at)
@@ -268,13 +301,13 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
       [
         tenantId,
         slug,
-        request.company_name,
+        storeName,
         request.business_activity,
         request.business_description,
         request.country,
         request.city,
         userId,
-        `${config.publicBaseUrl}/${slug}/app`,
+        access.url,
         now,
         now,
         now
@@ -285,17 +318,18 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
        VALUES (?, ?, ?, 'owner', 'active', ?, ?)`,
       [security.randomId('mem'), tenantId, userId, now, now]
     );
-    const branding = defaultBranding(request.company_name);
+    const branding = defaultBranding(storeName);
     db.run(
       `INSERT INTO tenant_branding (tenant_id, display_name, logo_url, color_primary, color_secondary, color_accent, contact_email, contact_phone, address, updated_at)
-       VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         tenantId,
         branding.displayName,
+        logoUrl,
         branding.colorPrimary,
         branding.colorSecondary,
         branding.colorAccent,
-        request.email,
+        ownerEmail,
         validate.displayPhone(request.phone),
         request.city,
         now
@@ -306,6 +340,7 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
       plan,
       mode: mode === 'none' ? 'none' : mode === 'active' ? 'active' : 'trial',
       trialDays,
+      months: mode === 'active' ? Number(options.months || 1) : null,
       actorId: actor ? actor.id : null
     });
     if (mode !== 'none' && mode !== 'active') {
@@ -325,7 +360,7 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
     tenantId,
     templateKey: 'registration.approved',
     locale: 'ar',
-    vars: { company: request.company_name }
+    vars: { company: storeName }
   });
   if (mode === 'trial') {
     notifications.notify({
@@ -345,7 +380,7 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
     tenantId,
     templateKey: 'tenant.activated',
     locale: 'ar',
-    vars: { company: request.company_name, url: `${config.publicBaseUrl}/${slug}/app` }
+    vars: { company: storeName, url: access.url }
   });
 
   if (trialBlocked && trialBlocked.blocked) {
@@ -365,10 +400,28 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
     entityType: 'registration_request',
     entityId: requestId,
     tenantId,
-    meta: { tenantId, userId, plan: plan.code, trial: mode === 'trial' ? trialDays : mode, trialOverride: trialBlocked && trialBlocked.overridden }
+    meta: { tenantId, userId, plan: plan.code, system, accessUrl: access.url, trial: mode === 'trial' ? trialDays : mode, trialOverride: trialBlocked && trialBlocked.overridden }
   });
 
-  return { tenantId, userId, slug, setupUrl, plan: plan.code, trial: mode === 'trial' ? trialDays : null, trialBlocked: trialBlocked ? trialBlocked.reason : null };
+  return {
+    tenantId,
+    userId,
+    slug,
+    storeName,
+    ownerEmail,
+    system,
+    accessUrl: access.url,
+    accessPath: access.path,
+    accessLabelAr: access.labelAr,
+    accessLabelEn: access.labelEn,
+    setupUrl,
+    // Returned once, to the Founder: it is never stored in the clear.
+    password: generatedPassword,
+    plan: plan.code,
+    trial: mode === 'trial' ? trialDays : null,
+    months: mode === 'active' ? Number(options.months || 1) : null,
+    trialBlocked: trialBlocked ? trialBlocked.reason : null
+  };
 }
 
 function reject({ requestId, actor, req, note }) {

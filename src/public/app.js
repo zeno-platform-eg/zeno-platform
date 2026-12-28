@@ -116,3 +116,43 @@ document.querySelectorAll('[data-upload]').forEach(function (box) {
   document.querySelectorAll('.nav-item').forEach(function (item) { item.addEventListener('click', close); });
   document.addEventListener('keydown', function (event) { if (event.key === 'Escape') close(); });
 })();
+
+// Approving a request: the address the customer is handed follows the system,
+// and the plan list only offers plans from that system's family. The same rule
+// is enforced on the server; this only stops him picking a mismatch.
+document.querySelectorAll('[data-approval-form]').forEach(function (form) {
+  var select = form.querySelector('[data-system-select]');
+  var preview = form.querySelector('[data-access-preview]');
+  var label = form.querySelector('[data-access-label]');
+  var planSelect = form.querySelector('[data-plan-select]');
+  if (!select) return;
+  var links = {};
+  try {
+    links = JSON.parse(form.getAttribute('data-links') || '{}');
+  } catch (err) {
+    links = {};
+  }
+  function sync() {
+    var key = select.value;
+    var link = links[key];
+    if (link && preview) preview.textContent = link.path;
+    if (link && label) label.textContent = document.documentElement.lang === 'en' ? link.labelEn : link.labelAr;
+    if (!planSelect) return;
+    Array.prototype.forEach.call(planSelect.options, function (option) {
+      var match = option.getAttribute('data-system') === key;
+      option.hidden = !match;
+      option.disabled = !match;
+    });
+    var current = planSelect.options[planSelect.selectedIndex];
+    if (!current || current.disabled) {
+      for (var i = 0; i < planSelect.options.length; i++) {
+        if (!planSelect.options[i].disabled) {
+          planSelect.selectedIndex = i;
+          break;
+        }
+      }
+    }
+  }
+  select.addEventListener('change', sync);
+  sync();
+});

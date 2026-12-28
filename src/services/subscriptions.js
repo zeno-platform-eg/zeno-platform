@@ -51,7 +51,7 @@ function recordEvent({ subscriptionId, tenantId, event, fromStatus = null, toSta
  * Create the first subscription for a tenant.
  * mode: 'trial' | 'active' | 'none'
  */
-function createForTenant({ tenantId, plan, mode, trialDays, actorId = null, priceAmount = null, billingCycle = 'monthly' }) {
+function createForTenant({ tenantId, plan, mode, trialDays, actorId = null, priceAmount = null, billingCycle = 'monthly', months = null }) {
   const now = new Date();
   const id = security.randomId('sub');
   let status = 'active';
@@ -70,8 +70,10 @@ function createForTenant({ tenantId, plan, mode, trialDays, actorId = null, pric
     status = 'pending';
     startedAt = null;
   } else if (mode === 'active') {
-    const months = billingCycle === 'annual' ? 12 : 1;
-    periodEnd = new Date(now.getTime() + months * 30 * 86400_000).toISOString();
+    // The Founder sets the length at approval: any number of months, or the
+    // plan's own cycle when he leaves it alone.
+    const count = months ? Math.max(1, Math.min(60, Number(months))) : billingCycle === 'annual' ? 12 : 1;
+    periodEnd = new Date(now.getTime() + count * 30 * 86400_000).toISOString();
   }
 
   const price = priceAmount === null ? (billingCycle === 'annual' ? plan.price_annual : plan.price_monthly) : Number(priceAmount);

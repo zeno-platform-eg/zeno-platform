@@ -400,7 +400,7 @@ def({
   permission: 'control.registrations.review',
   csrf: true,
   idempotent: true,
-  body: { plan_code: 'string', trial_mode: 'default | none | custom', trial_days: 'number', note: 'string' },
+  body: { plan_code: 'string', system: 'store | seller | ship | business', name: 'string', logo_url: 'string', owner_email: 'string', owner_name: 'string', password: 'string', months: 'number', trial_mode: 'default | none | custom | active', trial_days: 'number', note: 'string' },
   handler: async (ctx) => {
     try {
       const result = await registration.approve({
@@ -409,6 +409,13 @@ def({
         req: ctx.req,
         options: {
           planCode: ctx.body.plan_code,
+          system: ctx.body.system,
+          name: ctx.body.name,
+          logoUrl: ctx.body.logo_url,
+          ownerEmail: ctx.body.owner_email,
+          ownerName: ctx.body.owner_name,
+          password: ctx.body.password,
+          months: ctx.body.months,
           trial: { mode: ctx.body.trial_mode, days: ctx.body.trial_days },
           note: ctx.body.note
         }

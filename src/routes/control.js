@@ -9,8 +9,38 @@ const publicViews = require('../views/public');
 const errorView = require('../views/error');
 const page = require('./pageContext');
 const { t, bi } = require('../core/i18n');
+const accessLinks = require('../services/accessLinks');
+const registrationService = require('../services/registration');
+const nodeFs = require('node:fs');
+const nodePath = require('node:path');
+const security = require('../core/security');
 
 const router = express.Router();
+
+/**
+ * The logo the Founder uploads while approving.
+ *
+ * The browser posts the file itself as the request body with its own image
+ * content type, exactly like the store's media uploads, so there is no multipart
+ * parser to get wrong. The CSRF token travels in the x-csrf-token header because
+ * this runs before the form-body CSRF middleware, which needs a parsed form.
+ */
+const LOGO_ROOT = nodePath.join(__dirname, '..', 'public', 'uploads', 'control');
+const LOGO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+router.post('/registrations/:id/logo', express.raw({ type: Object.keys(LOGO_TYPES), limit: '7mb' }), (req, res) => {
+  if (!req.user || !req.user.isPlatform) return res.status(401).json({ error: 'sign in again' });
+  if (!req.session || req.headers['x-csrf-token'] !== req.session.csrfToken) {
+    return res.status(403).json({ error: 'reload the page and try again' });
+  }
+  const ext = LOGO_TYPES[String(req.headers['content-type'] || '').split(';')[0].trim()];
+  if (!ext) return res.status(400).json({ error: 'only JPEG, PNG or WebP images are accepted' });
+  if (!req.body || !req.body.length) return res.status(400).json({ error: 'the file arrived empty' });
+  if (req.body.length > 6 * 1024 * 1024) return res.status(400).json({ error: 'the image is larger than 6 MB' });
+  nodeFs.mkdirSync(LOGO_ROOT, { recursive: true });
+  const name = `${String(req.params.id).replace(/[^A-Za-z0-9_-]/g, '')}-${security.randomToken(6)}.${ext}`;
+  nodeFs.writeFileSync(nodePath.join(LOGO_ROOT, name), req.body);
+  return res.json({ url: `/assets/uploads/control/${name}` });
+});
 
 router.use(sessions.load('control'));
 router.use((req, res, next) => {
@@ -319,14 +349,22 @@ router.get('/registrations/:id', async (req, res, next) => {
       });
     }
     const ctx = await page.ctxFor(req);
+    // The address this approval will hand over, for every system it could be,
+    // built from the store name as it stands. The Founder sees the exact link
+    // before he approves, and the stored one after.
+    const prospectiveSlug = registrationService.uniqueSlug(detail.body.request.company_name);
     res.type('html').send(
       views.registrationDetail(ctx, {
         request: detail.body.request,
         plans: plansRes.body.plans,
+        accessOptions: accessLinks.optionsForSlug(prospectiveSlug),
         defaults: {
           planCode: detail.body.defaults.plan_code,
           trialMode: detail.body.defaults.trial_mode,
-          trialDefaultDays: detail.body.defaults.trial_default_days
+          trialDefaultDays: detail.body.defaults.trial_default_days,
+          // The system the customer asked for decides the default, and with it
+          // the address the approval hands over.
+          system: accessLinks.family(detail.body.request.requested_system) || 'business'
         }
       })
     );
@@ -350,7 +388,16 @@ function reviewAction(path, successKey) {
         return res.redirect(303, `/control/registrations/${req.params.id}`);
       }
       if (path === '/approve') {
-        http.setFlash(res, { type: 'ok', message: t(req.locale, successKey), setupUrl: result.body.setupUrl });
+        http.setFlash(res, {
+          type: 'ok',
+          message: t(req.locale, successKey),
+          setupUrl: result.body.setupUrl,
+          accessUrl: result.body.accessUrl,
+          accessLabelAr: result.body.accessLabelAr,
+          accessLabelEn: result.body.accessLabelEn,
+          ownerEmail: result.body.ownerEmail,
+          password: result.body.password || null
+        });
         return res.redirect(303, `/control/tenants/${result.body.tenantId}`);
       }
       http.setFlash(res, { type: 'ok', message: t(req.locale, successKey) });
@@ -451,6 +498,15 @@ router.get('/tenants/:id', async (req, res, next) => {
       views.tenantDetail(ctx, {
         detail: result.body,
         setupLink: flash.setupUrl || null,
+        access: flash.accessUrl
+          ? {
+              url: flash.accessUrl,
+              labelAr: flash.accessLabelAr,
+              labelEn: flash.accessLabelEn,
+              ownerEmail: flash.ownerEmail,
+              password: flash.password || null
+            }
+          : null,
         database: dbState.status === 200 ? dbState.body : null, modules: require('../services/modules').listFor(req.params.id) })
     );
   } catch (err) {

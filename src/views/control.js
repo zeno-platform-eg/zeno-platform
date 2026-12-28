@@ -314,13 +314,35 @@ function pager(locale, current, pages, href) {
   return `<div class="pager">${links.join('')}</div>`;
 }
 
-function registrationDetail(ctx, { request, plans, defaults }) {
+function registrationDetail(ctx, { request, plans, defaults, accessOptions = [] }) {
   const locale = ctx.locale;
   const reviewable = ['pending', 'info_requested'].includes(request.status);
   const planOptions = plans.map((p) => ({
     value: p.code,
     label: `${locale === 'en' ? p.name_en : p.name_ar} — ${money(p.price_monthly, p.currency)}/${bi(locale, 'شهر', 'mo')}`
   }));
+  // The composite plans are one family, so the filter on the plan list is the
+  // same rule the server applies when it validates the approval.
+  const planFamily = (system) =>
+    ['business', 'business_pro', 'enterprise'].includes(system) ? 'business' : system;
+  const links = {};
+  for (const option of accessOptions) links[option.key] = option;
+  const logoUpload = `<div class="upload-field field" data-upload data-action="/control/registrations/${attr(request.id)}/logo">
+    <span class="field-label">${esc(bi(locale, 'لوجو المتجر', 'Store logo'))}</span>
+    <div class="upload-row">
+      <img class="upload-preview upload-empty" data-upload-preview data-empty="1" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="">
+      <div class="upload-actions">
+        <input type="hidden" name="logo_url" value="" data-upload-value>
+        <input type="hidden" value="${attr(ctx.csrf || '')}" data-upload-csrf>
+        <label class="file-btn">
+          <input type="file" class="file-native" accept="image/png,image/jpeg,image/webp" data-upload-input>
+          <span class="file-btn-text">${esc(bi(locale, 'اختر صورة', 'Choose a picture'))}</span>
+        </label>
+        <span class="file-name" data-upload-name>${esc(bi(locale, 'مفيش ملف مختار', 'No file chosen'))}</span>
+        <span class="upload-status" data-upload-status>${esc(bi(locale, 'PNG أو JPG أو WebP، لحد ٦ ميجا.', 'PNG, JPG or WebP, up to 6 MB.'))}</span>
+      </div>
+    </div>
+  </div>`;
 
   const info = `<div class="detail-grid">
     <div class="detail"><span>${esc(bi(locale, 'الشركة', 'Company'))}</span><strong>${esc(request.company_name)}</strong></div>
@@ -337,27 +359,45 @@ function registrationDetail(ctx, { request, plans, defaults }) {
   ${request.review_note ? `<div class="alert alert-warn u-7">${esc(request.review_note)}</div>` : ''}`;
 
   const approveForm = reviewable
-    ? `<form method="post" action="/control/registrations/${attr(request.id)}/approve" class="panel">
+    ? `<form method="post" action="/control/registrations/${attr(request.id)}/approve" class="panel" data-approval-form data-links="${attr(JSON.stringify(links))}">
         ${csrfInput(ctx.csrf)}
         <div class="panel-head"><h2>${esc(bi(locale, 'الموافقة وإنشاء الحساب', 'Approve and create the tenant'))}</h2></div>
-        <p class="muted">${esc(bi(locale, 'الموافقة بتنشئ العميل وحساب المالك والاشتراك والهوية في خطوة واحدة.', 'Approval creates the tenant, the owner account, the subscription and the branding in one step.'))}</p>
+        <p class="muted">${esc(bi(locale, 'الموافقة بتنشئ العميل وحساب المالك والاشتراك والهوية في خطوة واحدة، والرابط اللي بيتسلم بيتحدد حسب النظام اللي تختاره.', 'Approval creates the tenant, the owner account, the subscription and the branding in one step, and the link the customer is handed follows the system you choose.'))}</p>
         <div class="form-grid">
-          ${field({ name: 'plan_code', label: t(locale, 'label.plan'), type: 'select', value: defaults.planCode, options: planOptions, locale })}
+          <label class="field"><span class="field-label">${esc(bi(locale, 'النظام المطلوب', 'The system being approved'))}</span>
+            <select class="input" name="system" data-system-select>
+              ${accessOptions.map((o) => `<option value="${attr(o.key)}"${o.key === defaults.system ? ' selected' : ''}>${esc(locale === 'en' ? o.labelEn : o.labelAr)}</option>`).join('')}
+            </select>
+            <span class="field-hint">${esc(bi(locale, 'الرابط بيتغير مع النظام، والباقة لازم تكون من نفس النظام.', 'The link follows this choice, and the plan has to belong to the same system.'))}</span>
+          </label>
+          ${field({ name: 'name', label: bi(locale, 'اسم المتجر', 'Store name'), value: request.company_name, required: true, hint: bi(locale, 'الاسم اللي هيظهر للعميل، ومنه بيتولد الرابط.', 'The name the customer sees; the address is built from it.'), locale })}
+          ${field({ name: 'owner_name', label: bi(locale, 'اسم صاحب الحساب', 'Owner name'), value: request.full_name, locale })}
+          ${field({ name: 'owner_email', label: bi(locale, 'بريد الدخول', 'Sign-in email'), type: 'email', value: request.email, required: true, hint: bi(locale, 'ده اللي العميل بيدخل بيه.', 'This is what the customer signs in with.'), locale })}
+          ${field({ name: 'password', label: bi(locale, 'كلمة المرور', 'Password'), value: '', hint: bi(locale, 'سيّبها فاضية وأنا أطلّع واحدة قوية وأعرضها لك مرة واحدة بعد الموافقة.', 'Leave it empty and I will generate a strong one and show it to you once after approval.'), locale })}
+          <label class="field"><span class="field-label">${esc(t(locale, 'label.plan'))}</span>
+            <select class="input" name="plan_code" data-plan-select>
+              ${plans.map((p) => `<option value="${attr(p.code)}" data-system="${attr(planFamily(p.system))}"${p.code === defaults.planCode ? ' selected' : ''}>${esc(`${locale === 'en' ? p.name_en : p.name_ar} — ${money(p.price_monthly, p.currency)}/${bi(locale, 'شهر', 'mo')}`)}</option>`).join('')}
+            </select>
+          </label>
           ${field({
             name: 'trial_mode',
-            label: t(locale, 'label.trial'),
+            label: bi(locale, 'نوع الاشتراك', 'Subscription type'),
             type: 'select',
             value: defaults.trialMode,
             options: [
-              { value: 'default', label: `${bi(locale, 'التجربة الافتراضية', 'Default trial')} (${defaults.trialDefaultDays} ${bi(locale, 'يوم', 'days')})` },
-              { value: 'none', label: bi(locale, 'بدون تجربة', 'No trial') },
-              { value: 'custom', label: bi(locale, 'مدة مخصصة', 'Custom length') }
+              { value: 'default', label: `${bi(locale, 'تجربة افتراضية', 'Default trial')} (${defaults.trialDefaultDays} ${bi(locale, 'يوم', 'days')})` },
+              { value: 'custom', label: bi(locale, 'تجربة بمدة مخصصة', 'Trial, custom length') },
+              { value: 'active', label: bi(locale, 'مدفوع — اشتراك شغال', 'Paid — running subscription') },
+              { value: 'none', label: bi(locale, 'من غير تجربة ولا تفعيل', 'No trial, not activated') }
             ],
             locale
           })}
-          ${field({ name: 'trial_days', label: t(locale, 'label.trial_days'), type: 'number', value: '', hint: bi(locale, 'تُستخدم لو اخترت مدة مخصصة', 'Used only for a custom length'), locale })}
+          ${field({ name: 'trial_days', label: bi(locale, 'أيام التجربة', 'Trial days'), type: 'number', value: '', hint: bi(locale, 'تُستخدم لو اخترت مدة مخصصة.', 'Used only for a custom trial.'), locale })}
+          ${field({ name: 'months', label: bi(locale, 'مدة الاشتراك المدفوع (شهور)', 'Paid subscription length (months)'), type: 'number', value: '1', hint: bi(locale, 'تُستخدم لو اخترت «مدفوع».', 'Used only for a paid subscription.'), locale })}
           <div class="span-2">${field({ name: 'note', label: t(locale, 'label.note'), value: '', locale })}</div>
+          <div class="span-2">${logoUpload}</div>
         </div>
+        <div class="detail u-7"><span>${esc(bi(locale, 'الرابط اللي هيتسلم للعميل', 'The link the customer will be handed'))}</span><strong class="mono" dir="ltr" data-access-preview>${esc(links[defaults.system] ? links[defaults.system].path : '')}</strong><br><span class="muted" data-access-label>${esc(links[defaults.system] ? (locale === 'en' ? links[defaults.system].labelEn : links[defaults.system].labelAr) : '')}</span></div>
         <div class="form-actions">
           <button class="btn btn-primary" type="submit">${esc(t(locale, 'btn.approve'))}</button>
         </div>
@@ -513,7 +553,7 @@ function eventLabel(locale, key) {
   }[key] || bi(locale, 'تحديث على الاشتراك', 'Subscription update'));
 }
 
-function tenantDetail(ctx, { detail, setupLink, database = null, modules = [] }) {
+function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], access = null }) {
   const locale = ctx.locale;
   const { tenant, owner, branding, subscription, events, members, notifications, audit, entitlements, registration } = detail;
   /**
@@ -547,7 +587,7 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [] })
     })()}
     <div class="detail"><span>${esc(bi(locale, 'واتساب', 'WhatsApp'))}</span><strong>${owner && owner.phone ? `<a class="mono" dir="ltr" href="https://wa.me/${attr(String(owner.phone).replace(/[^0-9]/g, ''))}" target="_blank" rel="noopener">${esc(owner.phone)}</a>` : esc('—')}</strong></div>
     <div class="detail"><span>${esc(bi(locale, 'رقم الطلب', 'Request ref'))}</span><strong class="mono">${esc(registration ? registration.reference : '—')}</strong></div>
-    <div class="detail"><span>${esc(bi(locale, 'رابط الدخول', 'Access URL'))}</span><strong class="mono" dir="ltr">/${esc(tenant.slug)}/app</strong><br><span class="muted">${esc(bi(locale, 'ده عنوان العميل على المنصة. أي رابط قديم متخزن مش بيتعرض هنا.', 'This is the tenant\'s own address on the platform. A stored old URL is not shown here.'))}</span></div>
+    <div class="detail"><span>${esc(bi(locale, 'رابط الدخول', 'Access URL'))}</span><strong class="mono" dir="ltr">${esc(tenant.access_url || `/${tenant.slug}/app`)}</strong><br><span class="muted">${esc(bi(locale, 'ده الرابط اللي العميل اتسلمه حسب النظام اللي اتوافق عليه.', 'This is the address the customer was handed, for the system that was approved.'))}</span></div>
   </div>`;
 
   const extendPanel = `<div class="panel">
@@ -694,7 +734,17 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [] })
     <p class="muted u-3">${esc(bi(locale, 'ملاحظة: المؤسس بيشوف بيانات الحساب والاشتراك فقط — مش بيانات أعمال العميل (مبيعات، مخزون، عملاء).', 'Note: the Founder sees account and subscription metadata only — not the tenant business data (sales, stock, customers).'))}</p>
   </div>`;
 
-  const body = `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${extendPanel}
+  const body = `${access ? `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الرابط اللي اتسلم للعميل', 'The link the customer was handed'))}</h2><span class="badge badge-ok">${esc(bi(locale, 'تم إنشاؤه الآن', 'Created just now'))}</span></div>
+    <div class="detail-grid">
+      <div class="detail"><span>${esc(bi(locale, 'النظام', 'System'))}</span><strong>${esc(locale === 'en' ? access.labelEn : access.labelAr)}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'الرابط', 'Link'))}</span><strong class="mono" dir="ltr">${esc(access.url)}</strong> <button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(access.url)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button></div>
+      <div class="detail"><span>${esc(bi(locale, 'بريد الدخول', 'Sign-in email'))}</span><strong class="mono" dir="ltr">${esc(access.ownerEmail || '')}</strong></div>
+      ${access.password
+        ? `<div class="detail"><span>${esc(bi(locale, 'كلمة المرور', 'Password'))}</span><strong class="mono" dir="ltr">${esc(access.password)}</strong> <button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(access.password)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button><br><span class="muted">${esc(bi(locale, 'تظهر مرة واحدة هنا. انسخها وسلّمها للعميل.', 'Shown once, here. Copy it and hand it to the customer.'))}</span></div>`
+        : ''}
+    </div>
+  </div>` : ''}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${extendPanel}
   <div class="two-col">
     <div>
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المستخدمون', 'Users'))}</h2></div>${membersTable}</div>
