@@ -9,7 +9,7 @@ const L = require('./layout');
 const { esc, attr, shell, table, field, badge, money, cycleLabel, date, dateTime, statCard, csrfInput, ICONS } = L;
 const { t, bi, systemLabel, modulesLabel } = require('../core/i18n');
 
-function nav(locale, modules = ['store', 'seller', 'ship']) {
+function nav(locale, modules = ['store', 'seller', 'ship'], planSystem = null) {
   const account = bi(locale, 'الحساب', 'Account');
   // The merchant's sixteen sections, in his own order. Every entry opens a real
   // page: the ones that exist open their screen, and the ones that do not open a
@@ -38,7 +38,7 @@ function nav(locale, modules = ['store', 'seller', 'ship']) {
   // Only the sections this tenant's modules cover: no dead entries, and no
   // greyed-out upsell for a module it did not buy.
   const modulesService = require('../services/modules');
-  return all.filter((item) => modulesService.sectionAllowed(modules, item.key));
+  return all.filter((item) => modulesService.sectionAllowed(modules, item.key, planSystem));
 }
 
 function page(ctx, { title, active, body, subtitle = '', actions = '', extraCss = [] }) {
@@ -47,7 +47,7 @@ function page(ctx, { title, active, body, subtitle = '', actions = '', extraCss 
     title,
     brand: ctx.brand,
     user: ctx.user,
-    nav: nav(ctx.locale, ctx.modules),
+    nav: nav(ctx.locale, ctx.modules, ctx.planSystem),
     active,
     csrf: ctx.csrf,
     flash: ctx.flash,
