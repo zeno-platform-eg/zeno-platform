@@ -128,6 +128,62 @@ router.get('/products/new', async (req, res, next) => {
   }
 });
 
+router.post('/ai-wizard', async (req, res, next) => {
+  try {
+    const ai = require('../services/ai');
+    const entitlements = require('../services/entitlements');
+    const storeRes = await callPage(req, res, () => api.get(req, '/api/v1/tenant/store'));
+    if (!storeRes) return;
+    const ctx = await page.ctxFor(req);
+    const typed = req.body || {};
+    const name = String(typed.name || '').trim();
+    const cost = String(typed.cost || '').trim();
+    const category = String(typed.category || '').trim();
+    const answer = { name, cost, category, description: '', prices: [], note: '', notice: '' };
+
+    // AI is a plan feature: the refusal names the plan instead of failing quietly.
+    const rule = entitlements.rule(req.tenant.id, 'ai');
+    if (rule && !rule.enabled) {
+      answer.notice = bi(req.locale,
+        `مساعد الذكاء الاصطناعي مش متاح في باقة ${rule.planName || ''}. ارقى الباقة عشان تستخدمه.`,
+        `The AI assistant is not part of the ${rule.planName || 'current'} plan. Upgrade to use it.`);
+    } else if (!name) {
+      answer.notice = bi(req.locale, 'اكتب اسم المنتج الأول عشان أقدر أساعدك.', 'Write the product name first.');
+    } else if (!ai.available()) {
+      answer.notice = bi(req.locale, 'مفيش مفتاح Gemini متخزّن، فمفيش حاجة اتكتبت.', 'No Gemini key is stored, so nothing was written.');
+    } else {
+      try {
+        const out = await ai.describeAndPrice({
+          name,
+          cost: cost ? Number(cost) : null,
+          category,
+          storeName: (storeRes.body && storeRes.body.name) || '',
+          locale: req.locale === 'en' ? 'en' : 'ar'
+        });
+        answer.description = out.description;
+        answer.prices = out.prices;
+        answer.note = out.note;
+        answer.notice = bi(req.locale, 'الوصف والأسعار من الذكاء الاصطناعي. راجعهم قبل ما تحفظ.', 'The description and prices came from AI. Review them before saving.');
+      } catch (err) {
+        console.error('[ai-wizard]', err.code || '', err.message);
+        answer.notice = err.code === 'NO_GEMINI_KEY'
+          ? bi(req.locale, 'مفيش مفتاح Gemini متخزّن، فمفيش حاجة اتكتبت.', 'No Gemini key is stored, so nothing was written.')
+          : bi(req.locale, 'تعذّر الحصول على رد من Gemini. جرّب تاني.', 'Gemini did not answer. Try again.');
+      }
+    }
+
+    return res.type('html').send(appViews.storeSimplePanel(ctx, {
+      store: storeRes.body,
+      tenant: (await api.get(req, '/api/v1/tenant')).body.tenant,
+      branding: (await api.get(req, '/api/v1/tenant')).body.branding,
+      subscription: (await api.get(req, '/api/v1/tenant')).body.subscription,
+      ai: answer
+    }));
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/products/ai-description', async (req, res, next) => {
   try {
     const ai = require('../services/ai');
