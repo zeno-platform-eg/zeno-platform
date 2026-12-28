@@ -2,13 +2,17 @@
 /**
  * The tenant's own address.
  *
- * Each company gets a path on the same deployment — /<slug>/app, /<slug>/ship —
- * and that path is the thing the platform owner hands over. Two rules hold:
+ * Each company gets a path on the same deployment — /<slug>/login, /<slug>/app,
+ * /<slug>/ship — and that path is the thing the platform owner hands over. Three
+ * rules hold:
  *
  *   · the slug decides which tenant the address belongs to, and an unknown slug
  *     is a 404 rather than a guess;
  *   · a session only opens the address of the tenant it belongs to. Signing in at
- *     one tenant's address never opens another's, even with the same person.
+ *     one tenant's address never opens another's, even with the same person;
+ *   · every tenant type signs in on its own branded page. Store, seller, shipping
+ *     company or anything else: the page carries that customer's logo, name and
+ *     colours and nothing of the platform's.
  *
  * The workspace and Ship routers are mounted again under this prefix, so the
  * screens are the same screens and there is no second implementation.
@@ -16,6 +20,10 @@
 const express = require('express');
 const tenants = require('../services/tenants');
 const sessions = require('../core/sessions');
+const http = require('../core/http');
+const api = require('../core/internalApi');
+const publicViews = require('../views/public');
+const errorView = require('../views/error');
 
 const router = express.Router();
 
@@ -26,6 +34,21 @@ function resolve(req, res, next) {
   if (!tenant) return next('router');
   req.pathTenant = tenant;
   return next();
+}
+
+/**
+ * Which cookie a surface signs in with. The Ship screens read the workspace
+ * session (one account, one session), so its guard must load the same cookie
+ * the Ship router loads — a cookie named after the surface left /<slug>/ship
+ * with no session at all and bounced every visitor back to sign-in.
+ */
+function cookieFor(surface) {
+  return surface === 'ship' ? 'app' : surface;
+}
+
+/** Where a customer of this tenant lands once signed in. */
+function homeFor(tenant) {
+  return /\/ship\/?$/.test(String(tenant.access_url || '')) ? `/${tenant.slug}/ship` : `/${tenant.slug}/app`;
 }
 
 /** A session may only open the address of the tenant it was issued for. */
@@ -41,7 +64,7 @@ function bound(surface) {
     if (String(req.session.tenantId) !== String(tenant.id)) {
       // A session for another tenant is not a login here: it is sent to this
       // address's own sign-in, and it is not told why.
-      sessions.clearSessionCookie(res, surface);
+      sessions.clearSessionCookie(res, cookieFor(surface));
       return res.redirect(302, `/${tenant.slug}/${surface}/login`);
     }
     return next();
@@ -51,7 +74,61 @@ function bound(surface) {
 function mount(surface, viewRouter) {
   // The session is loaded before the guard: the guard's whole job is to compare
   // the session's tenant with the address's tenant, so it cannot run first.
-  router.use(`/:slug/${surface}`, resolve, sessions.load(surface), bound(surface), viewRouter);
+  router.use(`/:slug/${surface}`, resolve, sessions.load(cookieFor(surface)), bound(surface), viewRouter);
 }
 
-module.exports = { router, mount, resolve, bound };
+/** The branded sign-in page of one tenant, on that tenant's own address. */
+function tenantLoginView(req, res, tenant, extra = {}) {
+  return publicViews.tenantLoginPage({
+    locale: req.locale,
+    tenant,
+    branding: tenants.branding(tenant.id),
+    csrf: http.publicCsrf(req, res),
+    next: String((req.query && req.query.next) || ''),
+    action: String(req.path || `/${tenant.slug}/login`),
+    ...extra
+  });
+}
+
+// ── The customer's own sign-in, for every type of customer ────────────────
+router.get('/:slug/login', resolve, (req, res) => {
+  res.type('html').send(tenantLoginView(req, res, req.pathTenant));
+});
+
+router.post('/:slug/login', resolve, async (req, res, next) => {
+  try {
+    if (!http.verifyPublicCsrf(req)) {
+      return errorView.send(res, 403, {
+        titleAr: 'طلب غير صالح',
+        titleEn: 'Invalid request',
+        messageAr: 'أعد تحميل صفحة الدخول وحاول تاني.',
+        messageEn: 'Reload the sign-in page and try again.'
+      });
+    }
+    const result = await api.post(req, '/api/v1/auth/login', {
+      email: req.body.email,
+      password: req.body.password,
+      surface: 'app'
+    });
+    if (result.status !== 200) {
+      if (result.status === 429) return http.tooMany(res, 60);
+      const err = (result.body && result.body.error) || {};
+      return res.status(401).type('html').send(
+        tenantLoginView(req, res, req.pathTenant, {
+          email: String(req.body.email || ''),
+          error: (req.locale === 'en' ? err.message : err.message_ar) || (req.locale === 'en' ? 'Incorrect email or password.' : 'البريد أو كلمة المرور غير صحيحة.')
+        })
+      );
+    }
+    api.forwardCookies(result, res);
+    const want = String(req.body.next || '');
+    return res.redirect(303, want.startsWith('/') ? want : homeFor(req.pathTenant));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/** The bare address goes to the customer's own system. */
+router.get('/:slug', resolve, (req, res) => res.redirect(302, homeFor(req.pathTenant)));
+
+module.exports = { router, mount, resolve, bound, homeFor };
