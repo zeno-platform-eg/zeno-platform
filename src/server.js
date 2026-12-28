@@ -96,6 +96,17 @@ function createApp({ migrateOnBoot = true } = {}) {
   // Review-only page: the new enterprise hero, rendered on its own URL.
   app.use('/', require('./routes/preview'));
 
+  // Which build is answering. Railway puts the commit it deployed in the
+  // environment, so this is the one honest way to ask the live site what code it
+  // is running instead of inferring it from behaviour.
+  app.get('/version', (req, res) => {
+    res.type('json').send(JSON.stringify({
+      commit: process.env.RAILWAY_GIT_COMMIT_SHA || null,
+      branch: process.env.RAILWAY_GIT_BRANCH || null,
+      startedAt: new Date(Date.now() - Math.round(process.uptime() * 1000)).toISOString()
+    }));
+  });
+
   // A merchant's address with no surface on it is their shop: /<slug> opens the
   // storefront instead of a 404, so the link a tenant is handed always works.
   app.get('/:slug', (req, res, next) => {
