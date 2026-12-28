@@ -179,28 +179,46 @@ async function call({ apiKey, method, path, body }) {
 /**
  * The cheapest honest proof that a key works.
  *
- * Bosta splits the two halves of "the connection works": /cities answers
- * without a key at all, so it proves the API is reachable but says nothing
- * about the key. /pickups is an authenticated read that creates nothing, so a
- * 2xx there is the key being accepted and a 401 is the key being wrong. Both
- * are reported as they are.
+ * Bosta answers 401 for a key it does not accept, before it looks at the
+ * request at all, so the probe has to be a call that is well formed enough to
+ * answer 2xx once the key passes. Two reads qualify and neither creates
+ * anything: a search for a tracking number that cannot exist, and the account's
+ * pickup list. The first that answers 2xx is the proof; a 401 or 403 anywhere
+ * is the key being wrong, and a 4xx from both is the key passing authentication
+ * with a call Bosta rejected, which is said in those words instead of being
+ * reported as a bad key.
  */
 async function testConnection({ apiKey }) {
   const cities = await call({ apiKey, method: 'GET', path: '/cities' });
-  const key = await call({ apiKey, method: 'GET', path: '/pickups' });
   const cityCount = cities.ok ? rowsOf(cities.json).length : null;
-  const ok = !!key.ok;
-  let error = key.error;
-  if (!ok && (key.status === 401 || key.status === 403)) {
-    error = `HTTP ${key.status} — Bosta rejected the API key`;
+  const probes = [
+    { method: 'POST', path: '/deliveries/search', body: { trackingNumbers: '0' } },
+    { method: 'GET', path: '/pickups?page=1&limit=1' }
+  ];
+  let rejected = null;
+  let last = null;
+  for (const probe of probes) {
+    const answer = await call({ apiKey, ...probe });
+    last = answer;
+    if (answer.ok) {
+      return { ...answer, ok: true, endpoint: probe.path, cities: cityCount, cities_status: cities.status, error: null };
+    }
+    if (answer.status === 401 || answer.status === 403) {
+      rejected = answer;
+      break;
+    }
   }
+  const failed = rejected || last;
+  const authRejected = !!rejected;
   return {
-    ...key,
-    ok,
-    endpoint: '/pickups',
+    ...failed,
+    ok: false,
+    endpoint: failed.endpoint,
     cities: cityCount,
     cities_status: cities.status,
-    error
+    error: authRejected
+      ? `HTTP ${failed.status} — Bosta rejected the API key`
+      : `${failed.error || `HTTP ${failed.status}`} (the key passed authentication; Bosta rejected the call)`
   };
 }
 
