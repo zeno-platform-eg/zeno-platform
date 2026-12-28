@@ -632,6 +632,15 @@ function saveProduct({ tenantId, productId = null, data, actor, req }) {
     require('../core/audit').log(req, { action: 'store.product_updated', entityType: 'product', entityId: productId, tenantId });
     return getProduct(tenantId, productId);
   }
+  // The plan's product limit is checked where the row is written, so a script
+  // and the screen meet the same ceiling.
+  const productLimit = require('./plans').limitForTenant(tenantId, 'products');
+  if (productLimit !== null) {
+    const have = db.get('SELECT count(*) AS c FROM products WHERE tenant_id = ?', [tenantId]).c;
+    if (have >= productLimit) {
+      throw new Error(`وصلت لحد المنتجات في باقتك (${productLimit} منتج). لو محتاج أكتر، ارفع الباقة — Product limit reached for your plan (${productLimit}).`);
+    }
+  }
   const id = security.randomId('prd');
   db.run(
     `INSERT INTO products (name, description, sku, barcode, price, compare_price, cost, weight_g, stock, track_stock, image_url,
