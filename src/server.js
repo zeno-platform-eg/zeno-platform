@@ -96,6 +96,16 @@ function createApp({ migrateOnBoot = true } = {}) {
   // Review-only page: the new enterprise hero, rendered on its own URL.
   app.use('/', require('./routes/preview'));
 
+  // A merchant's address with no surface on it is their shop: /<slug> opens the
+  // storefront instead of a 404, so the link a tenant is handed always works.
+  app.get('/:slug', (req, res, next) => {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    if (!slug || slug.includes('.')) return next();
+    const tenant = require('./services/tenants').getBySlug(slug);
+    if (!tenant) return next();
+    return res.redirect(301, `/s/${encodeURIComponent(tenant.slug)}`);
+  });
+
   app.use((req, res) =>
     errorView.send(res, 404, {
       titleAr: 'الصفحة مش موجودة',
