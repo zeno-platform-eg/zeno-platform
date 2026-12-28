@@ -2972,6 +2972,62 @@ async function main() {
     equal(db.get('SELECT count(*) AS c FROM shipment_events WHERE shipment_id = ?', ['shp_suite_webhook']).c, 0, 'an unauthenticated request wrote an event');
   });
 
+  await test('a carrier with no webhook API gets an address and a one-time secret, and a wrong header is refused', async () => {
+    // Bosta's webhook lives in its dashboard, so the platform hands the merchant
+    // the address and a secret to paste there. The secret exists in clear text
+    // exactly once: in the answer to this call.
+    carriersService.saveConnection({
+      tenantId: tenantAId,
+      carrier: 'bosta',
+      apiKey: 'bst_webhook_test_key_7777',
+      environment: 'production',
+      packageSize: 1
+    });
+    db.run("DELETE FROM carrier_webhooks WHERE tenant_id = ? AND carrier = 'bosta'", [tenantAId]);
+    const prepared = webhooksService.prepareManual({ tenantId: tenantAId, carrier: 'bosta', baseUrl: 'https://example.test' });
+    equal(prepared.endpoint, `https://example.test/webhooks/carriers/bosta/${tenantAId}`);
+    equal(prepared.headerName, 'x-zeno-token');
+    assert(prepared.secret && prepared.secret.length > 20, 'no secret was generated');
+    const row = db.get("SELECT * FROM carrier_webhooks WHERE tenant_id = ? AND carrier = 'bosta'", [tenantAId]);
+    equal(row.status, 'awaiting_setup');
+    assert(!String(row.secret_cipher).includes(prepared.secret), 'the secret is stored in clear text');
+
+    const refused = webhooksService.receive({
+      tenantId: tenantAId,
+      carrier: 'bosta',
+      headers: { 'x-zeno-token': 'not-the-secret' },
+      body: { state: 45, trackingNumber: 'TRK-WH-1' },
+      raw: '{}'
+    });
+    equal(refused.accepted, false);
+    equal(refused.httpStatus, 401);
+
+    const accepted = webhooksService.receive({
+      tenantId: tenantAId,
+      carrier: 'bosta',
+      headers: { 'x-zeno-token': prepared.secret },
+      body: { state: 45, trackingNumber: 'TRK-WH-1', timeStamp: Date.now() },
+      raw: '{}'
+    });
+    equal(accepted.accepted, true);
+    // The first real event is the proof the merchant set it at the carrier.
+    equal(db.get("SELECT status FROM carrier_webhooks WHERE tenant_id = ? AND carrier = 'bosta'", [tenantAId]).status, 'active');
+
+    // Rotating replaces the secret: the old one stops working.
+    const rotated = webhooksService.prepareManual({ tenantId: tenantAId, carrier: 'bosta', baseUrl: 'https://example.test' });
+    assert(rotated.secret !== prepared.secret, 'rotation returned the same secret');
+    const oldSecret = webhooksService.receive({
+      tenantId: tenantAId,
+      carrier: 'bosta',
+      headers: { 'x-zeno-token': prepared.secret },
+      body: { state: 45, trackingNumber: 'TRK-WH-1' },
+      raw: '{}'
+    });
+    equal(oldSecret.accepted, false);
+    db.run("DELETE FROM carrier_webhooks WHERE tenant_id = ? AND carrier = 'bosta'", [tenantAId]);
+    db.run("DELETE FROM carrier_connections WHERE tenant_id = ? AND carrier = 'bosta'", [tenantAId]);
+  });
+
   await test('a signed webhook moves the shipment and stores the raw payload', async () => {
     const secret = 'suite-secret-value';
     const sent = {

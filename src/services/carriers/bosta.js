@@ -389,6 +389,9 @@ module.exports = {
   // Their address needs a district, not a free-text zone: the merchant picks
   // one of Bosta's own districts, and that id is what the connection stores.
   addressKind: 'district',
+  // Their webhook is set in Bosta's own dashboard, not through an API: the
+  // platform hands the merchant an address and a secret to paste there.
+  webhookSetup: 'manual',
   STATE_MAP,
   EXCEPTION_REASONS,
   ORDER_TYPES,

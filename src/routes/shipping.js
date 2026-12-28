@@ -679,6 +679,37 @@ router.post('/shipments/:id/label', async (req, res, next) => {
   }
 });
 
+router.post('/carriers/:carrier/webhook/prepare', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    const base = process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`;
+    const result = carrierWebhooks.prepareManual({ tenantId: req.tenant.id, carrier: req.params.carrier, baseUrl: base });
+    const ctx = await page.ctxFor(req);
+    const carrierRow = carriers.listConnections(req.tenant.id).find((entry) => entry.carrier === req.params.carrier) || {};
+    // The secret is in this response body and nowhere else, so it must not sit
+    // in a cache.
+    res.setHeader('Cache-Control', 'no-store');
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'الـwebhook', 'Webhook'),
+        active: 'shipping',
+        subtitle: bi(req.locale, 'العنوان والسر اللي بيتحطوا عند الشركة', 'The address and secret to set at the carrier'),
+        body: views.webhookSecretPage(ctx, {
+          carrier: req.params.carrier,
+          carrierName: carrierRow.name_ar || carrierRow.name || req.params.carrier,
+          endpoint: result.endpoint,
+          headerName: result.headerName,
+          secret: result.secret,
+          rotated: result.rotated
+        })
+      })
+    );
+  } catch (err) {
+    http.setFlash(res, { type: 'error', message: err.message });
+    return res.redirect(303, '/ship#carriers');
+  }
+});
+
 router.post('/carriers/:carrier/webhook', async (req, res, next) => {
   try {
     if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);

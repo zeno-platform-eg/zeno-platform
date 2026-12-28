@@ -49,6 +49,7 @@ function listConnections(tenantId) {
       name_ar: adapter.nameAr,
       environments: adapter.environments,
       address_kind: adapter.addressKind || null,
+      webhook_setup: adapter.webhookSetup || 'api',
       // A carrier that documents no sandbox must never be labelled staging:
       // the label comes from the adapter's own environment list first, then the
       // stored row, so a row written before the fix cannot mislabel it.

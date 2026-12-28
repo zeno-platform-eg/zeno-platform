@@ -218,17 +218,21 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
           const hook = webhooks.find((entry) => entry.carrier === carrier.carrier) || { status: 'not_registered' };
           // A registration that points at an address this deployment no longer
           // serves is not "active": the merchant must not be told updates work.
+          const manual = carrier.webhook_setup === 'manual';
           const label = hook.status === 'stale' ? bi(locale, 'غير متصل — محتاج يتسجّل من جديد على الدومين الحقيقي', 'Not connected — needs re-registering on the real domain')
             : hook.status === 'active' ? bi(locale, 'مسجّل ويستقبل التحديثات', 'Registered and receiving updates')
+            : hook.status === 'awaiting_setup' ? bi(locale, 'السر اتولد — انسخه عند الشركة عشان يبدأ', 'Secret generated — paste it at the carrier to start')
             : hook.status === 'failing' ? bi(locale, 'التسجيل فشل', 'Registration failed')
             : bi(locale, 'مش مسجّل', 'Not registered');
           return `<div class="carrier-webhook">
             <p class="muted">${esc(bi(locale, 'تحديثات الحالة من الشركة (webhook)', 'Status updates from the carrier (webhook)'))}: <strong>${esc(label)}</strong>
             ${hook.endpoint_url ? `<br><span class="muted">${esc(bi(locale, 'العنوان المسجّل عند الشركة', 'The address registered at the carrier'))}: <span class="mono" dir="ltr">${esc(hook.endpoint_url)}</span></span>` : ''}
             ${hook.last_event_at ? ` · ${esc(bi(locale, 'آخر حدث', 'last event'))} ${esc(dateTime(hook.last_event_at, locale))}` : ''}</p>
-            <form method="post" action="/ship/carriers/${attr(carrier.carrier)}/webhook" class="inline-form">
+            <form method="post" action="/ship/carriers/${attr(carrier.carrier)}/webhook${manual ? '/prepare' : ''}" class="inline-form">
               ${csrfInput(ctx.csrf)}
-              <button class="btn btn-secondary btn-sm" type="submit">${esc(hook.status === 'not_registered' ? bi(locale, 'سجّل الـwebhook عند الشركة', 'Register the webhook with the carrier') : bi(locale, 'حدّث التسجيل', 'Update the registration'))}</button>
+              <button class="btn btn-secondary btn-sm" type="submit">${esc(manual
+                ? (hook.has_secret ? bi(locale, 'اعرض السر أو جدّده', 'Show the secret again, or rotate it') : bi(locale, 'جهّز العنوان والسر', 'Get the address and the secret'))
+                : (hook.status === 'not_registered' ? bi(locale, 'سجّل الـwebhook عند الشركة', 'Register the webhook with the carrier') : bi(locale, 'حدّث التسجيل', 'Update the registration')))}</button>
             </form>
             <div class="carrier-coverage">
               <p class="muted">${esc(bi(locale, 'تغطية الشركة الحقيقية', "The carrier's own coverage"))}: ${coverage.length
@@ -792,3 +796,33 @@ function historyPage(ctx, { shipment, rows = [], chain = { ok: true, count: 0 } 
 }
 
 module.exports.historyPage = historyPage;
+
+/**
+ * The one page that ever shows a webhook secret.
+ *
+ * A carrier configured in its own dashboard needs two values the merchant has
+ * to paste there, and the secret has to exist in clear text for that one
+ * moment. It is generated on this request, stored encrypted, and never shown
+ * again: the page says so, and the only other way to get one is to rotate.
+ */
+function webhookSecretPage(ctx, { carrier, carrierName, endpoint, headerName, secret, rotated }) {
+  const locale = ctx.locale;
+  return `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, `الـwebhook بتاع ${carrierName}`, `${carrierName}'s webhook`))}</h2>
+      <span class="badge badge-info">${esc(bi(locale, rotated ? 'سر جديد' : 'يتعرض مرة واحدة', rotated ? 'New secret' : 'Shown once'))}</span></div>
+    <p class="muted">${esc(bi(locale, 'السر ده مش هيتعرض تاني. انسخه دلوقتي وحطه عند الشركة؛ لو ضاع، استخدم «اعرض السر أو جدّده» وتولد واحد جديد وتمسح القديم.', 'This secret is never shown again. Copy it now and put it at the carrier; if it is lost, use “Show the secret again, or rotate it” and the old one stops working.'))}</p>
+    <div class="carrier-card">
+      <p><strong>${esc(bi(locale, 'العنوان', 'Address'))}</strong><br><span class="mono" dir="ltr">${esc(endpoint)}</span></p>
+      <p><strong>${esc(bi(locale, 'اسم الهيدر', 'Header name'))}</strong><br><span class="mono" dir="ltr">${esc(headerName)}</span></p>
+      <p><strong>${esc(bi(locale, 'قيمة الهيدر (السر)', 'Header value (the secret)'))}</strong><br><span class="mono" dir="ltr">${esc(secret)}</span></p>
+    </div>
+    <ol class="muted">
+      <li>${esc(bi(locale, 'افتح لوحة الشركة: الإعدادات ← API Integration ← Set Up Your Webhook.', "Open the carrier's dashboard: Settings → API Integration → Set Up Your Webhook."))}</li>
+      <li>${esc(bi(locale, 'حط العنوان فوق في خانة الـWebhook URL.', 'Put the address above in the Webhook URL field.'))}</li>
+      <li>${esc(bi(locale, 'أضف هيدر بالاسم والقيمة اللي فوق، الاتنين مع بعض.', 'Add a header with the name and value above; both fields together.'))}</li>
+    </ol>
+    <p><a class="btn btn-primary" href="/ship#carriers">${esc(bi(locale, 'نسخته — رجوع للشحن', 'Copied it — back to shipping'))}</a></p>
+  </div>`;
+}
+
+module.exports.webhookSecretPage = webhookSecretPage;

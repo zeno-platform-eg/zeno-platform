@@ -23,7 +23,12 @@ const crypto = require('./crypto');
 const shipblu = require('./shipblu');
 const bosta = require('./bosta');
 
-const SECRET_HEADER = 'x-shipblu-token';
+// A carrier that registers through its own API gets the header we send it. A
+// carrier configured in its own dashboard (Bosta) gets a header the merchant
+// pastes there, so the name has to be neutral; the old name is still accepted
+// so a registration made before this change keeps working.
+const SECRET_HEADERS = ['x-zeno-token', 'x-shipblu-token'];
+const SECRET_HEADER = SECRET_HEADERS[0];
 const ADAPTERS = { shipblu, bosta };
 
 function adapterFor(carrier) {
@@ -260,7 +265,7 @@ function recordEvent({ tenantId, carrier, payload, source = 'webhook', raw = nul
 function receive({ tenantId, carrier, headers, body, raw }) {
   const row = getWebhook(tenantId, carrier);
   if (!row || !row.secret_cipher) return { accepted: false, httpStatus: 404, reason: 'No webhook is registered for this account' };
-  const provided = headers ? headers[SECRET_HEADER] : null;
+  const provided = headers ? (headers[SECRET_HEADERS[0]] || headers[SECRET_HEADERS[1]]) : null;
   if (!secretMatches(crypto.decrypt(row.secret_cipher), provided)) {
     return { accepted: false, httpStatus: 401, reason: 'Missing or wrong webhook token' };
   }
@@ -268,6 +273,11 @@ function receive({ tenantId, carrier, headers, body, raw }) {
   const hasState = body && (body.status !== undefined || (adapter.parseWebhook && body.state !== undefined));
   if (!hasState) return { accepted: false, httpStatus: 400, reason: 'No status in the payload' };
   const result = recordEvent({ tenantId, carrier, payload: body, source: 'webhook', raw });
+  // The first event is the proof that the merchant really set the address and
+  // the header at the carrier, so the row stops saying "waiting for setup".
+  if (row.status === 'awaiting_setup') {
+    db.run("UPDATE carrier_webhooks SET status = 'active', updated_at = ? WHERE id = ?", [nowIso(), row.id]);
+  }
   // httpStatus is the code we answer the carrier; status is the shipment's
   // derived state. They are different things and must not share a key.
   return { accepted: true, httpStatus: 200, ...result };
@@ -296,8 +306,49 @@ function normalizeTimestamp(value) {
   return isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
+
+/**
+ * The webhook for a carrier that has no API to register one (Bosta: its
+ * dashboard holds the address and a custom header).
+ *
+ * The secret is generated here, stored encrypted, and returned once, to the
+ * caller, so the merchant can paste it into the carrier's dashboard. It is not
+ * stored anywhere in clear text and there is no way to read it back: losing it
+ * means rotating it, which is the button next to it.
+ */
+function prepareManual({ tenantId, carrier, baseUrl }) {
+  const adapter = adapterFor(carrier);
+  if (adapter.registerWebhook) {
+    throw new Error('This carrier registers its webhook through its own API — use the register button');
+  }
+  const connection = db.get('SELECT * FROM carrier_connections WHERE tenant_id = ? AND carrier = ?', [tenantId, carrier]);
+  if (!connection || !connection.api_key_cipher) throw new Error('No API key is stored for this carrier');
+  const existing = getWebhook(tenantId, carrier);
+  const secret = newSecret();
+  const endpoint = endpointFor(tenantId, carrier, baseUrl);
+  const at = nowIso();
+  if (existing) {
+    db.run(
+      `UPDATE carrier_webhooks SET endpoint_url = ?, secret_cipher = ?, remote_id = NULL, subscribed_to = ?, status = 'awaiting_setup', last_error = NULL, updated_at = ? WHERE id = ?`,
+      [endpoint, crypto.encrypt(secret), JSON.stringify(adapter.WEBHOOK_EVENTS || []), at, existing.id]
+    );
+  } else {
+    db.run(
+      `INSERT INTO carrier_webhooks (id, tenant_id, carrier, endpoint_url, secret_cipher, remote_id, subscribed_to, status, last_error, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, NULL, ?, 'awaiting_setup', NULL, ?, ?)`,
+      [security.randomId('cwh'), tenantId, carrier, endpoint, crypto.encrypt(secret), JSON.stringify(adapter.WEBHOOK_EVENTS || []), at, at]
+    );
+  }
+  if (audit && audit.record) {
+    audit.record({ tenantId, action: 'carrier.webhook.prepared', meta: { carrier, rotated: !!existing } });
+  }
+  return { endpoint, secret, headerName: SECRET_HEADERS[0], rotated: !!existing };
+}
+
 module.exports = {
   SECRET_HEADER,
+  SECRET_HEADERS,
+  prepareManual,
   register,
   sendTestEvent,
   receive,
