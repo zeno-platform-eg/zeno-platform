@@ -1261,6 +1261,20 @@ async function main() {
     const after = db.get('SELECT stock FROM products WHERE id = ?', [productId]).stock;
     equal(after, before + 2, 'stock was not returned on cancellation');
   });
+  await test('a plan without coupons refuses one, with the plan named', async () => {
+    db.run("UPDATE plan_features SET enabled = 0 WHERE plan_id = (SELECT id FROM plans WHERE code = 'store_starter') AND feature_key = 'coupons'");
+    const me = await tenantOwner.get('/api/v1/auth/me');
+    const refused = await tenantOwner.request('POST', '/api/v1/tenant/store/coupons', {
+      json: { code: 'NOPLAN10', kind: 'percent', value: 10, min_total: 0 },
+      headers: { 'x-csrf-token': me.body.csrf_token }
+    });
+    equal(refused.status, 422);
+    const row = db.get("SELECT id FROM coupons WHERE code = 'NOPLAN10'");
+    equal(row, null);
+    // The maths test below needs the feature on, so the plan is switched back.
+    db.run("UPDATE plan_features SET enabled = 1 WHERE plan_id = (SELECT id FROM plans WHERE code = 'store_starter') AND feature_key = 'coupons'");
+  });
+
   await test('a coupon reduces the order total', async () => {
     const me = await tenantOwner.get('/api/v1/auth/me');
     const coupon = await tenantOwner.request('POST', '/api/v1/tenant/store/coupons', {
@@ -1401,6 +1415,16 @@ async function main() {
     const storeService = require('../src/services/store');
     const images = storeService.attachProductImage({ tenantId: tenantAId, productId, url: '/assets/uploads/demo/p1.jpg' });
     equal(images.length, 1);
+    // The images-per-product allowance is the plan's number, counted per product.
+    db.run("UPDATE plan_features SET limit_value = 2 WHERE plan_id = (SELECT id FROM plans WHERE code = 'store_starter') AND feature_key = 'product_images'");
+    storeService.attachProductImage({ tenantId: tenantAId, productId, url: '/assets/uploads/demo/p2.jpg' });
+    let capped = null;
+    try {
+      storeService.attachProductImage({ tenantId: tenantAId, productId, url: '/assets/uploads/demo/p3.jpg' });
+    } catch (err) { capped = err.message; }
+    assert(capped && capped.includes('2 صورة'), 'a third image was accepted past the plan limit');
+    equal(storeService.productImages(tenantAId, productId).length, 2);
+    db.run("UPDATE plan_features SET limit_value = 3 WHERE plan_id = (SELECT id FROM plans WHERE code = 'store_starter') AND feature_key = 'product_images'");
     const product = storeService.getProduct(tenantAId, productId);
     equal(product.image_url, '/assets/uploads/demo/p1.jpg');
     const page = await anon.get(`/s/${storeSlug}/product/${productId}`);
@@ -1866,6 +1890,15 @@ async function main() {
   await test('a bad announcement link is refused instead of stored', async () => {
     const saved = await identityPut({ announce_link: 'javascript:alert(1)' });
     equal(saved.status, 409);
+  });
+
+  await test('a plan without a custom domain refuses one', async () => {
+    db.run("UPDATE plan_features SET enabled = 0 WHERE plan_id = (SELECT id FROM plans WHERE code = 'store_starter') AND feature_key = 'custom_domain'");
+    const before = storeService.getSettings(tenantAId).custom_domain || '';
+    const refused = await identityPut({ custom_domain: 'refused.example.com' });
+    equal(refused.status, 409);
+    equal(storeService.getSettings(tenantAId).custom_domain || '', before);
+    db.run("UPDATE plan_features SET enabled = 1 WHERE plan_id = (SELECT id FROM plans WHERE code = 'store_starter') AND feature_key = 'custom_domain'");
   });
 
   await test('the custom domain is normalised and starts unverified', async () => {
