@@ -13,34 +13,8 @@ const registration = require('../src/services/registration');
 const tenantsService = require('../src/services/tenants');
 const notifications = require('../src/services/notifications');
 const settings = require('../src/services/settings');
-const store = require('../src/services/store');
 
-const FOUNDER = { email: process.env.DEMO_FOUNDER_EMAIL || 'mohamed@zeno.dev', password: process.env.DEMO_FOUNDER_PASSWORD || '' };
-// Demo merchant passwords come from the environment only: nothing in this
-// repository is a working credential.
-const DEMO_PASSWORD = String(process.env.DEMO_MERCHANT_PASSWORD || '').trim();
-
-
-// A storefront with nothing in it reads as broken, so the demo merchant gets a
-// small catalogue the first time this runs. Only that demo tenant is touched,
-// and only while it still has no products of its own.
-const DEMO_CATALOG = [
-  { name: 'تيشيرت قطن — أسود', sku: 'NOUR-TS-BLK', price: 249, compare_price: 320, cost: 140, stock: 40, description: 'تيشيرت قطن ١٠٠٪، مقاسات M إلى XXL.' },
-  { name: 'قميص كتان — أزرق', sku: 'NOUR-SH-BLU', price: 399, compare_price: 450, cost: 220, stock: 25, description: 'قميص كتان صيفي بقصة مستقيمة.' },
-  { name: 'بنطلون جينز — كحلي', sku: 'NOUR-JN-NVY', price: 549, compare_price: null, cost: 310, stock: 18, description: 'جينز مستقيم بخامة ثقيلة.' },
-  { name: 'جاكيت خفيف — بيج', sku: 'NOUR-JK-BGE', price: 799, compare_price: 950, cost: 470, stock: 10, description: 'جاكيت خفيف ينفع الربيع والخريف.' },
-  { name: 'كاب قطن بشعار المتجر', sku: 'NOUR-CAP-01', price: 129, compare_price: null, cost: 60, stock: 60, description: 'كاب قطن مقاس واحد.' }
-];
-
-function ensureDemoCatalog(founder) {
-  const tenant = tenantsService.getBySlug('nour-store');
-  if (!tenant) return;
-  const have = db.get('SELECT count(*) AS c FROM products WHERE tenant_id = ?', [tenant.id]).c;
-  if (have > 0) return;
-  const req = { ip: '127.0.0.1', headers: {}, user: founder };
-  for (const item of DEMO_CATALOG) store.saveProduct({ tenantId: tenant.id, data: item, actor: founder, req });
-  console.log(`demo catalogue seeded: ${DEMO_CATALOG.length} products for ${tenant.slug}`);
-}
+const FOUNDER = { email: process.env.DEMO_FOUNDER_EMAIL || 'mohamed@zeno.dev', password: process.env.DEMO_FOUNDER_PASSWORD || 'ZenoDemo2026!' };
 
 async function main() {
   migrate({ silent: true });
@@ -63,11 +37,6 @@ async function main() {
 
 async function build() {
   const now = new Date().toISOString();
-
-  if (!DEMO_PASSWORD) {
-    console.log('DEMO_MERCHANT_PASSWORD is not set — demo seed skipped');
-    return;
-  }
 
   let founder = db.get("SELECT * FROM users WHERE is_platform = 1 AND platform_role = 'super_admin'");
   const hash = await security.hashPassword(FOUNDER.password);
@@ -99,20 +68,6 @@ async function build() {
   console.log(`founder ready: ${founder.email}`);
 
   if (db.get('SELECT count(*) AS c FROM tenants').c > 0) {
-    // The demo tenants are already there. Keep them, but make sure the demo
-    // merchant can sign in with the password this environment carries, so a
-    // re-run after a password change is not a dead end.
-    const demoUser = db.get("SELECT * FROM users WHERE email_normalized = 'ahmed@nour.dev'");
-    if (demoUser) {
-      const demoHash = await security.hashPassword(DEMO_PASSWORD);
-      db.run("UPDATE users SET password_hash = ?, status = CASE WHEN status = 'invited' THEN 'active' ELSE status END, failed_login_count = 0, locked_until = NULL, updated_at = ? WHERE id = ?", [
-        demoHash,
-        now,
-        demoUser.id
-      ]);
-      console.log('demo merchant password refreshed from DEMO_MERCHANT_PASSWORD');
-    }
-    ensureDemoCatalog(founder);
     console.log('tenants already exist — demo seed skipped');
     return;
   }
@@ -125,8 +80,8 @@ async function build() {
         company_name: 'متجر النور',
         email: 'ahmed@nour.dev',
         phone: '01012345678',
-        password: DEMO_PASSWORD,
-        password_confirm: DEMO_PASSWORD,
+        password: 'NourStore2026',
+        password_confirm: 'NourStore2026',
         business_activity: 'ملابس وموضة',
         requested_system: 'business',
         country: 'مصر',
@@ -152,8 +107,8 @@ async function build() {
         company_name: 'صيدلية الشفاء',
         email: 'mona@shifa.dev',
         phone: '01123456789',
-        password: DEMO_PASSWORD,
-        password_confirm: DEMO_PASSWORD,
+        password: 'ShifaPharm2026',
+        password_confirm: 'ShifaPharm2026',
         business_activity: 'صيدلية',
         requested_system: 'seller',
         country: 'مصر',
@@ -178,8 +133,8 @@ async function build() {
         company_name: 'شركة السرعة للشحن',
         email: 'karim@soraa.dev',
         phone: '01234567890',
-        password: DEMO_PASSWORD,
-        password_confirm: DEMO_PASSWORD,
+        password: 'SoraaShip2026',
+        password_confirm: 'SoraaShip2026',
         business_activity: 'شحن وتوصيل',
         requested_system: 'ship',
         country: 'مصر',
@@ -219,8 +174,8 @@ async function build() {
       company_name: 'مخبز الحلاوة',
       email: 'hala@halawa.dev',
       phone: '01555667788',
-      password: DEMO_PASSWORD,
-      password_confirm: DEMO_PASSWORD,
+      password: 'BakeryFresh2026',
+      password_confirm: 'BakeryFresh2026',
       business_activity: 'مخبوزات',
       requested_system: 'store',
       country: 'مصر',
@@ -234,21 +189,6 @@ async function build() {
     throw new Error(`The pending demo request was rejected: ${JSON.stringify((pending && pending.errors) || {})}`);
   }
   console.log('pending request created: مخبز الحلاوة');
-
-  // A freshly approved tenant starts with a setup link, not a password. The
-  // demo merchant has to be able to sign in straight away, so give the first
-  // demo account the password this environment carries.
-  const demoMerchant = db.get("SELECT * FROM users WHERE email_normalized = 'ahmed@nour.dev'");
-  if (demoMerchant) {
-    const demoHash = await security.hashPassword(DEMO_PASSWORD);
-    db.run('UPDATE users SET password_hash = ?, status = CASE WHEN status = \'invited\' THEN \'active\' ELSE status END, failed_login_count = 0, locked_until = NULL, updated_at = ? WHERE id = ?', [
-      demoHash,
-      now,
-      demoMerchant.id
-    ]);
-    console.log('demo merchant can sign in with DEMO_MERCHANT_PASSWORD');
-  }
-  ensureDemoCatalog(founder);
 }
 
 main().catch((err) => {
