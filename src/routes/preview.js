@@ -303,14 +303,14 @@ router.get('/preview/hero', async (req, res, next) => {
       </nav>
       <div class="pv-actions">
         <a class="pv-lang" href="/preview/hero?lang=${ar ? 'en' : 'ar'}">${ar ? 'EN' : 'ع'}</a>
-        <a class="pv-signin" href="/app/login">${ar ? 'تسجيل الدخول' : 'Sign in'}</a>
+        <a class="pv-signin" href="/app/login">${ar ? 'دخول العميل' : 'Client sign-in'}</a>
         <a class="pv-navcta" href="/register">${ar ? 'ابدأ الآن' : 'Start now'}</a>
       </div>
       <details class="pv-menu">
         <summary aria-label="${ar ? 'القائمة' : 'Menu'}"><span></span></summary>
         <div class="pv-menu-panel">
           ${NAV.map((n) => `<a href="${n.href}">${ar ? n.ar : n.en}</a>`).join('')}
-          <a href="/app/login">${ar ? 'تسجيل الدخول' : 'Sign in'}</a>
+          <a href="/app/login">${ar ? 'دخول العميل' : 'Client sign-in'}</a>
           <a href="/register">${ar ? 'ابدأ الآن' : 'Start now'}</a>
           <a href="/preview/hero?lang=${ar ? 'en' : 'ar'}">${ar ? 'English' : 'العربية'}</a>
         </div>
