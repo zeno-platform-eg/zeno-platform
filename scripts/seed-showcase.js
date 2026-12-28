@@ -83,22 +83,8 @@ function seedCatalogue(tenant) {
 
 function seedShop(tenant, products) {
   if (!products.length) return;
-  // A sold line can no longer be edited (the database refuses it), so a demo
-  // order set that predates the cost column is rebuilt rather than patched. Only
-  // the rows this script itself wrote are touched, and only when not one of them
-  // carries a cost.
   const ordersHave = db.get('SELECT count(*) AS c FROM orders WHERE tenant_id = ?', [tenant.id]).c;
-  const costed = db.get(
-    `SELECT count(*) AS c FROM order_items i JOIN orders o ON o.id = i.order_id
-      WHERE o.tenant_id = ? AND i.unit_cost IS NOT NULL`,
-    [tenant.id]
-  ).c;
-  if (ordersHave > 0 && costed > 0) return;
-  if (ordersHave > 0 && costed === 0) {
-    db.run("DELETE FROM order_items WHERE tenant_id = ? AND order_id IN (SELECT id FROM orders WHERE tenant_id = ? AND id LIKE 'ord_demo_%')", [tenant.id, tenant.id]);
-    db.run("DELETE FROM order_returns WHERE tenant_id = ? AND id LIKE 'ret_demo_%'", [tenant.id]);
-    db.run("DELETE FROM orders WHERE tenant_id = ? AND id LIKE 'ord_demo_%'", [tenant.id]);
-  }
+  if (ordersHave > 0) return;
 
   const now = new Date().toISOString();
   const customerIds = [];
@@ -106,8 +92,7 @@ function seedShop(tenant, products) {
     const id = `cus_demo_${tenant.slug.replace(/[^a-z0-9]/g, '')}_${index + 1}`;
     db.run(
       `INSERT INTO store_customers (id, tenant_id, email, full_name, phone, orders_count, total_spent, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)
-       ON CONFLICT (tenant_id, email) DO UPDATE SET full_name = excluded.full_name, phone = excluded.phone, updated_at = excluded.updated_at`,
+       VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)`,
       [id, tenant.id, customer.email, customer.name, customer.phone, iso(14 - index, 10), now]
     );
     customerIds.push(id);
