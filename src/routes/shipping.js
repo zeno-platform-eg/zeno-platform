@@ -193,6 +193,57 @@ router.get('/alerts', async (req, res, next) => {
   }
 });
 
+router.post('/alerts/ai-summary', async (req, res, next) => {
+  try {
+    const ai = require('../services/ai');
+    const entitlements = require('../services/entitlements');
+    const ctx = await page.ctxFor(req);
+    const data = shipping.alerts(req.tenant.id);
+    const cod = shipping.codReport ? shipping.codReport(req.tenant.id) : null;
+    const figures = {
+      late_parcels: (data.late || []).length,
+      new_returns: (data.refused || []).length,
+      repeated_failures: (data.repeated || []).length,
+      open_settlements: (data.openSettlements || []).length,
+      cod_uncollected: cod && cod.totals ? Number(cod.totals.in_field || 0) : undefined
+    };
+    const answer = { text: '', notice: '' };
+    const rule = entitlements.rule(req.tenant.id, 'ai');
+    if (rule && !rule.enabled) {
+      answer.notice = bi(req.locale,
+        `مساعد الشحن مش متاح في باقة ${rule.planName || ''}. ارقى الباقة عشان تستخدمه.`,
+        `The shipping assistant is not part of the ${rule.planName || 'current'} plan. Upgrade to use it.`);
+    } else if (!ai.available()) {
+      answer.notice = bi(req.locale, 'مفيش مفتاح Gemini متخزّن، فمفيش ملخص اتكتب.', 'No Gemini key is stored, so nothing was written.');
+    } else {
+      try {
+        const out = await ai.shipDecisions({
+          figures,
+          company: (ctx.me && ctx.me.tenant && ctx.me.tenant.name) || '',
+          locale: req.locale === 'en' ? 'en' : 'ar'
+        });
+        answer.text = out.text;
+        answer.notice = bi(req.locale, 'الملخص من أرقام المكتب الحقيقية. راجعه قبل ما تعتمده.', 'The note comes from the desk\'s real numbers. Review it before acting.');
+      } catch (err) {
+        console.error('[ship-ai]', err.code || '', err.message);
+        answer.notice = err.code === 'NO_GEMINI_KEY'
+          ? bi(req.locale, 'مفيش مفتاح Gemini متخزّن، فمفيش ملخص اتكتب.', 'No Gemini key is stored, so nothing was written.')
+          : bi(req.locale, 'تعذّر الحصول على رد من Gemini. جرّب تاني.', 'Gemini did not answer. Try again.');
+      }
+    }
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'إشعارات الشحن', 'Shipping alerts'),
+        active: 'alerts',
+        subtitle: bi(req.locale, 'الشحنات اللي محتاجة قرار النهاردة.', 'The parcels that need a decision today.'),
+        body: views.alertsPage(ctx, data, answer)
+      })
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/branches', async (req, res, next) => {
   try {
     const ctx = await page.ctxFor(req);
@@ -323,6 +374,55 @@ router.get('/merchants/:id', async (req, res, next) => {
         active: 'merchants',
         subtitle: bi(req.locale, 'كشف حسابه من شحناته', 'His statement, computed from his parcels'),
         body: merchantViews.merchantPage(ctx, { statement, unassigned })
+      })
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/merchants/:id/ai-reply', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.ship.merchants')) return denied(res);
+    const ai = require('../services/ai');
+    const entitlements = require('../services/entitlements');
+    const ctx = await page.ctxFor(req);
+    const statement = shipMerchants.statement(req.tenant.id, req.params.id);
+    const unassigned = shipping.listShipments(req.tenant.id).filter((row) => !row.merchant_id);
+    const enquiry = String((req.body && req.body.enquiry) || '').trim();
+    const draft = { text: '', notice: '' };
+    const rule = entitlements.rule(req.tenant.id, 'ai');
+    if (rule && !rule.enabled) {
+      draft.notice = bi(req.locale,
+        `مساعد الشحن مش متاح في باقة ${rule.planName || ''}. ارقى الباقة عشان تستخدمه.`,
+        `The shipping assistant is not part of the ${rule.planName || 'current'} plan. Upgrade to use it.`);
+    } else if (!enquiry) {
+      draft.notice = bi(req.locale, 'الصق استفسار التاجر الأول.', 'Paste the merchant\'s enquiry first.');
+    } else if (!ai.available()) {
+      draft.notice = bi(req.locale, 'مفيش مفتاح Gemini متخزّن، فمفيش رد اتكتب.', 'No Gemini key is stored, so nothing was written.');
+    } else {
+      try {
+        const out = await ai.merchantReply({
+          message: enquiry,
+          merchant: statement.merchant.name,
+          facts: { counts: statement.counts, money: statement.money },
+          locale: req.locale === 'en' ? 'en' : 'ar'
+        });
+        draft.text = out.text;
+        draft.notice = bi(req.locale, 'الرد من أرقام كشفه. راجعه قبل ما تبعته.', 'The reply comes from his statement. Review it before sending.');
+      } catch (err) {
+        console.error('[ship-ai-reply]', err.code || '', err.message);
+        draft.notice = err.code === 'NO_GEMINI_KEY'
+          ? bi(req.locale, 'مفيش مفتاح Gemini متخزّن، فمفيش رد اتكتب.', 'No Gemini key is stored, so nothing was written.')
+          : bi(req.locale, 'تعذّر الحصول على رد من Gemini. جرّب تاني.', 'Gemini did not answer. Try again.');
+      }
+    }
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: statement.merchant.name,
+        active: 'merchants',
+        subtitle: bi(req.locale, 'كشف حسابه من شحناته', 'His statement, computed from his parcels'),
+        body: merchantViews.merchantPage(ctx, { statement, unassigned, draft, enquiry })
       })
     );
   } catch (err) {
