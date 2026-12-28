@@ -48,6 +48,7 @@ function listConnections(tenantId) {
       name: adapter.name,
       name_ar: adapter.nameAr,
       environments: adapter.environments,
+      address_kind: adapter.addressKind || null,
       // A carrier that documents no sandbox must never be labelled staging:
       // the label comes from the adapter's own environment list first, then the
       // stored row, so a row written before the fix cannot mislabel it.
@@ -185,11 +186,28 @@ async function createShipment({ tenantId, carrier, orderId, req }) {
     throw new Error('الشحنة اتعملت بالفعل — this order already has a waybill');
   }
   const apiKey = crypto.decrypt(row.api_key_cipher);
+  // A carrier whose address is a district needs the district id and the city
+  // name, both of which come from the coverage the merchant imported: the
+  // connection stores the district, and its governorate is the city Bosta wants.
+  const address = { zoneId: row.zone_id };
+  if (adapter.addressKind === 'district') {
+    const covered = row.zone_id
+      ? db.get(
+        'SELECT * FROM carrier_coverage WHERE tenant_id = ? AND carrier = ? AND zone_id = ? LIMIT 1',
+        [tenantId, carrier, String(row.zone_id)]
+      )
+      : null;
+    if (!covered) {
+      throw new Error('اختار منطقة الشركة الأول — pick the carrier district first (read the coverage, then choose the district on the carrier card)');
+    }
+    address.districtId = covered.zone_id;
+    address.city = covered.governorate;
+  }
   const result = await adapter.createDeliveryOrder({
     apiKey,
     environment: row.environment,
     order,
-    zoneId: row.zone_id,
+    ...address,
     packageSize: row.package_size
   });
   logCall({

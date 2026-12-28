@@ -384,6 +384,9 @@ module.exports = {
   name: 'Bosta',
   nameAr: 'بوسطة',
   environments: ['production'],
+  // Their address needs a district, not a free-text zone: the merchant picks
+  // one of Bosta's own districts, and that id is what the connection stores.
+  addressKind: 'district',
   STATE_MAP,
   EXCEPTION_REASONS,
   ORDER_TYPES,

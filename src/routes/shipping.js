@@ -56,8 +56,15 @@ router.get('/', async (req, res, next) => {
       return Object.values(summary).map((entry) => ({ governorate: entry.governorate, cities: entry.cities.size, zones: entry.zones }));
     };
     const coverageByCarrier = {};
-    for (const carrier of carrierRows) coverageByCarrier[carrier.carrier] = summarizeCoverage(carrier.carrier);
+    const coverageRowsByCarrier = {};
+    for (const carrier of carrierRows) {
+      coverageByCarrier[carrier.carrier] = summarizeCoverage(carrier.carrier);
+      coverageRowsByCarrier[carrier.carrier] = shipping.coverage(req.tenant.id, carrier.carrier);
+    }
     const coverage = coverageByCarrier.shipblu || [];
+    // Picking a district is two steps without JavaScript: choose the city, then
+    // the district inside it. The city lives in the URL, the district is posted.
+    const coverageCity = String(req.query.coverage_city || '') || null;
     const canConnect = rbac.can(req, 'app.shipping.carriers');
     const editing = req.query.zone ? zones.find((zone) => zone.id === req.query.zone) || null : null;
     return res.type('html').send(
@@ -65,7 +72,7 @@ router.get('/', async (req, res, next) => {
         title: bi(req.locale, 'الشحن', 'Shipping'),
         active: 'shipping',
         subtitle: bi(req.locale, 'مناطق التوصيل وأسعارها', 'Delivery zones and their prices'),
-        body: views.zonesPage(ctx, { zones, shipments, editing, carriers: carrierRows, carrierLogs, webhooks: webhookStates, coverage, coverageByCarrier, attemptRows, openReturns, reasons: returns.REASONS, canConnect })
+        body: views.zonesPage(ctx, { zones, shipments, editing, carriers: carrierRows, carrierLogs, webhooks: webhookStates, coverage, coverageByCarrier, coverageRowsByCarrier, coverageCity, attemptRows, openReturns, reasons: returns.REASONS, canConnect })
       })
     );
   } catch (err) {
