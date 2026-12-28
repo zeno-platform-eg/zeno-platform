@@ -217,4 +217,33 @@ async function summarizeSales({ from, to, figures = {}, storeName = '', locale =
   return { ...answer, text: plain(answer.text) };
 }
 
-module.exports = { available, apiKeyPath: KEY_FILE, modelCandidates, resolveModel, generate, describeProduct, suggestReply, summarizeSales, plain };
+
+/** 4) A product description plus price points, from the name, the cost and the category. */
+async function describeAndPrice({ name, cost = null, category = '', storeName = '', locale = 'ar' }) {
+  const lines = [
+    locale === 'en' ? 'A merchant is adding a product. Write its description and suggest price points.' : 'تاجر بيضيف منتج. اكتب وصفه واقترح أسعار بيع.',
+    locale === 'en' ? `Product name: ${name}` : `اسم المنتج: ${name}`,
+    category ? (locale === 'en' ? `Category: ${category}` : `التصنيف: ${category}`) : '',
+    cost ? (locale === 'en' ? `Cost to the merchant: ${cost} EGP` : `تكلفة المنتج على التاجر: ${cost} جنيه`) : '',
+    storeName ? (locale === 'en' ? `Store: ${storeName}` : `المتجر: ${storeName}`) : '',
+    locale === 'en'
+      ? 'Answer as JSON only: {"description":"three short paragraphs","prices":[low,mid,high],"note":"one line why"}. Prices are EGP selling prices that leave a margin over the cost.'
+      : 'رد بـ JSON فقط: {"description":"٣ فقرات قصيرة","prices":[أقل,وسط,أعلى],"note":"سطر واحد ليه"}. الأسعار بالجنيه أسعار بيع بتسيب هامش فوق التكلفة.',
+    locale === 'ar' ? ARABIC : ''
+  ].filter(Boolean);
+  const answer = await generate(lines.join('\n'), { system: locale === 'en' ? '' : ARABIC, maxOutputTokens: 900 });
+  const raw = String(answer.text || '');
+  let parsed = null;
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start !== -1 && end > start) {
+    try { parsed = JSON.parse(raw.slice(start, end + 1)); } catch (err) { parsed = null; }
+  }
+  const prices = parsed && Array.isArray(parsed.prices)
+    ? parsed.prices.map((n) => Number(n)).filter((n) => Number.isFinite(n) && n > 0).slice(0, 3)
+    : [];
+  const description = parsed && parsed.description ? plain(String(parsed.description)) : plain(raw);
+  return { text: description, description, prices, note: parsed && parsed.note ? plain(String(parsed.note)) : '', model: answer.model };
+}
+
+module.exports = { available, apiKeyPath: KEY_FILE, modelCandidates, resolveModel, generate, describeProduct, suggestReply, summarizeSales, describeAndPrice, plain };
