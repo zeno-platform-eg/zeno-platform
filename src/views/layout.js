@@ -177,6 +177,7 @@ function shell(opts) {
     flash,
     body,
     tenantBrand = null,
+    impersonating = false,
     subtitle = '',
     actions = '',
     surface = 'control',
@@ -207,6 +208,14 @@ function shell(opts) {
 ${extraCss.map((href) => `<link rel="stylesheet" href="${attr(href)}">`).join('\n')}
 </head>
 <body class="shell ${tenantBrand ? 'is-tenant' : 'is-platform'} surface-${surface}">
+${impersonating
+  ? `<div class="impersonation-bar">
+  <span>${esc('أنت داخل كحساب العميل — أي تصرف هنا بيتحسب على حسابه.')}</span>
+  <form method="post" action="/app/stop-impersonation" class="inline-form">
+    <button class="btn btn-sm btn-secondary" type="submit">${esc('اخرج وارجع للوحة التحكم')}</button>
+  </form>
+</div>`
+  : ''}
 <div class="shell-wrap">
   <aside class="sidebar">
     <div class="sidebar-brand">

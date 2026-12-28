@@ -1576,3 +1576,37 @@ body.page-landing .hero-cta .btn-primary::after {
 .catalogue-card .muted { font-size: 12.5px; line-height: 1.7; }
 .catalogue-card .badge { justify-self: start; }
 .catalogue-card .btn { justify-self: start; }
+
+/* ── The customer list, one card each ─────────────────────────────────────── */
+.tenant-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; margin: 14px 0; }
+.tenant-card { padding: 16px 18px; display: grid; gap: 10px; }
+.tenant-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.tenant-card-title { display: grid; gap: 2px; min-width: 0; }
+.tenant-card-title strong { font-size: 15.5px; }
+.tenant-card-title .muted { font-size: 12px; }
+.tenant-card-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.tenant-card-meta { display: flex; gap: 10px; align-items: baseline; font-size: 12.5px; }
+.tenant-card-link {
+  font-size: 11.5px; color: #9fb4d4; padding: 7px 9px; border-radius: 9px;
+  background: rgba(56, 189, 248, .07); border: 1px solid rgba(56, 189, 248, .16);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tenant-card-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row-more { position: relative; }
+.row-more summary {
+  cursor: pointer; list-style: none; font-size: 12.5px; color: #9fb4d4;
+  padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(147, 197, 253, .2);
+}
+.row-more summary::-webkit-details-marker { display: none; }
+.row-more[open] summary { border-color: rgba(56, 189, 248, .45); color: #e6eefc; }
+.row-more > form, .row-more > button { margin-top: 8px; display: inline-flex; }
+
+/* A workspace opened from Control says whose account is open, on every page. */
+.impersonation-bar {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: center; gap: 14px;
+  padding: 9px 16px; font-size: 13px; color: #04121f;
+  background: linear-gradient(90deg, #67e8f9, #38bdf8);
+}
+.impersonation-bar form { margin: 0; }
+.impersonation-bar .btn { background: rgba(4, 18, 31, .82); color: #e6eefc; border: 0; }

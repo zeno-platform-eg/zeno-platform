@@ -532,6 +532,31 @@ def({
 
 def({
   method: 'POST',
+  path: '/tenants/:id/impersonate',
+  tags: ['tenants'],
+  summary: 'Open the tenant workspace as its owner, for an hour',
+  auth: 'platform',
+  permission: 'control.tenants.manage',
+  csrf: true,
+  handler: (ctx) => {
+    try {
+      const result = auth.impersonate({ tenantId: ctx.params.id, actor: { id: ctx.user.id }, req: ctx.req, res: ctx.res });
+      audit.log(ctx.req, {
+        action: 'tenant.impersonated',
+        entityType: 'tenant',
+        entityId: result.tenant.id,
+        tenantId: result.tenant.id,
+        meta: { owner: result.owner.email, expiresAt: result.expiresAt }
+      });
+      return { status: 200, body: result };
+    } catch (err) {
+      throw new ApiError(409, 'impersonation_failed', err.message, 'تعذر الدخول كحساب العميل');
+    }
+  }
+});
+
+def({
+  method: 'POST',
   path: '/tenants/:id/status',
   tags: ['tenants'],
   summary: 'Activate, suspend or close a tenant',

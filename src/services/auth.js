@@ -125,10 +125,41 @@ function logout(req, res, surface) {
   sessions.destroySession(req, res, surface);
 }
 
-async function setPassword({ userId, password, minLength = 10 }) {
-  const hash = await security.hashPassword(password);
+async function setPassword({ userId, password, minLength = 10 }) {  const hash = await security.hashPassword(password);
   db.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [hash, new Date().toISOString(), userId]);
   return true;
 }
 
-module.exports = { login, logout, findByEmail, publicUser, setPassword };
+module.exports = { login, logout, findByEmail, publicUser, setPassword, impersonate };
+
+/**
+ * Sign in as a tenant's owner, from Control.
+ *
+ * The session is an ordinary tenant session on the app surface, so every screen
+ * and every permission behaves exactly as it does for the merchant — but it
+ * carries who opened it, it lasts an hour instead of the usual working day, and
+ * the workspace shows a bar saying whose account is open until it is closed.
+ */
+function impersonate({ tenantId, actor, req, res }) {
+  const tenant = db.get('SELECT * FROM tenants WHERE id = ?', [String(tenantId || '')]);
+  if (!tenant) throw new Error('Tenant not found');
+  if (tenant.status === 'closed') throw new Error('This tenant is closed');
+  if (!tenant.owner_user_id) throw new Error('This tenant has no owner account');
+  const owner = db.get("SELECT * FROM users WHERE id = ? AND status = 'active'", [tenant.owner_user_id]);
+  if (!owner) throw new Error('The owner account is not active');
+
+  const session = sessions.createSession({
+    userId: owner.id,
+    surface: 'app',
+    tenantId: tenant.id,
+    req,
+    hours: 1,
+    impersonatedBy: actor ? actor.id : null
+  });
+  sessions.setSessionCookie(res, 'app', session.token, session.expiresAt);
+  return {
+    tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
+    owner: publicUser(owner),
+    expiresAt: session.expiresAt
+  };
+}

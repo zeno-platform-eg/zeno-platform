@@ -490,6 +490,26 @@ router.post('/tenants/new', async (req, res, next) => {
   }
 });
 
+router.post('/tenants/:id/impersonate', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () => api.post(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/impersonate`, {}));
+    if (!result) return;
+    if (result.status >= 400) {
+      http.setFlash(res, {
+        type: 'error',
+        message: (result.body && result.body.error && result.body.error.message_ar) || 'تعذر الدخول كحساب العميل'
+      });
+      return res.redirect(303, `/control/tenants/${req.params.id}`);
+    }
+    // The API issued the tenant session; the browser keeps both cookies, so he
+    // can come back to Control without signing in again.
+    api.forwardCookies(result, res);
+    return res.redirect(303, '/app');
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/tenants/:id', async (req, res, next) => {
   try {
     const result = await callPage(req, res, () => api.get(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}`));

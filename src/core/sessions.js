@@ -41,15 +41,15 @@ function cookieOptions(maxAgeSeconds) {
   return parts.join('; ');
 }
 
-function createSession({ userId = null, courierId = null, surface, tenantId = null, req }) {
+function createSession({ userId = null, courierId = null, surface, tenantId = null, req, hours = null, impersonatedBy = null }) {
   const token = security.randomToken(32);
   const csrf = security.randomToken(24);
   const now = new Date();
-  const expires = new Date(now.getTime() + sessionHours() * 3600 * 1000);
+  const expires = new Date(now.getTime() + (hours || sessionHours()) * 3600 * 1000);
   const id = security.randomId('sess');
   db.run(
-    `INSERT INTO sessions (id, user_id, courier_id, token_hash, surface, tenant_id, csrf_token, ip, user_agent, created_at, last_seen_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO sessions (id, user_id, courier_id, token_hash, surface, tenant_id, csrf_token, ip, user_agent, created_at, last_seen_at, expires_at, impersonated_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       userId,
@@ -62,7 +62,8 @@ function createSession({ userId = null, courierId = null, surface, tenantId = nu
       req ? String(req.headers['user-agent'] || '').slice(0, 255) : null,
       now.toISOString(),
       now.toISOString(),
-      expires.toISOString()
+      expires.toISOString(),
+      impersonatedBy
     ]
   );
   return { id, token, csrf, expiresAt: expires.toISOString() };
@@ -121,7 +122,7 @@ function load(surface) {
 
     if (row.user_status !== 'active') return next();
 
-    req.session = { id: row.id, csrfToken: row.csrf_token, tenantId: row.tenant_id, surface };
+    req.session = { id: row.id, csrfToken: row.csrf_token, tenantId: row.tenant_id, surface, impersonatedBy: row.impersonated_by || null };
     req.user = {
       id: row.user_id,
       fullName: row.full_name,

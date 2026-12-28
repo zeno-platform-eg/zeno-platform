@@ -572,6 +572,56 @@ function tenants(ctx, { rows, total, page: current, pages, status, q, filters = 
     ]),
     empty: t(locale, 'empty.tenants')
   });
+  // One card per customer: who they are, what they bought, the address they were
+  // handed, and the actions he actually uses. The rare ones sit behind «المزيد»
+  // so the common row stays readable.
+  const tenantCards = rows.length
+    ? `<div class="tenant-cards">${rows
+        .map((r) => {
+          const link = r.access_url || `/${r.slug}/app`;
+          const wa = r.owner_phone
+            ? `<a class="btn btn-ghost btn-sm" dir="ltr" href="https://wa.me/${attr(String(r.owner_phone).replace(/[^0-9]/g, ''))}" target="_blank" rel="noopener">${esc(bi(locale, 'واتساب', 'WhatsApp'))}</a>`
+            : '';
+          return `<article class="panel tenant-card">
+        <div class="tenant-card-head">
+          <div class="tenant-card-title">
+            <strong>${esc(r.name)}</strong>${r.notes === 'demo' ? ` <span class="badge badge-warn">${esc(bi(locale, 'بيانات تجريبية', 'Demo data'))}</span>` : ''}
+            <span class="muted mono" dir="ltr">${esc(r.slug)}</span>
+          </div>
+          <div class="tenant-card-chips">${badge(locale, r.status)} ${r.sub_status ? badge(locale, r.sub_status) : ''}</div>
+        </div>
+        <div class="tenant-card-meta">
+          <span>${esc(locale === 'en' ? r.plan_name_en || '—' : r.plan_name_ar || '—')}</span>
+          <span class="muted">${esc(r.owner_name || '—')}</span>
+        </div>
+        <div class="tenant-card-link mono" dir="ltr">${esc(link)}</div>
+        <div class="tenant-card-actions">
+          <a class="btn btn-secondary btn-sm" href="/control/tenants/${attr(r.id)}">${esc(t(locale, 'btn.view'))}</a>
+          ${wa}
+          <form method="post" action="/control/tenants/${attr(r.id)}/impersonate" class="inline-form">
+            <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+            <button class="btn btn-ghost btn-sm" type="submit">${esc(bi(locale, 'دخول كالعميل', 'Sign in as the customer'))}</button>
+          </form>
+          <details class="row-more">
+            <summary>${esc(bi(locale, 'المزيد', 'More'))}</summary>
+            <form method="post" action="/control/tenants/${attr(r.id)}/status" class="inline-form">
+              <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+              <input type="hidden" name="status" value="${r.status === 'suspended' ? 'active' : 'suspended'}">
+              <button class="btn btn-secondary btn-sm" type="submit">${esc(r.status === 'suspended' ? bi(locale, 'إرجاع الحساب', 'Reactivate') : bi(locale, 'إيقاف الحساب', 'Deactivate'))}</button>
+            </form>
+            <form method="post" action="/control/tenants/${attr(r.id)}/extend" class="inline-form">
+              <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+              <input class="input input-xs" name="days" inputmode="numeric" value="7" aria-label="${attr(bi(locale, 'أيام', 'Days'))}">
+              <button class="btn btn-secondary btn-sm" type="submit">${esc(bi(locale, 'مدّد', 'Extend'))}</button>
+            </form>
+            <button class="btn btn-ghost btn-sm" type="button" data-copy="${attr(link)}">${esc(bi(locale, 'انسخ الرابط', 'Copy link'))}</button>
+          </details>
+        </div>
+      </article>`;
+        })
+        .join('')}</div>`
+    : `<div class="empty">${esc(bi(locale, 'مفيش عملاء بالفلتر ده.', 'No tenants match this filter.'))}</div>`;
+
   const body = `<div class="panel">
     <div class="panel-head">
       <div class="tabs u-8">${statusTabs}</div>
@@ -601,7 +651,7 @@ function tenants(ctx, { rows, total, page: current, pages, status, q, filters = 
       ]
     })}
     <span class="muted">${total} ${esc(bi(locale, 'عميل', 'tenant(s)'))}</span>
-    ${list}
+    ${tenantCards}
     ${pager(locale, current, pages, (p) => `/control/tenants?status=${status}&q=${encodeURIComponent(q)}&page=${p}`)}
   </div>`;
   return page(ctx, { title: t(ctx.locale, 'nav.tenants'), active: 'tenants', body });

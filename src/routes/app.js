@@ -584,6 +584,17 @@ router.use('/pos', require('./pos'));
 router.use('/store', require('./storeAdmin'));
 router.use('/shipping', require('./shipping'));
 
+router.post('/stop-impersonation', async (req, res, next) => {
+  try {
+    const tenantId = req.tenant ? req.tenant.id : null;
+    sessions.destroySession(req, res, 'app');
+    if (tenantId) return res.redirect(303, `/control/tenants/${tenantId}`);
+    return res.redirect(303, '/control');
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/account', async (req, res, next) => {
   try {
     const ctx = await page.ctxFor(req);

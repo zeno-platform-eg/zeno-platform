@@ -65,6 +65,7 @@ function page(ctx, { title, active, body, subtitle = '', actions = '', extraCss 
     subtitle,
     actions,
     tenantBrand: ctx.branding,
+    impersonating: Boolean(ctx.impersonating),
     extraCss,
     surface: 'app'
   });

@@ -64,7 +64,9 @@ async function ctxFor(req, { identity = null, branding = null } = {}) {
     tenantId: (meBody && meBody.tenant && meBody.tenant.id) || (req.tenant && req.tenant.id) || null,
     counts: { pending: 0 },
     branding: branding || (meBody && meBody.tenant ? meBody.tenant.branding : null),
-    me: meBody
+    me: meBody,
+    // A workspace opened from Control says so on every page until it is closed.
+    impersonating: Boolean(req.session && req.session.impersonatedBy)
   };
 }
 
