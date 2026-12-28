@@ -18,7 +18,11 @@ function main() {
     const held = modules.modulesFor(tenant.id);
     if (held.length) continue;
     const plan = plans.currentForTenant(tenant.id);
-    if (!plan) continue;
+    if (!plan) {
+      const sub = db.get('SELECT status, plan_id FROM subscriptions WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 1', [tenant.id]);
+      console.log(`no current plan: ${tenant.name} — subscription ${sub ? `${sub.status} / ${sub.plan_id}` : 'none'}`);
+      continue;
+    }
     const wanted = modules.modulesForSystem(plan.system);
     for (const module of wanted) modules.setModule(tenant.id, module, 'active', plan.code);
     if (wanted.length) {
