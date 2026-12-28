@@ -65,6 +65,222 @@ router.get('/', async (req, res, next) => {
   }
 });
 
+router.get('/invoices', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    const month = String(req.query.month || new Date().toISOString().slice(0, 7));
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'فواتير الشحن', 'Shipping invoices'),
+        active: 'invoices',
+        subtitle: bi(req.locale, 'لكل تاجر: شحناته وتكلفتها والتحصيل.', 'Per merchant: parcels, cost and collection.'),
+        body: views.invoicesPage(ctx, shipping.merchantInvoices(req.tenant.id, month))
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/users', async (req, res, next) => {
+  try {
+    const entitlements = require('../services/entitlements');
+    const security = require('../core/security');
+    const email = String(req.body.email || '').trim();
+    const name = String(req.body.full_name || '').trim();
+    const password = String(req.body.password || '');
+    if (email && name && password.length >= 8) {
+      try {
+        entitlements.assertWithin(req.tenant.id, 'users', 'مستخدم');
+        shipping.addStaff({
+          tenantId: req.tenant.id,
+          fullName: name,
+          email,
+          roleKey: String(req.body.role || 'shipping_staff'),
+          passwordHash: security.hashPassword(password)
+        });
+        http.setFlash(res, { type: 'ok', message: bi(req.locale, 'اتضاف الموظف.', 'The staff member was added.') });
+      } catch (err) {
+        http.setFlash(res, { type: 'error', message: err.message });
+      }
+    } else {
+      http.setFlash(res, { type: 'error', message: bi(req.locale, 'الاسم والبريد وكلمة مرور من ٨ حروف مطلوبين.', 'A name, an email and a password of 8 characters are required.') });
+    }
+    res.redirect(303, '/ship/users');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/users', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'المستخدمون والصلاحيات', 'Users and permissions'),
+        active: 'users',
+        subtitle: bi(req.locale, 'موظفو الشركة وأدوارهم.', 'The company staff and their roles.'),
+        body: views.usersPage(ctx, { staff: shipping.staff(req.tenant.id) })
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/pickups', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    const couriers = require('../services/couriers').list ? require('../services/couriers').list(req.tenant.id) : [];
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'جدولة الاستلام', 'Pickup scheduling'),
+        active: 'pickups',
+        subtitle: bi(req.locale, 'طلبات استلام الشحنات من التجار وميعادها.', 'When each merchant is collected from.'),
+        body: views.pickupsPage(ctx, { pickups: shipping.listPickups(req.tenant.id), couriers })
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/pickups', async (req, res, next) => {
+  try {
+    const merchant = String(req.body.merchant_name || '').trim();
+    const day = String(req.body.pickup_date || '').trim();
+    if (merchant && day) {
+      shipping.createPickup({
+        tenantId: req.tenant.id,
+        merchantName: merchant,
+        pickupDate: day,
+        windowFrom: String(req.body.window_from || '').trim() || null,
+        windowTo: String(req.body.window_to || '').trim() || null,
+        parcels: Number(req.body.parcels || 1),
+        courierId: String(req.body.courier_id || '').trim() || null,
+        notes: String(req.body.notes || '').trim() || null
+      });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'اتحفظ طلب الاستلام.', 'The pickup was saved.') });
+    }
+    res.redirect(303, '/ship/pickups');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/pickups/:id/status', async (req, res, next) => {
+  try {
+    shipping.setPickupStatus({ tenantId: req.tenant.id, pickupId: req.params.id, status: String(req.body.status || 'scheduled') });
+    res.redirect(303, '/ship/pickups');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/alerts', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'إشعارات الشحن', 'Shipping alerts'),
+        active: 'alerts',
+        subtitle: bi(req.locale, 'الشحنات اللي محتاجة قرار النهاردة.', 'The parcels that need a decision today.'),
+        body: views.alertsPage(ctx, shipping.alerts(req.tenant.id))
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/branches', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'الفروع والمخازن', 'Branches and stores'),
+        active: 'branches',
+        subtitle: bi(req.locale, 'أماكن تسليم الشحنات والمحافظات اللي كل فرع بيغطيها.', 'Where parcels are handed over, and what each branch covers.'),
+        body: views.branchesPage(ctx, { branches: shipping.listBranches(req.tenant.id) })
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/branches', async (req, res, next) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    if (name) {
+      shipping.saveBranch({
+        tenantId: req.tenant.id,
+        name,
+        phone: String(req.body.phone || '').trim() || null,
+        governorates: String(req.body.governorates || '').trim()
+      });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'اتحفظ الفرع.', 'The branch was saved.') });
+    }
+    res.redirect(303, '/ship/branches');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/cod', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'التحصيل (COD)', 'Cash on delivery'),
+        active: 'cod',
+        subtitle: bi(req.locale, 'المتوقع والمحصّل واللي مع المناديب.', 'Expected, collected, and what the couriers hold.'),
+        body: views.codPage(ctx, shipping.codReport(req.tenant.id))
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/reports', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'تقارير الشحن', 'Shipping reports'),
+        active: 'reports',
+        subtitle: bi(req.locale, 'التسليم والمرتجعات والتحصيل من الشحنات نفسها.', 'Delivery, returns and collection, counted from the shipments themselves.'),
+        body: views.reportsPage(ctx, shipping.report(req.tenant.id))
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/incoming', async (req, res, next) => {
+  try {
+    const carriersService = require('../services/carriers');
+    let codes = ['shipblu', 'bosta'];
+    try {
+      const configured = carriersService.configuredCodes ? carriersService.configuredCodes(req.tenant.id) : null;
+      if (Array.isArray(configured) && configured.length) codes = configured;
+    } catch (err) { /* fall back to the two the platform knows */ }
+    const ctx = await page.ctxFor(req);
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'الطلبات الواردة', 'Incoming orders'),
+        active: 'incoming',
+        subtitle: bi(req.locale, 'طلبات التجار اللي مستنية شحنة', 'Merchant orders waiting for a shipment'),
+        body: views.incomingPage(ctx, { rows: shipping.incomingOrders(req.tenant.id), carriers: codes })
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/merchants', async (req, res, next) => {
   try {
     if (!rbac.can(req, 'app.ship.merchants')) return denied(res);
