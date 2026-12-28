@@ -76,6 +76,19 @@ async function build() {
   console.log(`founder ready: ${founder.email}`);
 
   if (db.get('SELECT count(*) AS c FROM tenants').c > 0) {
+    // The demo tenants are already there. Keep them, but make sure the demo
+    // merchant can sign in with the password this environment carries, so a
+    // re-run after a password change is not a dead end.
+    const demoUser = db.get("SELECT * FROM users WHERE email_normalized = 'ahmed@nour.dev'");
+    if (demoUser) {
+      const demoHash = await security.hashPassword(DEMO_PASSWORD);
+      db.run('UPDATE users SET password_hash = ?, failed_login_count = 0, locked_until = NULL, updated_at = ? WHERE id = ?', [
+        demoHash,
+        now,
+        demoUser.id
+      ]);
+      console.log('demo merchant password refreshed from DEMO_MERCHANT_PASSWORD');
+    }
     console.log('tenants already exist — demo seed skipped');
     return;
   }
