@@ -50,7 +50,7 @@ const ROUTE_SECTION = [
 ];
 
 // The sections the simple store panel is made of, exactly as he described it.
-const SIMPLE_BASE = ['dashboard', 'products', 'orders', 'store-settings', 'subscription', 'company'];
+const SIMPLE_BASE = ['dashboard', 'products', 'orders', 'store-settings', 'billing', 'subscription', 'company'];
 
 /** Whether the plan behind this tenant opens the given feature. */
 function allows(tenantId, feature) {
