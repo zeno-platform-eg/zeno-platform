@@ -47,8 +47,8 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 | Who | Email | Password |
 | --- | --- | --- |
-| Platform owner (`/control`) | `zeno2008mm@gmail.com` | set by `npm run setup:founder` (from `FOUNDER_PASSWORD`) |
-| Merchant (`/app`) | `ahmed@nour.dev` | set by `npm run seed:demo` (from `DEMO_MERCHANT_PASSWORD`) |
+| Platform owner (`/control`) | `zeno2008mm@gmail.com` | `LocalDemo2026!` |
+| Merchant (`/app`) | `ahmed@nour.dev` | `NourStore2026` |
 
 Change both before this is reachable by anyone else.
 
