@@ -176,7 +176,7 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
       const form = canConnect
         ? `<form method="post" action="/ship/carriers/${attr(carrier.carrier)}" class="pos-form">
             ${csrfInput(ctx.csrf)}
-            ${field({ name: 'api_key', label: bi(locale, 'مفتاح الـAPI', 'API key'), value: '', hint: carrier.has_key ? bi(locale, `محفوظ: ${carrier.key_hint} — سيبه فاضي لو مش عايز تغيّره`, `Saved: ${carrier.key_hint} — leave empty to keep it`) : bi(locale, 'المفتاح بيتخزن مشفّر ومش بيظهر تاني.', 'The key is stored encrypted and never shown again.') })}
+            ${field({ name: 'api_key', label: bi(locale, 'مفتاح الـAPI', 'API key'), value: '', placeholder: carrier.has_key ? carrier.key_hint : '', hint: carrier.has_key ? bi(locale, `محفوظ: ${carrier.key_hint} — سيبه فاضي لو مش عايز تغيّره`, `Saved: ${carrier.key_hint} — leave empty to keep it`) : bi(locale, 'المفتاح بيتخزن مشفّر ومش بيظهر تاني.', 'The key is stored encrypted and never shown again.') })}
             ${(carrier.environments || []).length > 1
               ? field({ name: 'environment', label: bi(locale, 'البيئة', 'Environment'), type: 'select', value: carrier.environment, options: (carrier.environments || []).map((env) => ({ value: env, label: env === 'staging' ? bi(locale, 'تجريبية (Sandbox)', 'Staging (sandbox)') : bi(locale, 'الإنتاج', 'Production') })) })
               : `<p class="muted">${esc(bi(locale, 'البيئة: الإنتاج (الشركة دي مش بتوفر بيئة تجريبية)', 'Environment: production (this carrier documents no sandbox)'))}</p>`}

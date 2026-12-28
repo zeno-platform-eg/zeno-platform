@@ -638,3 +638,23 @@ a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-v
 }
 
 .hint-q-body p:last-child { margin-bottom: 0; }
+
+/* The carrier cards are light panels on a dark page. The form controls inherit
+   the dark surface and the light text from the rules above, which on a light
+   card is light text on a grey bar: the value is there and cannot be read. On
+   these cards the control keeps the card's own light surface and dark ink. */
+.carrier-card input,
+.carrier-card select,
+.carrier-card textarea {
+  background: #fff;
+  color: #0b1a2b;
+  border-color: #cbd5e1;
+}
+.carrier-card input::placeholder { color: #64748b; }
+.carrier-card select option { background: #fff; color: #0b1a2b; }
+.carrier-card input:focus,
+.carrier-card select:focus,
+.carrier-card textarea:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+}
