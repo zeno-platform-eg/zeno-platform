@@ -83,8 +83,22 @@ function seedCatalogue(tenant) {
 
 function seedShop(tenant, products) {
   if (!products.length) return;
+  // A sold line can no longer be edited (the database refuses it), so a demo
+  // order set that predates the cost column is rebuilt rather than patched. Only
+  // the rows this script itself wrote are touched, and only when not one of them
+  // carries a cost.
   const ordersHave = db.get('SELECT count(*) AS c FROM orders WHERE tenant_id = ?', [tenant.id]).c;
-  if (ordersHave > 0) return;
+  const costed = db.get(
+    `SELECT count(*) AS c FROM order_items i JOIN orders o ON o.id = i.order_id
+      WHERE o.tenant_id = ? AND i.unit_cost IS NOT NULL`,
+    [tenant.id]
+  ).c;
+  if (ordersHave > 0 && costed > 0) return;
+  if (ordersHave > 0 && costed === 0) {
+    db.run("DELETE FROM order_items WHERE tenant_id = ? AND order_id IN (SELECT id FROM orders WHERE tenant_id = ? AND id LIKE 'ord_demo_%')", [tenant.id, tenant.id]);
+    db.run("DELETE FROM order_returns WHERE tenant_id = ? AND id LIKE 'ret_demo_%'", [tenant.id]);
+    db.run("DELETE FROM orders WHERE tenant_id = ? AND id LIKE 'ord_demo_%'", [tenant.id]);
+  }
 
   const now = new Date().toISOString();
   const customerIds = [];
