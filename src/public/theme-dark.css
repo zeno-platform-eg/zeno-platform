@@ -1635,6 +1635,12 @@ body.shop .btn-primary::after {
   .stats.stats-5 > *:last-child { grid-column: span 2; }
 }
 
+/* A long money value ("186,400 ج.م") is wider than half a phone. Let it fall
+ * onto a second line inside its tile instead of running out of the card. */
+@media (max-width: 760px) {
+  .shell .stats .stat-value { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
+}
+
 /* ── The customer's account home ───────────────────────────────────────────
  * One page that answers "what do I have, what is it doing, what is left".
  * Two panels at the top, one card per system, the catalogue, then invoices.
