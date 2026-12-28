@@ -523,13 +523,27 @@ function branchesPage(ctx, { branches = [] }) {
 
 
 /** Shipping alerts: the parcels that need a decision today. */
-function alertsPage(ctx, data) {
+function alertsPage(ctx, data, ai = null) {
   const locale = ctx.locale;
+  const aiNotice = ai && ai.notice ? `<div class="alert alert-warn">${esc(ai.notice)}</div>` : '';
+  const aiNote = ai && ai.text
+    ? `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'ملخص القرارات النهاردة', 'Today\'s decisions'))}</h2><span class="badge badge-ok">${esc(bi(locale, 'من الذكاء الاصطناعي', 'From AI'))}</span></div><p>${esc(ai.text)}</p></div>`
+    : '';
+  const aiPanel = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'مساعد الشحن', 'Shipping assistant'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'ملخص يومي من أرقام المكتب: الشحنات المتأخرة، المرتجعات، والتحصيل الناقص.', 'A daily note from the desk\'s own numbers: late parcels, returns, and cash still uncollected.'))}</p>
+    ${aiNotice}
+    <form method="post" action="/ship/alerts/ai-summary">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      <button class="btn btn-primary" type="submit">${esc(bi(locale, 'اكتب ملخص النهاردة', 'Write today\'s summary'))}</button>
+    </form>
+  </div>`;
+  data = data || {};
   const block = (title, rows, empty, columns, mapper) => `<div class="panel">
     <div class="panel-head"><h2>${esc(title)}</h2><span class="badge ${rows.length ? 'badge-warn' : 'badge-muted'}">${esc(String(rows.length))}</span></div>
     ${table({ columns, rows: rows.map(mapper), empty })}
   </div>`;
-  return `<div class="stats">
+  return `${aiPanel}${aiNote}<div class="stats">
     ${statCard({ label: bi(locale, 'شحنات متأخرة', 'Late parcels'), value: data.late.length, tone: data.late.length ? 'warn' : '' })}
     ${statCard({ label: bi(locale, 'مرتجعات جديدة', 'New returns'), value: data.refused.length, tone: data.refused.length ? 'warn' : '' })}
     ${statCard({ label: bi(locale, 'محاولات متكررة', 'Repeated attempts'), value: data.repeated.length, tone: data.repeated.length ? 'danger' : '' })}
