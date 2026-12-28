@@ -1316,13 +1316,12 @@ body.page-landing .sys-row { padding: 20px 0; gap: 16px; }
     0 0 48px rgba(37, 99, 235, 0.42),
     0 24px 48px rgba(2, 8, 22, 0.55);
 }
-/* ── The running light ──────────────────────────────────────────────────────
- * A thread of light that travels along the frame's own blue stroke: one bright
- * head with a tail that fades behind it, so the stroke itself looks lit and
- * running. Not dots, not a uniform sweep of the whole border.
+/* ── The brand plate ────────────────────────────────────────────────────────
+ * The plate on the sign-in pages is a mark, not an action, so it wears a still
+ * rim: a hairline that catches the light at the top and fades round the corner.
+ * The travelling light belongs to buttons only — it was running round this
+ * plate too, and a mark that moves like a button reads as a mistake.
  */
-@property --zeno-run-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
-@keyframes zeno-run { to { --zeno-run-angle: 360deg; } }
 .plate-run::before {
   content: "";
   position: absolute;
@@ -1331,25 +1330,19 @@ body.page-landing .sys-row { padding: 20px 0; gap: 16px; }
   border-radius: inherit;
   pointer-events: none;
   box-sizing: border-box;
-  background: conic-gradient(
-    from var(--zeno-run-angle),
-    rgba(56, 189, 248, 0) 0deg,
-    rgba(56, 189, 248, 0) 232deg,
-    rgba(56, 189, 248, .10) 252deg,
-    rgba(56, 189, 248, .42) 282deg,
-    rgba(125, 211, 252, .78) 312deg,
-    rgba(186, 230, 253, .95) 338deg,
-    rgba(224, 242, 254, 1) 350deg,
-    rgba(56, 189, 248, 0) 356deg,
-    rgba(56, 189, 248, 0) 360deg
+  padding: 3px;
+  background: linear-gradient(
+    160deg,
+    rgba(224, 242, 254, .70) 0%,
+    rgba(125, 211, 252, .34) 38%,
+    rgba(56, 189, 248, .16) 62%,
+    rgba(56, 189, 248, .42) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  animation: zeno-run 3.8s linear infinite;
 }
-.auth-logo::before { padding: 3px; }
 
 .auth-logo img {
   display: block;
@@ -1424,9 +1417,9 @@ body.page-landing .sys-row { padding: 20px 0; gap: 16px; }
  * reads at a glance beside the outlined sign-in pill instead of disappearing.
  */
 body.public .btn-primary,
-body.shell .btn-primary,
+body.shell.is-platform .btn-primary,
 body.public .btn.btn-primary,
-body.shell .btn.btn-primary,
+body.shell.is-platform .btn.btn-primary,
 body.page-auth .btn-primary,
 body.ship .btn-primary,
 .head-nav .btn-primary,
@@ -1442,9 +1435,9 @@ body.page-landing .hero-cta .btn-primary {
   text-shadow: 0 1px 1px rgba(4, 16, 43, .30);
 }
 body.public .btn-primary:hover,
-body.shell .btn-primary:hover,
+body.shell.is-platform .btn-primary:hover,
 body.public .btn.btn-primary:hover,
-body.shell .btn.btn-primary:hover,
+body.shell.is-platform .btn.btn-primary:hover,
 body.page-auth .btn-primary:hover,
 body.ship .btn-primary:hover,
 .head-nav .btn-primary:hover,
@@ -1557,6 +1550,17 @@ body.page-landing .hero-cta .btn-primary::after {
 }
 @keyframes zeno-spark-orbit { to { --zeno-spark-orbit: 360deg; } }
 @keyframes zeno-spark-glimmer { 0%, 100% { opacity: .62; } 38% { opacity: 1; } 72% { opacity: .8; } }
+
+/* A small button carries the same light, drawn finer: a two-pixel ring on a
+ * 34-pixel pill reads as a heavy outline, and a page of ten of them (the plan
+ * cards) reads as noise. The ring is one and a half pixels here and the bloom
+ * is shorter, so the light is still unmistakably there and the label still sits
+ * inside it. */
+.btn-sm::before, .btn-sm::after,
+.btn-primary.btn-sm::before, .btn-primary.btn-sm::after {
+  padding: 1.5px;
+}
+.btn-sm::before { filter: drop-shadow(0 0 2px rgba(56, 189, 248, .75)); }
 
 /* The small twinkle the bell and the sparkles share. */
 @keyframes zeno-spark-twinkle {
