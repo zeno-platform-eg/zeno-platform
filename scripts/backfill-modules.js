@@ -8,7 +8,7 @@
  * tenant that already holds an active module is left alone.
  */
 const db = require('../src/db');
-const entitlements = require('../src/services/entitlements');
+const plans = require('../src/services/plans');
 const modules = require('../src/services/modules');
 
 function main() {
@@ -17,7 +17,7 @@ function main() {
   for (const tenant of tenants) {
     const held = modules.modulesFor(tenant.id);
     if (held.length) continue;
-    const plan = entitlements.activePlan(tenant.id);
+    const plan = plans.currentForTenant(tenant.id);
     if (!plan) {
       const sub = db.get('SELECT status, plan_id FROM subscriptions WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 1', [tenant.id]);
       console.log(`no current plan: ${tenant.name} — subscription ${sub ? `${sub.status} / ${sub.plan_id}` : 'none'}`);
