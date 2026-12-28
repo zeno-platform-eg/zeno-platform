@@ -10,15 +10,7 @@
 const crypto = require('node:crypto');
 const db = require('../src/db');
 
-// The demo shipping company: whichever tenant actually holds the ship system,
-// preferring the one this deployment names. A demo seed must never write into a
-// tenant that did not buy shipping.
-const preferred = String(process.env.SHIP_DEMO_SLUG || 'soraa-ship');
-const tenant =
-  db.get('SELECT t.id, t.name FROM tenants t WHERE t.slug = ?', [preferred]) ||
-  db.get(`SELECT t.id, t.name FROM tenants t
-            JOIN tenant_modules m ON m.tenant_id = t.id AND m.module = 'ship' AND m.status = 'active'
-           ORDER BY t.created_at DESC LIMIT 1`);
+const tenant = db.get("SELECT id, name FROM tenants WHERE slug = 'tenant-3'");
 if (!tenant) {
   console.log('shipping demo tenant not found; nothing seeded');
   process.exit(0);
