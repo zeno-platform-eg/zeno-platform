@@ -1221,7 +1221,7 @@ function profilePage(ctx, { founder, errors = {} }) {
   const body = `<div class="two-col">
     <form method="post" action="/control/profile" class="panel">
       ${csrfInput(ctx.csrf)}
-      <div class="panel-head"><h2>${esc(bi(locale, 'ملف المؤسس', 'Founder profile'))}</h2></div>
+      <div class="panel-head"><h2>Founder Profile</h2></div>
       <div class="form-grid">
         ${field({ name: 'full_name', label: bi(locale, 'الاسم', 'Name'), value: founder.full_name, error: err('full_name'), required: true, locale })}
         ${field({ name: 'title', label: bi(locale, 'الصفة', 'Title'), value: founder.title || 'Founder & Programmer', locale })}

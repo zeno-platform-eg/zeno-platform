@@ -19,7 +19,8 @@ const DICT = {
   'nav.store': { ar: 'المتجر', en: 'Store' },
   'nav.settings': { ar: 'إعدادات المنصة', en: 'Platform settings' },
   'nav.audit': { ar: 'سجل النشاط', en: 'Audit log' },
-  'nav.profile': { ar: 'ملف المؤسس', en: 'Founder profile' },
+  // His own page wears his own words, in English, on both locales.
+  'nav.profile': { ar: 'Founder Profile', en: 'Founder Profile' },
   'nav.shipping': { ar: 'الشحن', en: 'Shipping' },
   'nav.home': { ar: 'الرئيسية', en: 'Home' },
   'nav.pos': { ar: 'الكاشير', en: 'Counter' },
