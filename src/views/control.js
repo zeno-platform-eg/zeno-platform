@@ -426,7 +426,8 @@ function tenants(ctx, { rows, total, page: current, pages, status, q, filters = 
         ? `<a class="mono" dir="ltr" href="https://wa.me/${attr(String(r.owner_phone).replace(/[^0-9]/g, ''))}?text=${attr(encodeURIComponent(`أهلاً ${r.owner_name || ''}، أنا من زينو بخصوص ${r.name}.`))}" target="_blank" rel="noopener">${esc(r.owner_phone)}</a>`
         : esc('—'),
       esc(date(r.created_at, locale)),
-      `<a class="btn btn-secondary btn-sm" href="/control/tenants/${attr(r.id)}">${esc(t(locale, 'btn.view'))}</a>
+      `<div class="row-actions">
+       <a class="btn btn-secondary btn-sm" href="/control/tenants/${attr(r.id)}">${esc(t(locale, 'btn.view'))}</a>
        <form method="post" action="/control/tenants/${attr(r.id)}/extend" class="inline-form">
          <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
          <input class="input input-xs" name="days" inputmode="numeric" value="7" aria-label="${attr(bi(locale, 'أيام', 'Days'))}">
@@ -442,7 +443,8 @@ function tenants(ctx, { rows, total, page: current, pages, status, q, filters = 
               <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
               <input type="hidden" name="status" value="suspended">
               <button class="btn btn-secondary btn-sm" type="submit">${esc(bi(locale, 'اقفل', 'Lock'))}</button>
-            </form>`}`
+            </form>`}
+       </div>``
     ]),
     empty: t(locale, 'empty.tenants')
   });
