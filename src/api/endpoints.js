@@ -742,8 +742,7 @@ def({
       tenantId: tenant.id,
       templateKey: 'password.reset_issued',
       locale: 'ar',
-      vars: {},
-      email: true
+      vars: {}
     });
     audit.log(ctx.req, {
       action: 'tenant.password_reset_issued',
@@ -833,8 +832,7 @@ def({
       tenantId: tenant.id,
       templateKey: 'invoice.issued',
       locale: 'ar',
-      vars: { total: invoice.total, number: invoice.number, company: tenant.name },
-      email: true
+      vars: { total: invoice.total, number: invoice.number, company: tenant.name }
     });
     audit.log(ctx.req, { action: 'invoice.created', entityType: 'platform_invoice', entityId: invoice.id, tenantId: tenant.id, meta: { total: invoice.total } });
     return { status: 201, body: { invoice } };
