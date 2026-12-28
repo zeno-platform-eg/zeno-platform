@@ -45,6 +45,9 @@ router.get('/login', async (req, res, next) => {
     if (identity && identity.tenant) {
       return (identity.permissions || []).includes(ACCESS) ? res.redirect('/ship') : refused(res, req.locale);
     }
+    // A live session that the API does not describe here still counts: it is the
+    // same browser, the same cookie and the same permission table.
+    if (req.session && req.tenant && rbac.can(req, ACCESS)) return res.redirect('/ship');
     const brandRes = await api.get(req, '/api/v1/public/brand');
     const csrf = http.publicCsrf(req, res);
     return res.type('html').send(publicViews.loginPage({ locale: req.locale, brand: brandRes.body.brand, surface: 'ship', csrf }));
@@ -110,6 +113,21 @@ router.use(async (req, res, next) => {
   try {
     const identity = await page.me(req);
     if (!identity || !identity.tenant) {
+      // The Ship area is mounted outside the store workspace, and the API's
+      // answer can come back empty here even when the browser holds a live
+      // session that the workspace itself accepts. The session this router has
+      // already loaded is that same session, so the shipping permission is
+      // checked against it rather than bouncing the merchant to a sign-in page
+      // he has already passed.
+      if (req.session && req.tenant && rbac.can(req, ACCESS)) {
+        req.shipIdentity = {
+          tenant: req.tenant,
+          user: req.user,
+          role: req.membership ? req.membership.role_key : null,
+          permissions: [...rbac.effectivePermissions(req)]
+        };
+        return next();
+      }
       return res.redirect(`/ship/login?next=${encodeURIComponent(req.originalUrl || '/ship')}`);
     }
     if (!(identity.permissions || []).includes(ACCESS)) {
