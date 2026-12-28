@@ -48,7 +48,7 @@ function list({ q = '', status = 'all', planCode = '', from = '', to = '', page 
       ${where}`;
   const total = db.get(`SELECT count(*) AS c ${base}`, params).c;
   const rows = db.all(
-    `SELECT t.*, u.email AS owner_email, u.full_name AS owner_name, s.status AS sub_status, s.trial_ends_at,
+    `SELECT t.*, u.email AS owner_email, u.full_name AS owner_name, u.phone AS owner_phone, s.status AS sub_status, s.trial_ends_at, s.created_at AS sub_started_at,
             s.current_period_end, p.code AS plan_code, p.name_ar AS plan_name_ar, p.name_en AS plan_name_en, p.system AS plan_system
        ${base} ORDER BY t.created_at DESC LIMIT ? OFFSET ?`,
     [...params, perPage, (page - 1) * perPage]
@@ -142,7 +142,6 @@ function metrics() {
     systemHealth: {
       database: 'ok',
       migrations: one('SELECT count(*) AS c FROM schema_migrations'),
-      emailProvider: config.smtpUrl ? 'configured' : 'not_configured',
       backups: 'manual (see docs/operations.md)'
     }
   };
@@ -166,8 +165,7 @@ function setStatus({ tenantId, status, actor, req, note = null }) {
       tenantId: tenant.id,
       templateKey: 'account.suspended',
       locale: 'ar',
-      vars: { company: tenant.name },
-      email: true
+      vars: { company: tenant.name }
     });
   } else if (status === 'active') {
     db.run("UPDATE subscriptions SET status = 'active', updated_at = ? WHERE tenant_id = ? AND status = 'suspended'", [now, tenant.id]);
@@ -176,8 +174,7 @@ function setStatus({ tenantId, status, actor, req, note = null }) {
       tenantId: tenant.id,
       templateKey: 'account.reactivated',
       locale: 'ar',
-      vars: { company: tenant.name },
-      email: true
+      vars: { company: tenant.name }
     });
   }
   audit.log(req, { action: `tenant.${status}`, entityType: 'tenant', entityId: tenant.id, tenantId: tenant.id, meta: { note } });
