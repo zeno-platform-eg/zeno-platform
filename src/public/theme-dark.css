@@ -1610,3 +1610,16 @@ body.page-landing .hero-cta .btn-primary::after {
 }
 .impersonation-bar form { margin: 0; }
 .impersonation-bar .btn { background: rgba(4, 18, 31, .82); color: #e6eefc; border: 0; }
+
+/* ── Notices: what the platform wrote to a customer ───────────────────────── */
+.notice-list { display: grid; gap: 10px; margin-top: 12px; }
+.notice-row {
+  padding: 12px 14px; border-radius: 14px;
+  border: 1px solid rgba(147, 197, 253, .14); background: rgba(255, 255, 255, .025);
+}
+.notice-body { font-size: 13.5px; line-height: 1.75; color: #dbe6f7; white-space: pre-wrap; }
+.notice-meta { display: flex; gap: 10px; align-items: center; margin-top: 8px; font-size: 12px; }
+.notice-item { display: flex; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(56, 189, 248, .22); background: rgba(56, 189, 248, .06); }
+.notice-mark { color: #67e8f9; font-size: 16px; line-height: 1.2; }
+.notice-item p { margin: 4px 0 6px; font-size: 13.5px; line-height: 1.75; color: #dbe6f7; white-space: pre-wrap; }
+.notice-item time { font-size: 11.5px; color: #9fb4d4; }

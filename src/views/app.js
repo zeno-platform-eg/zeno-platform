@@ -783,7 +783,7 @@ function subscription(ctx, { subscription, entitlements, events, plans }) {
   return page(ctx, { title: t(locale, 'nav.subscription'), active: 'subscription', body });
 }
 
-function notifications(ctx, { rows }) {
+function notifications(ctx, { rows, notices = [] }) {
   const locale = ctx.locale;
   // The row says where the notice arrived and whether it has been read, in the
   // merchant's own words. No machine values on an Arabic screen.
@@ -802,7 +802,26 @@ function notifications(ctx, { rows }) {
         )
         .join('')}</ul>`
     : `<div class="empty">${esc(t(locale, 'empty.notifications'))}</div>`;
-  const body = `<div class="panel"><div class="panel-head"><h2>${esc(t(locale, 'nav.notifications'))}</h2></div>${list}</div>`;
+  // What the ZENO team wrote to this customer, above his own notifications: it
+  // is the only part of this page a person sent to him by hand.
+  const noticeList = (notices || [])
+    .map(
+      (notice) => `<li class="notice-item">
+        <span class="notice-mark" aria-hidden="true">✉</span>
+        <div>
+          <strong>${esc(bi(locale, 'من فريق ZENO', 'From the ZENO team'))}</strong>
+          <p>${esc(notice.body)}</p>
+          <time>${esc(dateTime(notice.created_at, locale))} · ${esc(notice.read_at ? bi(locale, 'اتقري', 'Read') : bi(locale, 'جديد', 'New'))}</time>
+        </div>
+      </li>`
+    )
+    .join('');
+  const noticesSection = notices && notices.length
+    ? `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'رسائل من فريق المنصة', 'Messages from the platform'))}</h2>
+        <span class="badge badge-ok">${esc(String(notices.length))}</span></div>
+        <ul class="notice-list">${noticeList}</ul></div>`
+    : '';
+  const body = `${noticesSection}<div class="panel"><div class="panel-head"><h2>${esc(t(locale, 'nav.notifications'))}</h2></div>${list}</div>`;
   return page(ctx, { title: t(locale, 'nav.notifications'), active: 'notifications', body });
 }
 

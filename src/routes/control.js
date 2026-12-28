@@ -531,6 +531,25 @@ router.post('/tenants/:id/payment-lock', async (req, res, next) => {
   }
 });
 
+router.post('/tenants/:id/notices', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () =>
+      api.post(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/notices`, { body: req.body.body })
+    );
+    if (!result) return;
+    http.setFlash(res, {
+      type: result.status < 400 ? 'ok' : 'error',
+      message:
+        result.status < 400
+          ? 'تم إرسال الإشعار للعميل.'
+          : (result.body && result.body.error && result.body.error.message_ar) || 'تعذر إرسال الإشعار'
+    });
+    return res.redirect(303, `/control/tenants/${req.params.id}`);
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/tenants/:id', async (req, res, next) => {
   try {
     const result = await callPage(req, res, () => api.get(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}`));
@@ -546,6 +565,7 @@ router.get('/tenants/:id', async (req, res, next) => {
     const ctx = await page.ctxFor(req);
     const flash = req.flash || {};
     const dbState = await api.get(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/database`);
+    const noticesRes = await api.get(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/notices`);
     res.type('html').send(
       views.tenantDetail(ctx, {
         detail: result.body,
@@ -559,6 +579,7 @@ router.get('/tenants/:id', async (req, res, next) => {
               password: flash.password || null
             }
           : null,
+        notices: noticesRes.status === 200 ? noticesRes.body.data : [],
         database: dbState.status === 200 ? dbState.body : null, modules: require('../services/modules').listFor(req.params.id) })
     );
   } catch (err) {

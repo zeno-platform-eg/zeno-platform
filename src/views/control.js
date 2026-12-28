@@ -711,7 +711,7 @@ function eventLabel(locale, key) {
   }[key] || bi(locale, 'تحديث على الاشتراك', 'Subscription update'));
 }
 
-function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], access = null }) {
+function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], access = null, notices = [] }) {
   const locale = ctx.locale;
   const { tenant, owner, branding, subscription, events, members, notifications, audit, entitlements, registration } = detail;
   /**
@@ -746,6 +746,33 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
     <div class="detail"><span>${esc(bi(locale, 'واتساب', 'WhatsApp'))}</span><strong>${owner && owner.phone ? `<a class="mono" dir="ltr" href="https://wa.me/${attr(String(owner.phone).replace(/[^0-9]/g, ''))}" target="_blank" rel="noopener">${esc(owner.phone)}</a>` : esc('—')}</strong></div>
     <div class="detail"><span>${esc(bi(locale, 'رقم الطلب', 'Request ref'))}</span><strong class="mono">${esc(registration ? registration.reference : '—')}</strong></div>
     <div class="detail"><span>${esc(bi(locale, 'رابط الدخول', 'Access URL'))}</span><strong class="mono" dir="ltr">${esc(tenant.access_url || `/${tenant.slug}/app`)}</strong><br><span class="muted">${esc(bi(locale, 'ده الرابط اللي العميل اتسلمه حسب النظام اللي اتوافق عليه.', 'This is the address the customer was handed, for the system that was approved.'))}</span></div>
+  </div>`;
+
+  // What the Founder told this customer, and whether he has seen it.
+  const noticeRows = (notices || [])
+    .map(
+      (notice) => `<article class="notice-row">
+      <div class="notice-body">${esc(notice.body)}</div>
+      <div class="notice-meta">
+        <span class="muted">${esc(dateTime(notice.created_at, locale))}</span>
+        ${notice.read_at
+          ? `<span class="badge badge-ok">${esc(`${bi(locale, 'اتقري', 'Read')} ${dateTime(notice.read_at, locale)}`)}</span>`
+          : `<span class="badge badge-warn">${esc(bi(locale, 'لسه ما اتقريش', 'Not read yet'))}</span>`}
+      </div>
+    </article>`
+    )
+    .join('');
+  const noticesPanel = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'إشعارات العميل', 'Notices to the customer'))}</h2>
+      <span class="badge badge-muted">${esc(String((notices || []).length))}</span></div>
+    <p class="muted">${esc(bi(locale, 'الإشعار بيظهر في صفحة إشعارات العميل، وأول ما يفتحها بنسجل إنه اتقري وامتى.', 'A notice appears on the customer notifications page; the first time he opens it, the receipt is recorded with its time.'))}</p>
+    <form method="post" action="/control/tenants/${attr(tenant.id)}/notices">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      <label class="field"><span class="field-label">${esc(bi(locale, 'نص الإشعار', 'The notice'))}</span>
+        <textarea class="input" name="body" rows="3" required maxlength="2000" placeholder="${attr(bi(locale, 'مثال: الاشتراك هينتهي يوم ٥ يناير، جدد عشان الخدمة متتوقفش.', 'e.g. The subscription ends on 5 January; renew so the service does not stop.'))}"></textarea></label>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'ابعت الإشعار', 'Send the notice'))}</button></div>
+    </form>
+    ${noticeRows ? `<div class="notice-list">${noticeRows}</div>` : `<div class="empty">${esc(bi(locale, 'مفيش إشعارات اتبعتت للعميل ده.', 'No notices sent to this customer yet.'))}</div>`}
   </div>`;
 
   const lockUntil =
@@ -924,7 +951,7 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
         ? `<div class="detail"><span>${esc(bi(locale, 'كلمة المرور', 'Password'))}</span><strong class="mono" dir="ltr">${esc(access.password)}</strong> <button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(access.password)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button><br><span class="muted">${esc(bi(locale, 'تظهر مرة واحدة هنا. انسخها وسلّمها للعميل.', 'Shown once, here. Copy it and hand it to the customer.'))}</span></div>`
         : ''}
     </div>
-  </div>` : ''}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${lockPanel}${extendPanel}
+  </div>` : ''}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${noticesPanel}${lockPanel}${extendPanel}
   <div class="two-col">
     <div>
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المستخدمون', 'Users'))}</h2></div>${membersTable}</div>

@@ -1017,7 +1017,7 @@ router.get('/notifications', async (req, res, next) => {
     const result = await callPage(req, res, () => api.get(req, '/api/v1/tenant/notifications'));
     if (!result) return;
     const ctx = await page.ctxFor(req);
-    res.type('html').send(views.notifications(ctx, { rows: result.body.data }));
+    res.type('html').send(views.notifications(ctx, { rows: result.body.data, notices: result.body.notices || [] }));
   } catch (err) {
     next(err);
   }

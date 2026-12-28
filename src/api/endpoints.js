@@ -556,6 +556,51 @@ def({
 });
 
 def({
+  method: 'GET',
+  path: '/tenants/:id/notices',
+  tags: ['tenants'],
+  summary: 'Notices sent to a tenant, with their read receipts',
+  auth: 'platform',
+  permission: 'control.tenants.view',
+  handler: (ctx) => {
+    const noticesService = require('../services/notices');
+    return { status: 200, body: { data: noticesService.forTenant(ctx.params.id, 20) } };
+  }
+});
+
+def({
+  method: 'POST',
+  path: '/tenants/:id/notices',
+  tags: ['tenants'],
+  summary: 'Send a notice to a tenant',
+  auth: 'platform',
+  permission: 'control.tenants.manage',
+  csrf: true,
+  body: { body: 'string' },
+  handler: (ctx) => {
+    try {
+      const noticesService = require('../services/notices');
+      const created = noticesService.create({
+        tenantId: ctx.params.id,
+        body: ctx.body.body,
+        sentBy: ctx.user.id,
+        req: ctx.req
+      });
+      audit.log(ctx.req, {
+        action: 'tenant.notice_sent',
+        entityType: 'tenant',
+        entityId: String(ctx.params.id),
+        tenantId: String(ctx.params.id),
+        meta: { noticeId: created.id, length: String(ctx.body.body || '').length }
+      });
+      return { status: 201, body: created };
+    } catch (err) {
+      throw new ApiError(422, 'notice_failed', err.message, 'تعذر إرسال الإشعار');
+    }
+  }
+});
+
+def({
   method: 'POST',
   path: '/tenants/:id/payment-lock',
   tags: ['tenants'],
@@ -1648,7 +1693,16 @@ def({
       ctx.log && ctx.log.warn && ctx.log.warn({ err }, 'trial reminders');
     }
     notifications.markAllRead(ctx.user.id);
-    return { status: 200, body: { data: notifications.forTenant(ctx.tenant.id, 40) } };
+    // The Founder's own notices live beside them, and opening this page is what
+    // counts as reading them: the receipt is written before the list is built,
+    // so the merchant sees them as read because they are.
+    const noticesService = require('../services/notices');
+    const unread = noticesService.unreadCount(ctx.tenant.id);
+    if (unread) noticesService.markAllRead({ tenantId: ctx.tenant.id, userId: ctx.user.id });
+    return {
+      status: 200,
+      body: { data: notifications.forTenant(ctx.tenant.id, 40), notices: noticesService.forTenant(ctx.tenant.id, 20), notices_unread: unread }
+    };
   }
 });
 
