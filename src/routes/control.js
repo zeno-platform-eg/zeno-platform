@@ -34,7 +34,7 @@ router.use((req, res, next) => {
  * It sits after the session loader so the caller is known, and before the form
  * CSRF middleware because the body here is an image, not a form.
  */
-const LOGO_ROOT = nodePath.join(__dirname, '..', 'public', 'uploads', 'control');
+const LOGO_ROOT = nodePath.join(require('../core/paths').uploadsRoot(), 'control');
 const LOGO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 router.post('/registrations/:id/logo', express.raw({ type: Object.keys(LOGO_TYPES), limit: '7mb' }), (req, res) => {
   if (!req.user || !req.user.isPlatform) return res.status(401).json({ error: 'sign in again' });

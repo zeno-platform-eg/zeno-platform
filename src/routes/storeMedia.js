@@ -17,7 +17,7 @@ const rbac = require('../core/rbac');
 const store = require('../services/store');
 
 const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-const UPLOAD_ROOT = nodePath.join(__dirname, '..', 'public', 'uploads');
+const UPLOAD_ROOT = require('../core/paths').uploadsRoot();
 
 const router = express.Router();
 

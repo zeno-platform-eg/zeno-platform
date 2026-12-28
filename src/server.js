@@ -29,6 +29,16 @@ function createApp({ migrateOnBoot = true } = {}) {
   // Tenant brand tokens. A same-origin stylesheet, because the CSP refuses
   // inline <style> blocks.
   app.use(require('./routes/theme'));
+  // Uploaded pictures live on the persistent volume, so a deploy does not take
+  // a customer's logo with it. The application directory stays as a fallback for
+  // anything written before the volume was used.
+  app.use(
+    '/assets/uploads',
+    express.static(require('./core/paths').uploadsRoot(), {
+      index: false,
+      maxAge: config.isProd ? '7d' : 0
+    })
+  );
   app.use(
     '/assets',
     express.static(path.join(__dirname, 'public'), {
