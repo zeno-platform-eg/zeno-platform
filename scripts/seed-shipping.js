@@ -10,7 +10,14 @@
 const crypto = require('node:crypto');
 const db = require('../src/db');
 
-const tenant = db.get("SELECT id, name FROM tenants WHERE slug = 'tenant-3'");
+// The demo shipping company: the tenant that bought the Ship system, whatever
+// its slug came out as. A demo seed must never write into a tenant that did not
+// buy shipping.
+const tenant =
+  db.get("SELECT t.id, t.name FROM tenants t WHERE t.slug = ?", [String(process.env.SHIP_DEMO_SLUG || 'soraa-ship')]) ||
+  db.get(`SELECT t.id, t.name FROM tenants t
+           WHERE t.id IN (SELECT s.tenant_id FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE p.system = 'ship')
+           ORDER BY t.created_at DESC LIMIT 1`);
 if (!tenant) {
   console.log('shipping demo tenant not found; nothing seeded');
   process.exit(0);
