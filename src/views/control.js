@@ -42,6 +42,50 @@ function page(ctx, { title, active, body, subtitle = '', actions = '' }) {
   });
 }
 
+/** The owner's support desk: open tickets and the thread he answers in. */
+function supportList(ctx, { tickets = [], status = 'open' }) {
+  const locale = ctx.locale;
+  const rows = tickets.length
+    ? `<div class="table-wrap"><table class="table"><thead><tr>
+        <th>${esc(bi(locale, 'العميل', 'Tenant'))}</th><th>${esc(bi(locale, 'الموضوع', 'Subject'))}</th>
+        <th>${esc(bi(locale, 'الرسائل', 'Messages'))}</th><th>${esc(bi(locale, 'آخر تحديث', 'Updated'))}</th><th></th>
+      </tr></thead><tbody>${tickets.map((t) => `<tr>
+        <td>${esc(t.tenant_name || '—')}</td>
+        <td>${esc(t.subject)}</td>
+        <td>${esc(String(t.messages))}</td>
+        <td>${esc(dateTime(t.updated_at, locale))}</td>
+        <td><a class="btn btn-secondary btn-sm" href="/control/support/${attr(t.id)}">${esc(bi(locale, 'افتح', 'Open'))}</a></td>
+      </tr>`).join('')}</tbody></table></div>`
+    : `<div class="empty">${esc(bi(locale, 'مفيش تذاكر في الحالة دي.', 'No tickets in this state.'))}</div>`;
+  return page(ctx, {
+    title: bi(locale, 'الدعم', 'Support'),
+    active: 'support',
+    subtitle: esc(bi(locale, 'تذاكر العملاء', 'Merchant tickets')),
+    body: `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'التذاكر', 'Tickets'))}</h2>
+      <span class="muted">${status === 'answered' ? esc(bi(locale, 'متردود عليها', 'Answered')) : esc(bi(locale, 'مفتوحة', 'Open'))}</span></div>${rows}</div>`
+  });
+}
+
+function supportThread(ctx, { thread, tenant }) {
+  const locale = ctx.locale;
+  const { ticket, messages } = thread;
+  const bubbles = messages.map((m) => `<div class="panel"><div class="panel-head"><h2>${esc(m.author === 'owner' ? bi(locale, 'أنت', 'You') : (m.author_name || bi(locale, 'التاجر', 'Merchant')))}</h2><span class="muted">${esc(dateTime(m.created_at, locale))}</span></div><p>${esc(m.body)}</p></div>`).join('');
+  return page(ctx, {
+    title: ticket.subject,
+    active: 'support',
+    subtitle: esc(tenant ? tenant.name : ''),
+    body: `${bubbles}
+    <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'رد', 'Reply'))}</h2></div>
+      <form method="post" action="/control/support/${attr(ticket.id)}">
+        <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+        <textarea class="input" name="body" rows="3" required></textarea>
+        <button class="btn btn-primary" type="submit">${esc(bi(locale, 'ابعت الرد', 'Send the reply'))}</button>
+      </form>
+    </div>
+    <p><a class="btn btn-secondary" href="/control/support">${esc(bi(locale, 'رجوع', 'Back'))}</a></p>`
+  });
+}
+
 function dashboard(ctx, m) {
   const locale = ctx.locale;
   const stats = `<div class="stats">
@@ -147,7 +191,48 @@ function dashboard(ctx, m) {
       </div>
     </div>
   </div>`;
-  return page(ctx, { title: t(ctx.locale, 'nav.dashboard'), active: 'dashboard', body, subtitle: esc(bi(ctx.locale, 'أرقام حقيقية من قاعدة البيانات', 'Real numbers from the database')) });
+  // What needs his hand today, each row with the WhatsApp message ready to send.
+  const renewals = Array.isArray(m.renewals) ? m.renewals : [];
+  const waText = (row) => {
+    const left = row.trial_ends_at || row.current_period_end
+      ? Math.ceil((new Date(row.trial_ends_at || row.current_period_end).getTime() - Date.now()) / 86400000)
+      : null;
+    const tail = row.status === 'expired' || row.status === 'suspended' || (left !== null && left <= 0)
+      ? 'اشتراكك عندنا انتهى، وبياناتك كلها محفوظة. تحب نجدده ونفتح الحساب تاني؟'
+      : `فاضل ${left} يوم على نهاية اشتراكك. تحب نجدده قبل ما يقف؟`;
+    return `أهلاً ${row.owner_name || ''}، أنا من زينو بخصوص ${row.name}. ${tail}`;
+  };
+  const renewalSection = renewals.length
+    ? `<section class="panel">
+        <div class="panel-head"><h2>${esc(bi(locale, 'اشتراكات محتاجة متابعة', 'Subscriptions to chase'))}</h2><span class="badge badge-warn">${esc(String(renewals.length))}</span></div>
+        <div class="table-wrap"><table class="table">
+          <thead><tr>
+            <th>${esc(bi(locale, 'العميل', 'Tenant'))}</th>
+            <th>${esc(bi(locale, 'المالك', 'Owner'))}</th>
+            <th>${esc(bi(locale, 'ينتهي في', 'Ends'))}</th>
+            <th>${esc(bi(locale, 'الحالة', 'State'))}</th>
+            <th></th>
+          </tr></thead>
+          <tbody>${renewals.map((row) => {
+            const end = row.trial_ends_at || row.current_period_end;
+            const left = end ? Math.ceil((new Date(end).getTime() - Date.now()) / 86400000) : null;
+            const phone = String(row.owner_phone || '').replace(/[^0-9]/g, '');
+            const link = phone
+              ? `<a class="btn btn-primary btn-sm" target="_blank" rel="noopener" href="https://wa.me/${attr(phone)}?text=${attr(encodeURIComponent(waText(row)))}">${esc(bi(locale, 'كلّمه على واتساب', 'Message on WhatsApp'))}</a>`
+              : `<span class="muted">${esc(bi(locale, 'مفيش رقم', 'No number'))}</span>`;
+            return `<tr>
+              <td><a href="/control/tenants/${attr(row.id)}">${esc(row.name)}</a></td>
+              <td>${esc(row.owner_name || '—')}</td>
+              <td>${end ? esc(date(end, locale)) : '—'}</td>
+              <td>${left === null ? esc('—') : left <= 0 ? `<span class="badge badge-danger">${esc(bi(locale, 'منتهي', 'Ended'))}</span>` : `<span class="badge ${left <= 3 ? 'badge-warn' : 'badge-muted'}">${esc(`${left} ${bi(locale, 'يوم', 'days')}`)}</span>`}</td>
+              <td>${link}</td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>
+      </section>`
+    : '';
+  const fullBody = `${renewalSection}${body}`;
+  return page(ctx, { title: t(ctx.locale, 'nav.dashboard'), active: 'dashboard', body: fullBody, subtitle: esc(bi(ctx.locale, 'أرقام حقيقية من قاعدة البيانات', 'Real numbers from the database')) });
 }
 
 function registrations(ctx, { rows, total, page: current, pages, status, q, counts, filters = {}, saved = [] }) {
@@ -257,10 +342,6 @@ function registrationDetail(ctx, { request, plans, defaults }) {
         <div class="panel-head"><h2>${esc(bi(locale, 'الموافقة وإنشاء الحساب', 'Approve and create the tenant'))}</h2></div>
         <p class="muted">${esc(bi(locale, 'الموافقة بتنشئ العميل وحساب المالك والاشتراك والهوية في خطوة واحدة.', 'Approval creates the tenant, the owner account, the subscription and the branding in one step.'))}</p>
         <div class="form-grid">
-          ${field({ name: 'name', label: bi(locale, 'اسم المتجر', 'Store name'), value: request.company_name, required: true, locale })}
-          ${field({ name: 'slug', label: bi(locale, 'اسم الموقع (الرابط)', 'Site name (slug)'), value: '', hint: bi(locale, 'حروف إنجليزية وأرقام، وهي اللي هتكون الدومين الفرعي بعدين', 'Letters and digits; it becomes the subdomain later'), locale })}
-          ${field({ name: 'username', label: bi(locale, 'اسم المستخدم للتاجر', 'Tenant username'), value: request.email, hint: bi(locale, 'بيانات الدخول اللي هتبعتها له', 'The sign-in he will send to the tenant'), locale })}
-          ${field({ name: 'password', label: bi(locale, 'الباسورد', 'Password'), type: 'text', value: '', hint: bi(locale, 'هيتعرض مرة واحدة بعد الحفظ', 'Shown once after saving'), locale })}
           ${field({ name: 'plan_code', label: t(locale, 'label.plan'), type: 'select', value: defaults.planCode, options: planOptions, locale })}
           ${field({
             name: 'trial_mode',
@@ -319,7 +400,9 @@ function tenants(ctx, { rows, total, page: current, pages, status, q, filters = 
       { label: bi(locale, 'المالك', 'Owner') },
       { label: t(locale, 'label.plan') },
       { label: t(locale, 'label.status') },
-      { label: bi(locale, 'التجربة تنتهي', 'Trial ends') },
+      { label: bi(locale, 'البداية', 'Start') },
+      { label: bi(locale, 'ينتهي في', 'Ends') },
+      { label: bi(locale, 'واتساب', 'WhatsApp') },
       { label: t(locale, 'label.created') },
       { label: '', align: 'end' }
     ],
@@ -328,9 +411,38 @@ function tenants(ctx, { rows, total, page: current, pages, status, q, filters = 
       `${esc(r.owner_name || '—')}<br><span class="muted">${esc(r.owner_email || '')}</span>`,
       `${esc(locale === 'en' ? r.plan_name_en || '—' : r.plan_name_ar || '—')}`,
       `${badge(locale, r.status)} ${r.sub_status ? badge(locale, r.sub_status) : ''}`,
-      esc(r.trial_ends_at ? date(r.trial_ends_at, locale) : '—'),
+      esc(r.sub_started_at ? date(r.sub_started_at, locale) : '—'),
+      (() => {
+        const end = r.trial_ends_at || r.current_period_end;
+        if (!end) return esc('—');
+        const left = Math.ceil((new Date(end).getTime() - Date.now()) / 86400000);
+        const tone = left <= 0 ? 'badge-danger' : left <= 3 ? 'badge-warn' : 'badge-muted';
+        const label = left <= 0
+          ? bi(locale, 'منتهي', 'Ended')
+          : `${left} ${bi(locale, 'يوم باقي', 'days left')}`;
+        return `${esc(date(end, locale))}<br><span class="badge ${tone}">${esc(label)}</span>`;
+      })(),
+      r.owner_phone
+        ? `<a class="mono" dir="ltr" href="https://wa.me/${attr(String(r.owner_phone).replace(/[^0-9]/g, ''))}?text=${attr(encodeURIComponent(`أهلاً ${r.owner_name || ''}، أنا من زينو بخصوص ${r.name}.`))}" target="_blank" rel="noopener">${esc(r.owner_phone)}</a>`
+        : esc('—'),
       esc(date(r.created_at, locale)),
-      `<a class="btn btn-secondary btn-sm" href="/control/tenants/${attr(r.id)}">${esc(t(locale, 'btn.view'))}</a>`
+      `<a class="btn btn-secondary btn-sm" href="/control/tenants/${attr(r.id)}">${esc(t(locale, 'btn.view'))}</a>
+       <form method="post" action="/control/tenants/${attr(r.id)}/extend" class="inline-form">
+         <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+         <input class="input input-xs" name="days" inputmode="numeric" value="7" aria-label="${attr(bi(locale, 'أيام', 'Days'))}">
+         <button class="btn btn-primary btn-sm" type="submit">${esc(bi(locale, 'مدّد', 'Extend'))}</button>
+       </form>
+       ${r.status === 'suspended'
+         ? `<form method="post" action="/control/tenants/${attr(r.id)}/status" class="inline-form">
+              <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+              <input type="hidden" name="status" value="active">
+              <button class="btn btn-secondary btn-sm" type="submit">${esc(bi(locale, 'افتح', 'Unlock'))}</button>
+            </form>`
+         : `<form method="post" action="/control/tenants/${attr(r.id)}/status" class="inline-form">
+              <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+              <input type="hidden" name="status" value="suspended">
+              <button class="btn btn-secondary btn-sm" type="submit">${esc(bi(locale, 'اقفل', 'Lock'))}</button>
+            </form>`}`
     ]),
     empty: t(locale, 'empty.tenants')
   });
@@ -426,8 +538,27 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [] })
     <div class="detail"><span>${esc(bi(locale, 'النشاط', 'Activity'))}</span><strong>${esc(tenant.business_activity || '—')}</strong></div>
     <div class="detail"><span>${esc(bi(locale, 'المدينة', 'City'))}</span><strong>${esc(tenant.city || '—')} · ${esc(tenant.country)}</strong></div>
     <div class="detail"><span>${esc(t(locale, 'label.created'))}</span><strong>${esc(dateTime(tenant.created_at, locale))}</strong></div>
+    ${(() => {
+      const end = subscription ? subscription.trial_ends_at || subscription.current_period_end : null;
+      if (!end) return `<div class="detail"><span>${esc(bi(locale, 'ينتهي في', 'Ends'))}</span><strong>—</strong></div>`;
+      const left = Math.ceil((new Date(end).getTime() - Date.now()) / 86400000);
+      const tone = left <= 0 ? 'badge-danger' : left <= 3 ? 'badge-warn' : 'badge-muted';
+      return `<div class="detail"><span>${esc(bi(locale, 'ينتهي في', 'Ends'))}</span><strong>${esc(date(end, locale))}<br><span class="badge ${tone}">${esc(left <= 0 ? bi(locale, 'منتهي', 'Ended') : `${left} ${bi(locale, 'يوم باقي', 'days left')}`)}</span></strong></div>`;
+    })()}
+    <div class="detail"><span>${esc(bi(locale, 'واتساب', 'WhatsApp'))}</span><strong>${owner && owner.phone ? `<a class="mono" dir="ltr" href="https://wa.me/${attr(String(owner.phone).replace(/[^0-9]/g, ''))}" target="_blank" rel="noopener">${esc(owner.phone)}</a>` : esc('—')}</strong></div>
     <div class="detail"><span>${esc(bi(locale, 'رقم الطلب', 'Request ref'))}</span><strong class="mono">${esc(registration ? registration.reference : '—')}</strong></div>
     <div class="detail"><span>${esc(bi(locale, 'رابط الدخول', 'Access URL'))}</span><strong class="mono" dir="ltr">/${esc(tenant.slug)}/app</strong><br><span class="muted">${esc(bi(locale, 'ده عنوان العميل على المنصة. أي رابط قديم متخزن مش بيتعرض هنا.', 'This is the tenant\'s own address on the platform. A stored old URL is not shown here.'))}</span></div>
+  </div>`;
+
+  const extendPanel = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'مدّد الاشتراك', 'Extend the subscription'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'زوّد أي عدد أيام. الحساب بيفتح فورًا من غير أي بوابة دفع.', 'Add any number of days. The account opens immediately, with no payment provider involved.'))}</p>
+    <form method="post" action="/control/tenants/${attr(tenant.id)}/extend" class="inline-form">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      <label>${esc(bi(locale, 'عدد الأيام', 'Days'))}<input class="input" name="days" inputmode="numeric" value="7" required></label>
+      <label>${esc(bi(locale, 'ملاحظة', 'Note'))}<input class="input" name="note" placeholder="${attr(bi(locale, 'مثال: دفع كاش، تم التأكيد على واتساب', 'e.g. paid cash, confirmed on WhatsApp'))}"></label>
+      <button class="btn btn-primary" type="submit">${esc(bi(locale, 'مدّد', 'Extend'))}</button>
+    </form>
   </div>`;
 
   const dbRow = database || { provider: 'shared', status: 'none', schema_version: 0 };
@@ -563,7 +694,7 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [] })
     <p class="muted u-3">${esc(bi(locale, 'ملاحظة: المؤسس بيشوف بيانات الحساب والاشتراك فقط — مش بيانات أعمال العميل (مبيعات، مخزون، عملاء).', 'Note: the Founder sees account and subscription metadata only — not the tenant business data (sales, stock, customers).'))}</p>
   </div>`;
 
-  const body = `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>
+  const body = `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${extendPanel}
   <div class="two-col">
     <div>
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المستخدمون', 'Users'))}</h2></div>${membersTable}</div>
@@ -937,23 +1068,9 @@ function systemsPage(ctx, { systems = [], modules = [], tenants = {} }) {
   return page(ctx, { title: bi(locale, 'الأنظمة', 'Systems'), active: 'systems', body });
 }
 
-
-function approvalCredentials(ctx, { request, credentials, accessUrl }) {
-  const locale = ctx.locale;
-  const row = (label, value) => `<div class="kv"><span>${esc(label)}</span><strong class="mono">${esc(value || '')}</strong></div>`;
-  const body = `<div class="panel">
-    <div class="panel-head"><h2>${esc(bi(locale, 'الحساب جاهز — دي بيانات الدخول', 'The tenant is ready — these are the credentials'))}</h2></div>
-    <p class="muted">${esc(bi(locale, 'الباسورد مش هيتعرض تاني. انسخه دلوقتي وابعته للتاجر مع الرابط.', 'The password is not shown again. Copy it now and send it to the tenant with the link.'))}</p>
-    ${row(bi(locale, 'الرابط', 'Link'), accessUrl)}
-    ${row(bi(locale, 'اسم المستخدم', 'Username'), credentials.username)}
-    ${row(bi(locale, 'الباسورد', 'Password'), credentials.password)}
-    <div class="form-actions"><a class="btn btn-primary" href="/control/tenants">${esc(bi(locale, 'العملاء', 'Tenants'))}</a></div>
-  </div>`;
-  return page(ctx, { title: bi(locale, 'بيانات دخول التاجر', 'Tenant credentials'), active: 'registrations', body });
-}
-
 module.exports = {
-  approvalCredentials,
+  supportList,
+  supportThread,
   systemsPage,
   moneyPage,
   nav,
