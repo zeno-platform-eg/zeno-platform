@@ -854,7 +854,32 @@ module.exports = {
   accountHome: (ctx, data) => accountView.accountHome(page, ctx, data),
   supportPage,
   subscriptionEndedPage,
+  paymentLockPage,
   storeSimplePanel,
   inboxPage,
   threadPage,
   soonPage, nav, page, dashboard, merchantStats, company, aboutSystem, passwordPage, users, subscription, notifications, subscriptionCard };
+
+/**
+ * The workspace behind a payment lock: closed until a date, with the reason and
+ * the way to settle. Nothing is deleted and nothing is hidden — the merchant
+ * sees exactly what happened and until when.
+ */
+function paymentLockPage(ctx, { tenant, until }) {
+  const locale = ctx.locale;
+  const body = `
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'مساحة العمل مقفولة مؤقتاً', 'The workspace is locked for now'))}</h2>
+      <span class="badge badge-warn">${esc(date(until, locale))}</span></div>
+    <p>${esc(bi(locale, `مساحة عمل ${tenant.name} مقفولة لحد ${date(until, locale)}، لوجود مستحقات على الحساب. بياناتك ومتجرك وطلباتك محفوظة زي ما هي، ومفيش حاجة اتمسحت.`, `The ${tenant.name} workspace is closed until ${date(until, locale)} because of an outstanding balance. Your data, shop and orders are kept as they are; nothing was deleted.`))}</p>
+    <p class="muted">${esc(bi(locale, 'القفل بيرفع لوحده في التاريخ اللي فوق. لو عايز تسدد قبل كده، ابعت طلب وهنرد عليك.', 'The lock lifts by itself on the date above. If you want to settle sooner, send a request and we will answer.'))}</p>
+    <div class="copy-row">
+      <form method="post" action="/app/subscription/renew">
+        <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+        <button class="btn btn-primary" type="submit">${esc(bi(locale, 'اطلب تسوية الحساب', 'Ask to settle'))}</button>
+      </form>
+      <a class="btn btn-secondary" href="/app/subscription">${esc(bi(locale, 'شوف الاشتراك', 'See the subscription'))}</a>
+    </div>
+  </div>`;
+  return page(ctx, { title: bi(locale, 'مساحة العمل مقفولة', 'Workspace locked'), active: 'dashboard', body });
+}

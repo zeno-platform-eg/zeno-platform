@@ -510,6 +510,27 @@ router.post('/tenants/:id/impersonate', async (req, res, next) => {
   }
 });
 
+router.post('/tenants/:id/payment-lock', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () =>
+      api.post(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/payment-lock`, { until: req.body.until })
+    );
+    if (!result) return;
+    http.setFlash(res, {
+      type: result.status < 400 ? 'ok' : 'error',
+      message:
+        result.status < 400
+          ? req.body.until
+            ? 'تم قفل مساحة العمل لحد التاريخ المحدد.'
+            : 'تم رفع القفل.'
+          : (result.body && result.body.error && result.body.error.message_ar) || 'تعذر تنفيذ الإجراء'
+    });
+    return res.redirect(303, `/control/tenants/${req.params.id}`);
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/tenants/:id', async (req, res, next) => {
   try {
     const result = await callPage(req, res, () => api.get(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}`));

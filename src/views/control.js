@@ -572,6 +572,28 @@ function tenants(ctx, { rows, total, page: current, pages, status, q, filters = 
     ]),
     empty: t(locale, 'empty.tenants')
   });
+  // Two chips that say two different things: the account's own state, and what
+  // the subscription is doing. An active account prints nothing on its own,
+  // because "active" twice in a row tells the Founder nothing.
+  const accountChip = (r) => {
+    if (r.status === 'active') return '';
+    const tone = r.status === 'suspended' ? 'badge-danger' : r.status === 'closed' ? 'badge-muted' : 'badge-warn';
+    const label = { suspended: bi(locale, 'الحساب موقوف', 'Account suspended'), closed: bi(locale, 'الحساب مقفول', 'Account closed'), pending: bi(locale, 'الحساب قيد المراجعة', 'Account pending') }[r.status];
+    return `<span class="badge ${tone}">${esc(label || statusLabel(locale, r.status))}</span>`;
+  };
+  const subscriptionChip = (r) => {
+    const map = {
+      trial: ['badge-warn', bi(locale, 'تجربة', 'Trial')],
+      active: ['badge-ok', bi(locale, 'اشتراك مدفوع', 'Paid')],
+      awaiting_payment: ['badge-warn', bi(locale, 'بانتظار الدفع', 'Awaiting payment')],
+      pending: ['badge-warn', bi(locale, 'بانتظار التفعيل', 'Not activated')],
+      expired: ['badge-danger', bi(locale, 'الاشتراك منتهي', 'Subscription ended')],
+      suspended: ['badge-danger', bi(locale, 'الاشتراك موقوف', 'Subscription suspended')]
+    }[r.sub_status];
+    if (!map) return `<span class="badge badge-muted">${esc(bi(locale, 'بدون اشتراك', 'No subscription'))}</span>`;
+    return `<span class="badge ${map[0]}">${esc(map[1])}</span>`;
+  };
+
   // One card per customer: who they are, what they bought, the address they were
   // handed, and the actions he actually uses. The rare ones sit behind «المزيد»
   // so the common row stays readable.
@@ -588,7 +610,7 @@ function tenants(ctx, { rows, total, page: current, pages, status, q, filters = 
             <strong>${esc(r.name)}</strong>${r.notes === 'demo' ? ` <span class="badge badge-warn">${esc(bi(locale, 'بيانات تجريبية', 'Demo data'))}</span>` : ''}
             <span class="muted mono" dir="ltr">${esc(r.slug)}</span>
           </div>
-          <div class="tenant-card-chips">${badge(locale, r.status)} ${r.sub_status ? badge(locale, r.sub_status) : ''}</div>
+          <div class="tenant-card-chips">${accountChip(r)}${subscriptionChip(r)}</div>
         </div>
         <div class="tenant-card-meta">
           <span>${esc(locale === 'en' ? r.plan_name_en || '—' : r.plan_name_ar || '—')}</span>
@@ -724,6 +746,28 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
     <div class="detail"><span>${esc(bi(locale, 'واتساب', 'WhatsApp'))}</span><strong>${owner && owner.phone ? `<a class="mono" dir="ltr" href="https://wa.me/${attr(String(owner.phone).replace(/[^0-9]/g, ''))}" target="_blank" rel="noopener">${esc(owner.phone)}</a>` : esc('—')}</strong></div>
     <div class="detail"><span>${esc(bi(locale, 'رقم الطلب', 'Request ref'))}</span><strong class="mono">${esc(registration ? registration.reference : '—')}</strong></div>
     <div class="detail"><span>${esc(bi(locale, 'رابط الدخول', 'Access URL'))}</span><strong class="mono" dir="ltr">${esc(tenant.access_url || `/${tenant.slug}/app`)}</strong><br><span class="muted">${esc(bi(locale, 'ده الرابط اللي العميل اتسلمه حسب النظام اللي اتوافق عليه.', 'This is the address the customer was handed, for the system that was approved.'))}</span></div>
+  </div>`;
+
+  const lockUntil =
+    tenant.payment_lock_until && new Date(tenant.payment_lock_until).getTime() > Date.now()
+      ? tenant.payment_lock_until
+      : null;
+  const lockPanel = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'قفل الدفع', 'Payment lock'))}</h2>
+      <span class="badge ${lockUntil ? 'badge-warn' : 'badge-muted'}">${esc(lockUntil ? `${bi(locale, 'مقفول لحد', 'Locked until')} ${date(lockUntil, locale)}` : bi(locale, 'مفتوح', 'Open'))}</span></div>
+    <p class="muted">${esc(bi(locale, 'القفل بيقفل مساحة العمل لحد التاريخ اللي تحدده، والبيانات بتفضل زي ما هي، والقفل بيرفع لوحده في التاريخ ده.', 'The lock closes the workspace until the date you set. The data stays as it is and the lock lifts by itself on that date.'))}</p>
+    <form method="post" action="/control/tenants/${attr(tenant.id)}/payment-lock" class="inline-form">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      <label>${esc(bi(locale, 'مقفول لحد', 'Locked until'))}<input class="input" type="date" name="until" value="${attr(lockUntil ? String(lockUntil).slice(0, 10) : '')}"></label>
+      <button class="btn btn-primary" type="submit">${esc(bi(locale, 'احفظ القفل', 'Save the lock'))}</button>
+    </form>
+    ${lockUntil
+      ? `<form method="post" action="/control/tenants/${attr(tenant.id)}/payment-lock" class="inline-form">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      <input type="hidden" name="until" value="">
+      <button class="btn btn-secondary" type="submit">${esc(bi(locale, 'ارفع القفل', 'Lift the lock'))}</button>
+    </form>`
+      : ''}
   </div>`;
 
   const extendPanel = `<div class="panel">
@@ -880,7 +924,7 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
         ? `<div class="detail"><span>${esc(bi(locale, 'كلمة المرور', 'Password'))}</span><strong class="mono" dir="ltr">${esc(access.password)}</strong> <button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(access.password)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button><br><span class="muted">${esc(bi(locale, 'تظهر مرة واحدة هنا. انسخها وسلّمها للعميل.', 'Shown once, here. Copy it and hand it to the customer.'))}</span></div>`
         : ''}
     </div>
-  </div>` : ''}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${extendPanel}
+  </div>` : ''}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${lockPanel}${extendPanel}
   <div class="two-col">
     <div>
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المستخدمون', 'Users'))}</h2></div>${membersTable}</div>

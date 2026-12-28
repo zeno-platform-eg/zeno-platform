@@ -131,6 +131,22 @@ router.use((req, res, next) => {
       res.status(402).type('html').send(views.subscriptionEndedPage(ctx, { tenant: req.tenant, subscription: sub }));
     }).catch(next);
   }
+  // A payment lock closes the workspace until the date the Founder set. It lifts
+  // by itself when that date passes; the subscription screens stay reachable so
+  // the merchant can see why and ask to settle.
+  const lockUntil = req.tenant && req.tenant.payment_lock_until;
+  if (lockUntil && new Date(lockUntil).getTime() > Date.now()) {
+    const open = ['/app/subscription', '/app/logout', '/app/login'];
+    if (!open.some((p) => req.path === p || req.path.startsWith(`${p}/`))) {
+      return page
+        .ctxFor(req)
+        .then((ctx) => {
+          res.status(402).type('html').send(views.paymentLockPage(ctx, { tenant: req.tenant, until: lockUntil }));
+        })
+        .catch(next);
+    }
+  }
+
   // Module entitlement, enforced where the data is: a route belonging to a
   // module this tenant does not hold is refused, not merely missing from a menu.
   const modulesService = require('../services/modules');

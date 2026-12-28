@@ -557,6 +557,38 @@ def({
 
 def({
   method: 'POST',
+  path: '/tenants/:id/payment-lock',
+  tags: ['tenants'],
+  summary: 'Lock the workspace until a date, or lift the lock',
+  auth: 'platform',
+  permission: 'control.tenants.manage',
+  csrf: true,
+  idempotent: true,
+  body: { until: 'date (YYYY-MM-DD), empty to lift the lock' },
+  handler: (ctx) => {
+    const raw = String(ctx.body.until || '').trim();
+    const until = raw ? new Date(`${raw}T23:59:59.000Z`) : null;
+    if (raw && Number.isNaN(until.getTime())) {
+      throw new ApiError(422, 'invalid_date', 'Use a real date', 'التاريخ غير صحيح');
+    }
+    db.run('UPDATE tenants SET payment_lock_until = ?, updated_at = ? WHERE id = ?', [
+      until ? until.toISOString() : null,
+      new Date().toISOString(),
+      String(ctx.params.id)
+    ]);
+    audit.log(ctx.req, {
+      action: until ? 'tenant.payment_locked' : 'tenant.payment_unlocked',
+      entityType: 'tenant',
+      entityId: String(ctx.params.id),
+      tenantId: String(ctx.params.id),
+      meta: { until: until ? until.toISOString() : null }
+    });
+    return { status: 200, body: { ok: true, until: until ? until.toISOString() : null } };
+  }
+});
+
+def({
+  method: 'POST',
   path: '/tenants/:id/status',
   tags: ['tenants'],
   summary: 'Activate, suspend or close a tenant',
