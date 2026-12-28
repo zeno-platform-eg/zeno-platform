@@ -14,7 +14,10 @@ const tenantsService = require('../src/services/tenants');
 const notifications = require('../src/services/notifications');
 const settings = require('../src/services/settings');
 
-const FOUNDER = { email: process.env.DEMO_FOUNDER_EMAIL || 'mohamed@zeno.dev', password: process.env.DEMO_FOUNDER_PASSWORD || 'ZenoDemo2026!' };
+const FOUNDER = { email: process.env.DEMO_FOUNDER_EMAIL || 'mohamed@zeno.dev', password: process.env.DEMO_FOUNDER_PASSWORD || '' };
+// Demo merchant passwords come from the environment only: nothing in this
+// repository is a working credential.
+const DEMO_PASSWORD = String(process.env.DEMO_MERCHANT_PASSWORD || '').trim();
 
 async function main() {
   migrate({ silent: true });
@@ -37,6 +40,11 @@ async function main() {
 
 async function build() {
   const now = new Date().toISOString();
+
+  if (!DEMO_PASSWORD) {
+    console.log('DEMO_MERCHANT_PASSWORD is not set — demo seed skipped');
+    return;
+  }
 
   let founder = db.get("SELECT * FROM users WHERE is_platform = 1 AND platform_role = 'super_admin'");
   const hash = await security.hashPassword(FOUNDER.password);
@@ -80,8 +88,8 @@ async function build() {
         company_name: 'متجر النور',
         email: 'ahmed@nour.dev',
         phone: '01012345678',
-        password: 'NourStore2026',
-        password_confirm: 'NourStore2026',
+        password: DEMO_PASSWORD,
+        password_confirm: DEMO_PASSWORD,
         business_activity: 'ملابس وموضة',
         requested_system: 'business',
         country: 'مصر',
@@ -107,8 +115,8 @@ async function build() {
         company_name: 'صيدلية الشفاء',
         email: 'mona@shifa.dev',
         phone: '01123456789',
-        password: 'ShifaPharm2026',
-        password_confirm: 'ShifaPharm2026',
+        password: DEMO_PASSWORD,
+        password_confirm: DEMO_PASSWORD,
         business_activity: 'صيدلية',
         requested_system: 'seller',
         country: 'مصر',
@@ -133,8 +141,8 @@ async function build() {
         company_name: 'شركة السرعة للشحن',
         email: 'karim@soraa.dev',
         phone: '01234567890',
-        password: 'SoraaShip2026',
-        password_confirm: 'SoraaShip2026',
+        password: DEMO_PASSWORD,
+        password_confirm: DEMO_PASSWORD,
         business_activity: 'شحن وتوصيل',
         requested_system: 'ship',
         country: 'مصر',
@@ -174,8 +182,8 @@ async function build() {
       company_name: 'مخبز الحلاوة',
       email: 'hala@halawa.dev',
       phone: '01555667788',
-      password: 'BakeryFresh2026',
-      password_confirm: 'BakeryFresh2026',
+      password: DEMO_PASSWORD,
+      password_confirm: DEMO_PASSWORD,
       business_activity: 'مخبوزات',
       requested_system: 'store',
       country: 'مصر',
