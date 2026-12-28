@@ -9,7 +9,7 @@ const L = require('./layout');
 const { esc, attr, shell, table, field, badge, money, cycleLabel, date, dateTime, statCard, csrfInput, ICONS } = L;
 const { t, bi, systemLabel, modulesLabel } = require('../core/i18n');
 
-function nav(locale, modules = ['store', 'seller', 'ship'], planSystem = null) {
+function nav(locale, modules = ['store', 'seller', 'ship'], tenantId = null) {
   const account = bi(locale, 'الحساب', 'Account');
   // The merchant's sixteen sections, in his own order. Every entry opens a real
   // page: the ones that exist open their screen, and the ones that do not open a
@@ -23,6 +23,7 @@ function nav(locale, modules = ['store', 'seller', 'ship'], planSystem = null) {
     { key: 'inventory', href: '/app/inventory', label: t(locale, 'nav.inventory'), icon: ICONS.chart },
     { key: 'shipping', href: '/ship', label: t(locale, 'nav.shipping2'), icon: ICONS.truck },
     { key: 'customers', href: '/app/customers', label: t(locale, 'nav.customers'), icon: ICONS.users },
+    { key: 'inbox', href: '/app/inbox', label: bi(locale, 'صندوق الرسائل', 'Inbox'), icon: ICONS.inbox },
     { key: 'coupons', href: '/app/store/coupons', label: t(locale, 'nav.coupons'), icon: ICONS.tag },
     { key: 'billing', href: '/app/billing', label: t(locale, 'nav.invoices'), icon: ICONS.card },
     { key: 'wallet', href: '/app/wallet', label: t(locale, 'nav.wallet'), icon: ICONS.wallet },
@@ -38,7 +39,14 @@ function nav(locale, modules = ['store', 'seller', 'ship'], planSystem = null) {
   // Only the sections this tenant's modules cover: no dead entries, and no
   // greyed-out upsell for a module it did not buy.
   const modulesService = require('../services/modules');
-  return all.filter((item) => modulesService.sectionAllowed(modules, item.key, planSystem));
+  const planSections = require('../services/plan-sections');
+  // Two gates: the system the tenant bought, then the sections its plan opens.
+  const held = all.filter((item) => modulesService.sectionAllowed(modules, item.key) && planSections.sectionAllowed(tenantId, item.key));
+  // The store plans run the simple panel: four sections and the account pair.
+  if (planSections.simplePanel(tenantId)) {
+    return held.filter((item) => planSections.simplePanelAllows(tenantId, item.key));
+  }
+  return held;
 }
 
 function page(ctx, { title, active, body, subtitle = '', actions = '', extraCss = [] }) {
@@ -47,7 +55,7 @@ function page(ctx, { title, active, body, subtitle = '', actions = '', extraCss 
     title,
     brand: ctx.brand,
     user: ctx.user,
-    nav: nav(ctx.locale, ctx.modules, ctx.planSystem),
+    nav: nav(ctx.locale, ctx.modules, ctx.tenantId || (ctx.me && ctx.me.tenant && ctx.me.tenant.id) || null),
     active,
     csrf: ctx.csrf,
     flash: ctx.flash,
@@ -209,6 +217,57 @@ function soonPage(ctx, { title, intro, planned }) {
 }
 
 /**
+ * The store plan's own panel: the shop link, the product count, the plan and the
+ * three actions that run the shop. Nothing else, on purpose — this is what a
+ * Store Basic merchant buys, and the workspace is a higher plan's product.
+ */
+function storeSimplePanel(ctx, { tenant, branding, subscription, store }) {
+  const locale = ctx.locale;
+  const stats = (store && store.stats) || {};
+  const settings = (store && store.settings) || {};
+  const slug = settings.slug || '';
+  const base = String(require('../config').publicBaseUrl || '').replace(/\/+$/, '');
+  const shopUrl = slug ? `${base}/s/${slug}` : '';
+  const planName = subscription
+    ? (locale === 'en' ? subscription.plan_name_en : subscription.plan_name_ar) || subscription.plan_code || ''
+    : '';
+  const endsAt = subscription && subscription.ends_at ? dateTime(subscription.ends_at, locale) : '';
+  const products = Number(stats.activeProducts || 0);
+
+  const link = shopUrl
+    ? `<div class="copy-row"><input class="input" id="shop-url" value="${attr(shopUrl)}" readonly dir="ltr"><a class="btn btn-primary" href="${attr(shopUrl)}" target="_blank" rel="noopener">${esc(bi(locale, 'افتح المتجر', 'Open the shop'))}</a></div>`
+    : `<div class="empty">${esc(bi(locale, 'المتجر لسه مش منشور. انشره من إعدادات المتجر.', 'The shop is not published yet. Publish it from the store settings.'))}</div>`;
+
+  const body = `
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'رابط متجرك', 'Your shop link'))}</h2><span class="badge badge-ok">${esc(bi(locale, 'منشور', 'Live'))}</span></div>
+    <p class="muted">${esc(bi(locale, 'ده الرابط اللي تبعته لعملائك. أي حد يفتحه يقدر يشتري من غير ما يعمل حساب.', 'This is the link you send to customers. Anyone who opens it can buy without an account.'))}</p>
+    ${link}
+  </div>
+  <div class="stats stats-4">
+    ${statCard({ label: bi(locale, 'المنتجات', 'Products'), value: products })}
+    ${statCard({ label: bi(locale, 'الباقة', 'Plan'), value: planName })}
+    ${statCard({ label: bi(locale, 'تنتهي في', 'Ends'), value: endsAt || bi(locale, 'نشطة', 'Active') })}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'ثلاث خطوات تشغّل المتجر', 'Three steps that run the shop'))}</h2></div>
+    <div class="copy-row">
+      <a class="btn btn-primary" href="/app/store/products/new">${esc(bi(locale, 'أضف منتج', 'Add a product'))}</a>
+      <a class="btn btn-secondary" href="/app/store/orders">${esc(bi(locale, 'الطلبات', 'Orders'))}</a>
+      <a class="btn btn-secondary" href="/app/store/settings">${esc(bi(locale, 'إعدادات المتجر', 'Store settings'))}</a>
+    </div>
+    <p class="muted">${esc(bi(locale, `عندك ${products} منتج في المتجر.`, `You have ${products} products in the shop.`))}</p>
+  </div>`;
+
+  return page(ctx, {
+    title: t(locale, 'nav.home'),
+    active: 'dashboard',
+    subtitle: esc(branding && branding.display_name ? branding.display_name : tenant.name),
+    body
+  });
+}
+
+/**
  * The store plan's own home: the shop's link, its products and their prices.
  * Sales charts, stock alerts, customers and the team belong to the full
  * workspace, so a simple-plan merchant is not shown numbers he cannot act on.
@@ -240,9 +299,11 @@ function simpleStorePanel(ctx, { tenant, branding, subscription, store }) {
 
 function dashboard(ctx, { tenant, branding, subscription, entitlements, members, notifications, store }) {
   const locale = ctx.locale;
-  // A store plan is the simple panel: the shop's link, its products and their
-  // prices. Everything else in this dashboard belongs to the full workspace.
-  if (ctx.planSystem === 'store') return simpleStorePanel(ctx, { tenant, branding, subscription, store });
+  // The store plans run the simple panel: the shop's link, its products and
+  // their prices. Everything else on this page belongs to the full workspace.
+  if (require('../services/plan-sections').simplePanel(ctx.tenantId || (tenant && tenant.id))) {
+    return simpleStorePanel(ctx, { tenant, branding, subscription, store });
+  }
   // The dashboard is the shop's own numbers. Subscription, trial days and plan
   // limits live on their own page: a merchant opening the dashboard wants to
   // know how the shop is doing, not what they owe us.
@@ -662,5 +723,50 @@ function notifications(ctx, { rows }) {
   return page(ctx, { title: t(locale, 'nav.notifications'), active: 'notifications', body });
 }
 
+
+/** The shop's customer conversations: who wrote, when, and how many are unread. */
+function inboxPage(ctx, { threads = [], unread = 0 }) {
+  const locale = ctx.locale;
+  const rows = threads.map((thread) => `<a class="inbox-row${thread.unread ? ' is-unread' : ''}" href="/app/inbox/${attr(thread.id)}">
+    <span class="inbox-who"><strong>${esc(thread.customer_name)}</strong><span class="muted">${esc(thread.customer_phone || '')}</span></span>
+    <span class="inbox-last">${esc(thread.last_message_preview || '')}</span>
+    <span class="inbox-meta">${thread.unread ? `<span class="badge badge-warn">${esc(String(thread.unread))}</span>` : ''}<time>${esc(thread.last_message_at ? dateTime(thread.last_message_at, locale) : '')}</time></span>
+  </a>`).join('');
+  return `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'صندوق الرسائل', 'Inbox'))}</h2>
+      <span class="badge ${unread ? 'badge-warn' : 'badge-muted'}">${esc(unread ? `${unread} ${bi(locale, 'غير مقروء', 'unread')}` : bi(locale, 'كله مقروء', 'All read'))}</span>
+    </div>
+    ${threads.length ? `<div class="inbox-list">${rows}</div>` : `<div class="empty">${esc(bi(locale, 'مفيش رسائل من العملاء لسه. أول ما عميل يكتب، المحادثة هتظهر هنا.', 'No customer messages yet. The first one that arrives shows up here.'))}</div>`}
+  </div>`;
+}
+
+/** One conversation, with the reply box and the AI button inside it. */
+function threadPage(ctx, { thread, draft = '', error = '' }) {
+  const locale = ctx.locale;
+  const messages = (thread.messages || []).map((message) => `<div class="bubble ${message.direction === 'out' ? 'bubble-out' : 'bubble-in'}">
+    <p>${esc(message.body)}</p>
+    <time>${esc(dateTime(message.created_at, locale))}${message.author_name ? ` · ${esc(message.author_name)}` : ''}</time>
+  </div>`).join('');
+  return `<div class="panel">
+    <div class="panel-head"><h2>${esc(thread.customer_name)}</h2>
+      <a class="btn btn-ghost btn-sm" href="/app/inbox">${esc(bi(locale, 'كل الرسائل', 'All messages'))}</a>
+    </div>
+    ${thread.customer_phone ? `<p class="muted" dir="ltr">${esc(thread.customer_phone)}</p>` : ''}
+    <div class="thread">${messages || `<div class="empty">${esc(bi(locale, 'مفيش رسائل في المحادثة دي.', 'This conversation has no messages.'))}</div>`}</div>
+    <form method="post" action="/app/inbox/${attr(thread.id)}/reply" class="form-grid u-4">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      <div class="span-2">${field({ name: 'body', label: bi(locale, 'ردك', 'Your reply'), type: 'textarea', value: draft, rows: 3, locale })}</div>
+      <div class="form-actions span-2">
+        <button class="btn btn-primary" type="submit">${esc(bi(locale, 'ابعت الرد', 'Send the reply'))}</button>
+        <button class="btn btn-secondary" type="submit" formaction="/app/inbox/${attr(thread.id)}/ai-reply" formnovalidate>${esc(bi(locale, 'اكتب رد بالذكاء الاصطناعي', 'Write a reply with AI'))}</button>
+      </div>
+    </form>
+    ${error ? `<div class="alert alert-danger">${esc(error)}</div>` : ''}
+  </div>`;
+}
+
 module.exports = {
+  storeSimplePanel,
+  inboxPage,
+  threadPage,
   soonPage, nav, page, dashboard, merchantStats, company, aboutSystem, passwordPage, users, subscription, notifications, subscriptionCard };
