@@ -12,11 +12,19 @@ const { t, bi } = require('../core/i18n');
 
 const NAV = [
   { key: 'dashboard', href: '/ship/dashboard' },
+  { key: 'incoming', href: '/ship/incoming' },
+  { key: 'pickups', href: '/ship/pickups' },
   { key: 'desk', href: '/ship' },
   { key: 'settlements', href: '/ship/settlements' },
+  { key: 'cod', href: '/ship/cod' },
   { key: 'returns', href: '/ship/returns' },
   { key: 'merchants', href: '/ship/merchants' },
   { key: 'couriers', href: '/ship/couriers' },
+  { key: 'branches', href: '/ship/branches' },
+  { key: 'invoices', href: '/ship/invoices' },
+  { key: 'users', href: '/ship/users' },
+  { key: 'alerts', href: '/ship/alerts' },
+  { key: 'reports', href: '/ship/reports' },
   { key: 'settings', href: '/ship#carriers' }
 ];
 
@@ -24,10 +32,18 @@ function navLabel(locale, key) {
   return {
     dashboard: bi(locale, 'اللوحة', 'Dashboard'),
     desk: bi(locale, 'الشحنات', 'Shipments'),
+    incoming: bi(locale, 'الطلبات الواردة', 'Incoming orders'),
+    pickups: bi(locale, 'جدولة الاستلام', 'Pickups'),
     settlements: bi(locale, 'التسويات', 'Settlements'),
+    cod: bi(locale, 'التحصيل (COD)', 'Cash on delivery'),
     returns: bi(locale, 'المرتجعات', 'Returns'),
     merchants: bi(locale, 'التجار', 'Merchants'),
     couriers: bi(locale, 'المناديب', 'Couriers'),
+    branches: bi(locale, 'الفروع', 'Branches'),
+    invoices: bi(locale, 'فواتير الشحن', 'Invoices'),
+    users: bi(locale, 'المستخدمون', 'Users'),
+    alerts: bi(locale, 'الإشعارات', 'Alerts'),
+    reports: bi(locale, 'التقارير', 'Reports'),
     settings: bi(locale, 'الشركات', 'Carriers')
   }[key];
 }
