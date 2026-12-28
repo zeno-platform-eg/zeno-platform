@@ -1,0 +1,633 @@
+'use strict';
+/**
+ * Tenant workspace pages (§5, §21).
+ *
+ * The chrome uses only the tenant's own name, logo and colours. ZENO is not the
+ * dominant identity inside a customer's private workspace.
+ */
+const L = require('./layout');
+const { esc, attr, shell, table, field, badge, money, cycleLabel, date, dateTime, statCard, csrfInput, ICONS } = L;
+const { t, bi, systemLabel, modulesLabel } = require('../core/i18n');
+
+function nav(locale, modules = ['store', 'seller', 'ship']) {
+  const account = bi(locale, 'الحساب', 'Account');
+  // The merchant's sixteen sections, in his own order. Every entry opens a real
+  // page: the ones that exist open their screen, and the ones that do not open a
+  // page that says what they will hold and that it is not built yet.
+  const all = [
+    { key: 'dashboard', href: '/app', label: t(locale, 'nav.home'), icon: ICONS.grid },
+    { key: 'pos', href: '/app/pos', label: t(locale, 'nav.pos'), icon: ICONS.card },
+    { key: 'orders', href: '/app/store/orders', label: t(locale, 'nav.orders'), icon: ICONS.inbox },
+    { key: 'products', href: '/app/store/products', label: t(locale, 'nav.products'), icon: ICONS.box },
+    { key: 'categories', href: '/app/categories', label: t(locale, 'nav.categories'), icon: ICONS.folder },
+    { key: 'inventory', href: '/app/inventory', label: t(locale, 'nav.inventory'), icon: ICONS.chart },
+    { key: 'shipping', href: '/ship', label: t(locale, 'nav.shipping2'), icon: ICONS.truck },
+    { key: 'customers', href: '/app/customers', label: t(locale, 'nav.customers'), icon: ICONS.users },
+    { key: 'coupons', href: '/app/store/coupons', label: t(locale, 'nav.coupons'), icon: ICONS.tag },
+    { key: 'billing', href: '/app/billing', label: t(locale, 'nav.invoices'), icon: ICONS.card },
+    { key: 'wallet', href: '/app/wallet', label: t(locale, 'nav.wallet'), icon: ICONS.wallet },
+    { key: 'reports', href: '/app/reports', label: t(locale, 'nav.reports'), icon: ICONS.chart },
+    { key: 'users', href: '/app/users', label: t(locale, 'nav.staff'), icon: ICONS.user },
+    { key: 'returns', href: '/app/returns', label: t(locale, 'nav.returns'), icon: ICONS.rotate },
+    { key: 'store-settings', href: '/app/store/settings', label: t(locale, 'nav.storeSettings'), icon: ICONS.settings },
+    { key: 'activity', href: '/app/activity', label: t(locale, 'nav.activity'), icon: ICONS.history },
+    { key: 'notifications', href: '/app/notifications', label: t(locale, 'nav.notifications'), icon: ICONS.bell },
+    { key: 'subscription', href: '/app/subscription', label: t(locale, 'nav.subscription'), icon: ICONS.card, group: account },
+    { key: 'company', href: '/app/company', label: t(locale, 'nav.company'), icon: ICONS.shield, group: account }
+  ];
+  // Only the sections this tenant's modules cover: no dead entries, and no
+  // greyed-out upsell for a module it did not buy.
+  const modulesService = require('../services/modules');
+  return all.filter((item) => modulesService.sectionAllowed(modules, item.key));
+}
+
+function page(ctx, { title, active, body, subtitle = '', actions = '', extraCss = [] }) {
+  return shell({
+    locale: ctx.locale,
+    title,
+    brand: ctx.brand,
+    user: ctx.user,
+    nav: nav(ctx.locale, ctx.modules),
+    active,
+    csrf: ctx.csrf,
+    flash: ctx.flash,
+    body,
+    subtitle,
+    actions,
+    tenantBrand: ctx.branding,
+    extraCss,
+    surface: 'app'
+  });
+}
+
+function subscriptionCard(ctx, { subscription, entitlements }) {
+  const locale = ctx.locale;
+  if (!subscription) {
+    return `<div class="panel"><div class="empty">${esc(bi(locale, 'مفيش اشتراك مرتبط بالحساب.', 'No subscription on this account.'))}</div></div>`;
+  }
+  const limits = Object.entries(entitlements.features || {})
+    .filter(([, f]) => f.enabled)
+    .slice(0, 6)
+    .map(
+      ([key, f]) =>
+        `<div class="kv"><span>${esc(bi(locale, 'حد الباقة', 'Plan limit'))}: ${esc(locale === 'en' ? f.nameEn : f.nameAr)}</span><strong>${esc(limitValue(locale, f))}</strong></div>`
+    )
+    .join('');
+  return `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'اشتراكك', 'Your subscription'))}</h2>${badge(locale, subscription.status)}</div>
+    <div class="kv"><span>${esc(t(locale, 'label.plan'))}</span><strong>${esc(locale === 'en' ? subscription.plan_name_en : subscription.plan_name_ar)}</strong></div>
+    <div class="kv"><span>${esc(bi(locale, 'النظام', 'System'))}</span><strong>${esc(systemLabel(locale, subscription.plan_system))}</strong></div>
+    <div class="kv"><span>${esc(bi(locale, 'السعر', 'Price'))}</span><strong>${esc(money(subscription.price_amount, subscription.currency))}${cycleLabel(locale, subscription.billing_cycle) ? ` · ${esc(cycleLabel(locale, subscription.billing_cycle))}` : ''}</strong></div>
+    ${subscription.status === 'trial' ? `<div class="kv"><span>${esc(bi(locale, 'التجربة تنتهي', 'Trial ends'))}</span><strong>${esc(dateTime(subscription.trial_ends_at, locale))}</strong></div>` : ''}
+    ${entitlements.daysLeft !== null && entitlements.daysLeft !== undefined ? `<div class="kv"><span>${esc(bi(locale, 'أيام متبقية', 'Days left'))}</span><strong>${entitlements.daysLeft}</strong></div>` : ''}
+    ${limits}
+  </div>`;
+}
+
+
+/**
+ * The merchant figures. Every number here is computed from this tenant's rows;
+ * the definition of sales and profit is printed under the cards so the merchant
+ * never has to guess what a number means.
+ */
+function merchantStats(locale, stats) {
+  if (!stats) return '';
+  const money0 = (value) => money(Number(value || 0));
+  const card = (label, value, hint) =>
+    `<div class="stat"><span class="stat-label">${esc(label)}</span><strong class="stat-value">${esc(String(value))}</strong>${hint ? `<span class="stat-hint">${esc(hint)}</span>` : ''}</div>`;
+  const status = stats.byStatus || {};
+  const missing = Number(stats.linesMissingCost || 0);
+  const revenue = Number(stats.revenue || 0);
+  const profit = Math.min(Number(stats.profit || 0), revenue);
+  const stockAlerts = Number(stats.lowStock || 0) + Number(stats.outOfStock || 0);
+
+  const profitCard = `<div class="stat">
+      <span class="stat-label">${esc(bi(locale, 'صافي الربح', 'Net profit'))}</span>
+      <strong class="stat-value">${esc(money0(profit))}</strong>
+      <span class="stat-hint">${esc(
+        missing
+          ? bi(locale, `${missing} بند من غير تكلفة مسجلة — الرقم محسوب من البنود اللي ليها تكلفة بس`,
+              `${missing} line(s) have no recorded cost — this figure counts costed lines only`)
+          : bi(locale, 'المبيعات ناقص تكلفة البضاعة المبيعة', 'sales minus the cost of the goods sold')
+      )}</span>
+      ${missing ? `<a class="stat-link" href="/app/store/products">${esc(bi(locale, 'سجّل التكلفة الناقصة', 'Record the missing costs'))}</a>` : ''}
+    </div>`;
+
+  const cards = [
+    card(bi(locale, 'إجمالي الطلبات', 'Total orders'), stats.orders, ''),
+    card(bi(locale, 'طلبات جديدة', 'New orders'), status.new || 0, ''),
+    card(bi(locale, 'قيد التجهيز', 'Preparing'), status.preparing || 0, ''),
+    card(bi(locale, 'تم الشحن', 'Shipped'), status.shipped || 0, ''),
+    card(bi(locale, 'تم التسليم', 'Delivered'), status.delivered || 0, ''),
+    card(bi(locale, 'ملغاة', 'Cancelled'), status.cancelled || 0, ''),
+    card(bi(locale, 'إجمالي المبيعات', 'Total sales'), money0(revenue), ''),
+    profitCard,
+    card(bi(locale, 'العملاء', 'Customers'), stats.customers, ''),
+    card(bi(locale, 'منتجات منشورة', 'Published products'), stats.activeProducts, ''),
+    card(
+      bi(locale, 'تنبيهات المخزون', 'Stock alerts'),
+      stockAlerts,
+      bi(locale, `منخفض ${stats.lowStock || 0} · غير متوفر ${stats.outOfStock || 0}`,
+        `${stats.lowStock || 0} low · ${stats.outOfStock || 0} out`)
+    ),
+    card(bi(locale, 'المرتجعات', 'Returns'), stats.returns, '')
+  ].join('');
+
+  const raw = Array.isArray(stats.series) ? stats.series : [];
+  const byDay = new Map(raw.map((d) => [String(d.day), d]));
+  const series = [];
+  for (let back = 13; back >= 0; back -= 1) {
+    const day = new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
+    const hit = byDay.get(day);
+    series.push({ day, total: hit ? Number(hit.total) : 0, orders: hit ? Number(hit.orders) : 0 });
+  }
+  const windowTotal = series.reduce((sum, d) => sum + d.total, 0);
+  const windowOrders = series.reduce((sum, d) => sum + d.orders, 0);
+  const best = series.reduce((a, b) => (b.total > a.total ? b : a), series[0]);
+  const dayLabel = (day) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+  const peak = Math.max(1, ...series.map((d) => d.total));
+  const step = 34;
+  const width = series.length * step + 12;
+  const bars = series
+    .map((d, index) => {
+      const height = d.total > 0 ? Math.max(8, Math.round((d.total / peak) * 88)) : 3;
+      const x = index * step + 6;
+      const fill = d.total > 0 ? 'url(#barFill)' : '#e3ebf6';
+      const radius = d.total > 0 ? 5 : 1.5;
+      const showLabel = index % 2 === 0 || index === series.length - 1;
+      const label = showLabel
+        ? `<text x="${x + 11}" y="128" text-anchor="middle" font-size="10" fill="#8fa3b8">${esc(dayLabel(d.day))}</text>`
+        : '';
+      return `<g><rect x="${x}" y="${106 - height}" width="22" height="${height}" rx="${radius}" fill="${fill}"><title>${esc(dayLabel(d.day))}: ${esc(money0(d.total))} · ${esc(String(d.orders))}</title></rect>${label}</g>`;
+    })
+    .join('');
+
+  const chart = windowTotal > 0
+    ? `<div class="chart-row">
+        <svg class="chart" viewBox="0 0 ${width} 136" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${attr(bi(locale, 'المبيعات آخر 14 يوم', 'Sales, last 14 days'))}">
+          <defs><linearGradient id="barFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3EA8FF"></stop><stop offset="100%" stop-color="#1B6BFF"></stop></linearGradient></defs>
+          <line x1="0" y1="106.5" x2="${width}" y2="106.5" stroke="#e3ebf6" stroke-width="1"></line>
+          ${bars}
+        </svg>
+        <div class="chart-side">
+          <div class="chart-kpi"><span>${esc(bi(locale, 'مبيعات 14 يوم', 'Sales, 14 days'))}</span><strong>${esc(money0(windowTotal))}</strong></div>
+          <div class="chart-kpi"><span>${esc(bi(locale, 'طلبات 14 يوم', 'Orders, 14 days'))}</span><strong>${esc(String(windowOrders))}</strong></div>
+          <div class="chart-kpi"><span>${esc(bi(locale, 'أفضل يوم', 'Best day'))}</span><strong>${esc(`${dayLabel(best.day)} · ${money0(best.total)}`)}</strong></div>
+        </div>
+      </div>`
+    : `<div class="chart-empty">${esc(bi(locale, 'مفيش مبيعات في آخر 14 يوم. أول طلب يتحفظ هنا هيظهر على الرسم فورًا.', 'No sales in the last 14 days. The first saved order shows up on this chart straight away.'))}</div>`;
+
+  return `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'أرقام متجرك', 'Your store numbers'))}</h2>
+      <details class="hint-q">
+        <summary aria-label="${esc(bi(locale, 'إزاي بنحسب الأرقام دي', 'How these numbers are worked out'))}" title="${esc(bi(locale, 'إزاي بنحسب الأرقام دي', 'How these numbers are worked out'))}">?</summary>
+        <div class="hint-q-body">
+          <p>${esc(bi(locale, 'المبيعات = مجموع الطلبات غير الملغاة.', 'Sales = the total of orders that are not cancelled.'))}</p>
+          <p>${esc(bi(locale, 'صافي الربح = مبيعات البنود اللي ليها تكلفة ناقص تكلفة البضاعة المبيعة، فمش بيجيب رقم أكبر من المبيعات أبدًا.', 'Net profit = the sales of costed lines minus the cost of those goods, so it can never read higher than sales.'))}</p>
+        </div>
+      </details></div>
+    <div class="stats stats-4">${cards}</div>
+    <div class="panel-head u-3"><h3 class="chart-title">${esc(bi(locale, 'المبيعات آخر 14 يوم', 'Sales, last 14 days'))}</h3></div>
+    ${chart}
+  </div>`;
+}
+
+/**
+ * A section that is on the merchant's map but not built yet. It says so, and it
+ * says what will live there: no invented numbers, no greyed-out buttons that
+ * pretend to work.
+ */
+function soonPage(ctx, { title, intro, planned }) {
+  const locale = ctx.locale;
+  return `<div class="panel">
+    <div class="panel-head"><h2>${esc(title)}</h2>${badge(locale, 'pending', bi(locale, 'مش مبني لسه', 'Not built yet'))}</div>
+    <p class="muted">${esc(intro)}</p>
+    <h3 class="chart-title u-3">${esc(bi(locale, 'اللي هيبقى هنا', 'What will live here'))}</h3>
+    <ul class="soon-list">${planned.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>
+    <p class="muted u-3">${esc(bi(locale, 'القسم ده متسجل في خطة البناء وباقي له شاشة. مفيش أرقام وهمية هنا لحد ما يتبني.', 'This section is on the build plan and still needs its screen. Nothing on this page is invented while it waits.'))}</p>
+  </div>`;
+}
+
+function dashboard(ctx, { tenant, branding, subscription, entitlements, members, notifications, store }) {
+  const locale = ctx.locale;
+  // The dashboard is the shop's own numbers. Subscription, trial days and plan
+  // limits live on their own page: a merchant opening the dashboard wants to
+  // know how the shop is doing, not what they owe us.
+  const holdsStore = !Array.isArray(ctx.modules) || ctx.modules.includes('store');
+  const merchant = holdsStore ? merchantStats(locale, store && store.stats) : '';
+  const team = table({
+    columns: [
+      { label: bi(locale, 'المستخدم', 'User') },
+      { label: t(locale, 'label.role') },
+      { label: t(locale, 'label.status') }
+    ],
+    rows: members.slice(0, 5).map((m) => [
+      `<strong>${esc(m.full_name)}</strong><br><span class="muted">${esc(m.email)}</span>`,
+      esc(locale === 'en' ? m.role_name_en : m.role_name_ar),
+      badge(locale, m.status === 'active' ? 'active' : 'suspended', m.status)
+    ]),
+    empty: bi(locale, 'مفيش مستخدمين.', 'No users.')
+  });
+  const notif = notifications.length
+    ? `<ul class="timeline">${notifications
+        .slice(0, 5)
+        .map((n) => `<li><strong>${esc(n.title)}</strong><br><span class="muted">${esc(n.body)}</span><time>${esc(dateTime(n.created_at, locale))}</time></li>`)
+        .join('')}</ul>`
+    : `<div class="empty">${esc(t(locale, 'empty.notifications'))}</div>`;
+
+  const holdsStoreModule = !Array.isArray(ctx.modules) || ctx.modules.includes('store');
+  const sellerPanel = !holdsStoreModule
+    ? (() => {
+        const stats = (store && store.stats) || {};
+        const status = stats.byStatus || {};
+        const recent = (store && store.recentOrders) || [];
+        return `<div class="panel">
+          <div class="panel-head"><h2>${esc(bi(locale, 'شغل النهاردة', 'Today at work'))}</h2></div>
+          <div class="stats stats-4">
+            ${statCard({ label: bi(locale, 'طلبات جديدة', 'New orders'), value: status.new || 0, tone: status.new ? 'warn' : '' })}
+            ${statCard({ label: bi(locale, 'قيد التحضير', 'Preparing'), value: status.preparing || 0 })}
+            ${statCard({ label: bi(locale, 'تم الشحن', 'Shipped'), value: status.shipped || 0 })}
+            ${statCard({ label: bi(locale, 'مخزون منخفض', 'Low stock'), value: stats.lowStock || 0, tone: stats.lowStock ? 'warn' : '' })}
+          </div>
+          ${recent.length
+            ? table({
+                columns: [
+                  { label: bi(locale, 'الطلب', 'Order') },
+                  { label: bi(locale, 'العميل', 'Customer') },
+                  { label: bi(locale, 'الإجمالي', 'Total') },
+                  { label: t(locale, 'label.status') },
+                  { label: bi(locale, 'التاريخ', 'Date') }
+                ],
+                rows: recent.map((order) => [
+                  `<a href="/app/store/orders/${attr(order.id)}"><strong>${esc(order.number)}</strong></a>`,
+                  esc(order.customer_name || '—'),
+                  esc(money(order.total)),
+                  `<span class="badge badge-${order.status === 'delivered' ? 'ok' : order.status === 'cancelled' ? 'danger' : 'info'}">${esc(
+                    { new: bi(locale, 'جديد', 'New'), confirmed: bi(locale, 'مؤكد', 'Confirmed'), preparing: bi(locale, 'قيد التحضير', 'Preparing'),
+                      shipped: bi(locale, 'تم الشحن', 'Shipped'), delivered: bi(locale, 'تم التسليم', 'Delivered'), cancelled: bi(locale, 'ملغي', 'Cancelled') }[order.status] || order.status
+                  )}</span>`,
+                  esc(dateTime(order.created_at, locale))
+                ]),
+                empty: bi(locale, 'مفيش طلبات لسه.', 'No orders yet.')
+              })
+            : `<div class="empty">${esc(bi(locale, 'مفيش طلبات لسه.', 'No orders yet.'))}</div>`}
+        </div>`;
+      })()
+    : '';
+  const body = `${entitlements.readOnly ? `<div class="alert alert-warn">${esc(bi(locale, 'الاشتراك مش نشط. البيانات محفوظة بالكامل، والتعديل مقفول لحد التجديد.', 'The subscription is not active. All data is preserved and editing is locked until renewal.'))}</div>` : ''}
+  ${merchant}${sellerPanel}
+  <div class="two-col">
+    <div>
+      <div class="panel">
+        <div class="panel-head"><h2>${esc(bi(locale, 'مرحباً', 'Welcome'))}, ${esc(branding.display_name)}</h2><a class="btn btn-secondary btn-sm" href="/app/company">${esc(bi(locale, 'تعديل الهوية', 'Edit identity'))}</a></div>
+        <p class="muted">${esc(bi(locale, 'ده حساب شركتك — باسمك وشعارك وألوانك. كل بياناتك معزولة عن أي عميل تاني.', 'This is your company workspace — your name, logo and colours. Your data is isolated from every other customer.'))}</p>
+        <div class="swatch-row">
+          <span class="swatch">${L.swatch(branding.color_primary)}${esc(branding.color_primary)}</span>
+          <span class="swatch">${L.swatch(branding.color_secondary)}${esc(branding.color_secondary)}</span>
+          <span class="swatch">${L.swatch(branding.color_accent)}${esc(branding.color_accent)}</span>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>${esc(bi(locale, 'الفريق', 'Team'))}</h2><a class="btn btn-secondary btn-sm" href="/app/users">${esc(t(locale, 'nav.users'))}</a></div>
+        ${team}
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <div class="panel-head"><h2>${esc(t(locale, 'nav.notifications'))}</h2><a class="btn btn-ghost btn-sm" href="/app/notifications">${esc(bi(locale, 'الكل', 'All'))}</a></div>
+        ${notif}
+      </div>
+    </div>
+  </div>`;
+  return page(ctx, {
+    title: t(locale, 'nav.dashboard'),
+    active: 'dashboard',
+    body,
+    // The header names the merchant's own company. What he bought is his
+    // business, not a label on his own dashboard, and nothing of the platform's
+    // belongs on his screens.
+    subtitle: esc((branding && branding.display_name) || (ctx.branding && ctx.branding.display_name) || '')
+  });
+}
+
+/**
+ * The owner's own password. This is the only place a person changes his own
+ * password inside the workspace; there is no self-serve reset anywhere, by his
+ * decision, so a forgotten password goes through the platform owner.
+ */
+function passwordPage(ctx, { errors = {} }) {
+  const locale = ctx.locale;
+  const body = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'كلمة المرور', 'Password'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'لو نسيت كلمة المرور، تواصل مع مزوّد النظام. مفيش إعادة تعيين ذاتية.', 'If you forget it, contact your system provider. There is no self-serve reset.'))}</p>
+    ${errors.form ? `<div class="alert alert-danger">${esc(errors.form)}</div>` : ''}
+    <form method="post" action="/app/password" class="form-grid">
+      ${csrfInput(ctx.csrf)}
+      ${field({ name: 'current_password', label: bi(locale, 'كلمة المرور الحالية', 'Current password'), type: 'password', required: true, locale })}
+      ${field({ name: 'new_password', label: bi(locale, 'كلمة المرور الجديدة', 'New password'), type: 'password', required: true, hint: bi(locale, '١٠ حروف على الأقل', 'At least 10 characters'), locale })}
+      <div class="form-actions span-2">
+        <button class="btn btn-primary" type="submit">${esc(bi(locale, 'تغيير كلمة المرور', 'Change the password'))}</button>
+      </div>
+    </form>
+  </div>`;
+  return page(ctx, { title: bi(locale, 'كلمة المرور', 'Password'), active: 'password', body });
+}
+
+/**
+ * «عن النظام» — who supplies the system, for the owner only.
+ *
+ * Staff sign in on the same pages and have no business knowing the provider, so
+ * this is a page in the owner's own settings, not a footer note and not a card
+ * that anyone can open.
+ */
+function aboutSystem(ctx) {
+  const locale = ctx.locale;
+  const settings = require('../services/settings');
+  const config = require('../config');
+  const version = (() => { try { return String(require('../../package.json').version || ''); } catch (err) { return ''; } })();
+  // A placeholder address is not a contact: .example and empty are dropped
+  // rather than shown as if they were real.
+  const stored = String(settings.get('brand.support_email', '') || '').trim();
+  const supportEmail = stored && !/\.example$/i.test(stored) ? stored : '';
+  const body = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'مزوّد النظام', 'Your system provider'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'ده اللي بيدير النظام بتاعك ويقدر يساعدك في كلمة المرور أو أي مشكلة. الصفحة دي للمالك بس.', 'This is who runs your system and who can help with a password or a problem. This page is for the owner only.'))}</p>
+    <div class="detail-grid">
+      <div class="detail"><span>${esc(bi(locale, 'النظام', 'System'))}</span><strong>ZENO</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'المسؤول', 'Contact person'))}</span><strong>Mohamed Fathey</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'للتواصل', 'Support'))}</span><strong><a href="tel:+201215397276" dir="ltr" class="mono">01215397276</a></strong></div>
+      ${supportEmail ? `<div class="detail"><span>${esc(bi(locale, 'البريد', 'Email'))}</span><strong class="mono" dir="ltr">${esc(supportEmail)}</strong></div>` : ''}
+      <div class="detail"><span>${esc(bi(locale, 'إصدار النظام', 'Version'))}</span><strong class="mono" dir="ltr">${esc(version ? `v${version}` : '—')}</strong></div>
+    </div>
+  </div>`;
+  return page(ctx, { title: bi(locale, 'عن النظام', 'About the system'), active: 'about', body });
+}
+
+function company(ctx, { tenant, branding, canManage }) {
+  const locale = ctx.locale;
+  const disabled = canManage ? '' : 'disabled';
+  const form = `<form method="post" action="/app/company" class="panel">
+    ${csrfInput(ctx.csrf)}
+    <div class="panel-head"><h2>${esc(bi(locale, 'هوية شركتك', 'Your company identity'))}</h2><span class="muted">${esc(bi(locale, 'دي الهوية اللي بتظهر جوه حسابك وفواتيرك.', 'This identity appears inside your workspace and on your invoices.'))}</span></div>
+    <div class="form-grid">
+      ${field({ name: 'display_name', label: t(locale, 'label.display_name'), value: branding.display_name, required: true, locale })}
+      ${field({ name: 'logo_url', label: t(locale, 'label.logo_url'), value: branding.logo_url || '', hint: bi(locale, 'رابط صورة شعارك (PNG/SVG)', 'URL of your logo image (PNG/SVG)'), locale })}
+      ${field({ name: 'color_primary', label: t(locale, 'label.color_primary'), type: 'color', value: branding.color_primary, locale })}
+      ${field({ name: 'color_secondary', label: t(locale, 'label.color_secondary'), type: 'color', value: branding.color_secondary, locale })}
+      ${field({ name: 'color_accent', label: t(locale, 'label.color_accent'), type: 'color', value: branding.color_accent, locale })}
+      ${field({ name: 'invoice_header', label: t(locale, 'label.invoice_header'), value: branding.invoice_header || '', locale })}
+      ${field({ name: 'contact_email', label: t(locale, 'label.contact_email'), type: 'email', value: branding.contact_email || '', locale })}
+      ${field({ name: 'contact_phone', label: t(locale, 'label.contact_phone'), value: branding.contact_phone || '', locale })}
+      <div class="span-2">${field({ name: 'address', label: t(locale, 'label.address'), value: branding.address || '', locale })}</div>
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit" ${disabled}>${esc(t(locale, 'btn.save'))}</button></div>
+  </form>`;
+  const preview = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'معاينة', 'Preview'))}</h2></div>
+    <div class="brand-strip">
+      <strong class="u-1">${esc(branding.display_name)}</strong>
+      <div class="muted">${esc(branding.contact_phone || '')} ${branding.contact_email ? `· ${esc(branding.contact_email)}` : ''}</div>
+      <div class="muted">${esc(branding.address || '')}</div>
+    </div>
+    <div class="swatch-row">
+      <span class="swatch">${L.swatch(branding.color_primary)}${esc(bi(locale, 'أساسي', 'Primary'))}</span>
+      <span class="swatch">${L.swatch(branding.color_secondary)}${esc(bi(locale, 'ثانوي', 'Secondary'))}</span>
+      <span class="swatch">${L.swatch(branding.color_accent)}${esc(bi(locale, 'تمييز', 'Accent'))}</span>
+    </div>
+    <div class="kv u-2"><span>${esc(bi(locale, 'آخر تحديث', 'Last updated'))}</span><strong>${esc(dateTime(branding.updated_at, locale))}</strong></div>
+    <p class="muted u-2">${esc(bi(locale, 'الهوية دي ملكك: بتظهر جوه حسابك وعلى فواتيرك وأوراق الشحن.', 'This identity is yours: it appears inside your workspace, on your invoices and on your shipping papers.'))}</p>
+  </div>`;
+  const body = `<div class="two-col">${form}<div>${preview}</div></div>`;
+  return page(ctx, { title: t(locale, 'nav.company'), active: 'company', body, subtitle: esc(tenant.name) });
+}
+
+function users(ctx, { members, roles, canManage }) {
+  const locale = ctx.locale;
+  const list = table({
+    columns: [
+      { label: bi(locale, 'المستخدم', 'User') },
+      { label: t(locale, 'label.role') },
+      { label: t(locale, 'label.status') },
+      { label: bi(locale, 'آخر دخول', 'Last sign-in') },
+      { label: '', align: 'end' }
+    ],
+    rows: members.map((m) => [
+      `<strong>${esc(m.full_name)}</strong><br><span class="muted">${esc(m.email)}</span>`,
+      esc(locale === 'en' ? m.role_name_en : m.role_name_ar),
+      badge(locale, m.status === 'active' ? 'active' : 'suspended', m.status),
+      esc(m.last_login_at ? dateTime(m.last_login_at, locale) : '—'),
+      canManage && m.role_key !== 'owner'
+        ? `<form method="post" action="/app/users/${attr(m.id)}/status" class="inline-form">${csrfInput(ctx.csrf)}
+             <input type="hidden" name="status" value="${m.status === 'active' ? 'disabled' : 'active'}">
+             <button class="btn btn-ghost btn-sm" type="submit">${esc(m.status === 'active' ? bi(locale, 'إيقاف', 'Disable') : bi(locale, 'تفعيل', 'Enable'))}</button>
+           </form>`
+        : ''
+    ]),
+    empty: bi(locale, 'مفيش مستخدمين.', 'No users.')
+  });
+  const invite = canManage
+    ? `<form method="post" action="/app/users" class="panel">
+        ${csrfInput(ctx.csrf)}
+        <div class="panel-head"><h2>${esc(bi(locale, 'إضافة مستخدم', 'Add a user'))}</h2></div>
+        <div class="form-grid">
+          ${field({ name: 'full_name', label: t(locale, 'label.full_name'), required: true, locale })}
+          ${field({ name: 'email', label: t(locale, 'label.email'), type: 'email', required: true, locale })}
+          ${field({ name: 'phone', label: t(locale, 'label.phone'), type: 'tel', locale })}
+          ${field({
+            name: 'role_key',
+            label: t(locale, 'label.role'),
+            type: 'select',
+            value: 'admin',
+            options: roles.map((r) => ({ value: r.key, label: locale === 'en' ? r.name_en : r.name_ar })),
+            locale
+          })}
+        </div>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'إضافة وإرسال رابط تفعيل', 'Add and create setup link'))}</button></div>
+        <p class="muted">${esc(bi(locale, 'المستخدم بياخد رابط تفعيل لمرة واحدة بدل كلمة مرور مبدئية.', 'The user gets a single-use setup link instead of an initial password.'))}</p>
+      </form>`
+    : '';
+  const body = `${invite}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المستخدمون والأدوار', 'Users and roles'))}</h2></div>${list}</div>`;
+  return page(ctx, { title: t(locale, 'nav.users'), active: 'users', body });
+}
+
+/**
+ * The packages page: the one place a tenant renews, upgrades or downgrades.
+ * Every row states the modules the package grants, taken from the same mapping
+ * the entitlement engine and the route guards use.
+ */
+/**
+ * A plan limit, as a person reads it. Numeric limits print as numbers, a boolean
+ * as a tick, and an English enum ("standard", "priority") as its Arabic label —
+ * a merchant should never meet an English enum inside an Arabic screen.
+ */
+const LIMIT_WORDS = {
+  standard: { ar: 'عادي', en: 'Standard' },
+  priority: { ar: 'أولوية', en: 'Priority' },
+  dedicated: { ar: 'مخصص', en: 'Dedicated' },
+  none: { ar: 'بدون', en: 'None' },
+  basic: { ar: 'أساسي', en: 'Basic' }
+};
+
+function limitValue(locale, feature, enabled = true) {
+  if (!enabled) return '—';
+  if (feature.unit === 'bool') return '✓';
+  if (feature.limit === null || feature.limit === undefined) return '✓';
+  const raw = String(feature.limit);
+  const word = LIMIT_WORDS[raw.toLowerCase()];
+  if (word) return word[locale] || word.ar;
+  return raw;
+}
+
+/** Subscription event keys are storage values, never UI words. */
+const SUB_EVENTS = {
+  'trial.started': ['بدأت التجربة', 'Trial started'],
+  'trial.extended': ['تمديد التجربة', 'Trial extended'],
+  'trial.expired': ['انتهت التجربة', 'Trial ended'],
+  'trial.expiry_behavior': ['سلوك انتهاء التجربة', 'Trial expiry behaviour'],
+  'subscription.created': ['تم إنشاء الاشتراك', 'Subscription created'],
+  'subscription.awaiting_payment': ['بانتظار أول دفعة', 'Awaiting first payment'],
+  'subscription.renewed': ['تم التجديد', 'Renewed'],
+  'subscription.upgraded': ['ترقية الباقة', 'Package upgraded'],
+  'subscription.downgrade_scheduled': ['تخفيض مجدول لآخر الفترة', 'Downgrade scheduled for period end'],
+  'subscription.downgraded': ['تم التخفيض', 'Package downgraded'],
+  'subscription.expired': ['انتهى الاشتراك', 'Subscription expired'],
+  'subscription.grace_days': ['أيام سماح', 'Grace days'],
+  'plan_change.applied': ['تم تطبيق تغيير الباقة', 'Package change applied']
+};
+const SUB_STATUS = {
+  trial: ['تجربة', 'Trial'],
+  active: ['نشط', 'Active'],
+  past_due: ['متأخر', 'Past due'],
+  suspended: ['موقوف', 'Suspended'],
+  canceled: ['ملغي', 'Canceled'],
+  expired: ['منتهي', 'Expired'],
+  awaiting_payment: ['بانتظار الدفع', 'Awaiting payment']
+};
+function eventLabel(locale, key) {
+  const pair = SUB_EVENTS[key];
+  if (pair) return bi(locale, pair[0], pair[1]);
+  // Unknown key: show it as words, never as a dotted storage key.
+  return String(key || '').replace(/[._]/g, ' ');
+}
+function statusLabel(locale, key) {
+  const pair = SUB_STATUS[key];
+  return pair ? bi(locale, pair[0], pair[1]) : String(key || '').replace(/_/g, ' ');
+}
+
+function packagesPanel(ctx, { subscription, plans }) {
+  const locale = ctx.locale;
+  const subscriptionsService = require('../services/subscriptions');
+  const currentPlan = plans.find((p) => p.id === (subscription && subscription.plan_id));
+  const currentPrice = currentPlan ? Number(currentPlan.price_monthly) : 0;
+  const pending = subscription && subscription.pending_plan_id
+    ? plans.find((p) => p.id === subscription.pending_plan_id)
+    : null;
+
+  const moduleWords = { store: bi(locale, 'متجر', 'Store'), seller: bi(locale, 'بيع', 'Seller'), ship: bi(locale, 'شحن', 'Ship') };
+
+  const rows = plans.map((plan) => {
+    const granted = subscriptionsService.modulesForPlan(plan);
+    const isCurrent = currentPlan && plan.id === currentPlan.id;
+    const isPending = pending && plan.id === pending.id;
+    const isUpgrade = Number(plan.price_monthly) > currentPrice;
+    const action = isCurrent
+      ? `<span class="badge badge-ok">${esc(bi(locale, 'باقتك الحالية', 'Your plan'))}</span>`
+      : isPending
+        ? `<span class="badge badge-warn">${esc(bi(locale, 'هيتطبق في آخر الفترة', 'Applies at period end'))}</span>`
+        : `<form method="post" action="/app/subscription/change" class="inline-form">
+            ${csrfInput(ctx.csrf)}
+            <input type="hidden" name="plan_code" value="${attr(plan.code)}">
+            <button class="btn ${isUpgrade ? 'btn-primary' : 'btn-secondary'} btn-sm" type="submit">${esc(
+              isUpgrade ? bi(locale, 'ترقية الآن', 'Upgrade now') : bi(locale, 'تخفيض آخر الفترة', 'Downgrade at period end')
+            )}</button>
+          </form>`;
+    return [
+      `<strong>${esc(locale === 'en' ? plan.name_en : plan.name_ar)}</strong>${locale === 'en' ? `<br><span class="muted mono">${esc(plan.code)}</span>` : ''}`,
+      granted.length ? granted.map((m) => moduleWords[m]).join(' + ') : '—',
+      esc(money(plan.price_monthly, plan.currency)),
+      action
+    ];
+  });
+
+  return `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الباقات', 'Packages'))}</h2>
+      <span class="muted">${esc(bi(locale, 'الترقية بتتفعّل فورًا. التخفيض بييجي في آخر الفترة المدفوعة وبياناتك بتفضل محفوظة.', 'An upgrade takes effect at once. A downgrade lands at the end of the paid period and your data stays.'))}</span></div>
+    ${table({
+      columns: [
+        { label: bi(locale, 'الباقة', 'Package') },
+        { label: bi(locale, 'الأنظمة', 'Systems') },
+        { label: bi(locale, 'السعر الشهري', 'Monthly price') },
+        { label: '' }
+      ],
+      rows,
+      empty: bi(locale, 'مفيش باقات معروضة.', 'No packages listed.')
+    })}
+  </div>`;
+}
+
+function subscription(ctx, { subscription, entitlements, events, plans }) {
+  const locale = ctx.locale;
+  const ent = Object.entries(entitlements.features || {})
+    .map(
+      ([key, f]) =>
+        `<div class="kv"><span>${esc(bi(locale, 'حد الباقة', 'Plan limit'))}: ${esc(locale === 'en' ? f.nameEn : f.nameAr)}</span><strong>${esc(limitValue(locale, f, !!f.enabled))}</strong></div>`
+    )
+    .join('');
+  const history = events.length
+    ? `<ul class="timeline">${events
+        .map((e) => `<li><strong>${esc(eventLabel(locale, e.event))}</strong><time>${esc(dateTime(e.created_at, locale))}${e.to_status ? ` · ${esc(statusLabel(locale, e.to_status))}` : ''}</time></li>`)
+        .join('')}</ul>`
+    : `<div class="empty">${esc(bi(locale, 'مفيش أحداث.', 'No events.'))}</div>`;
+  // The packages table is the only path for the standard plans. A custom or
+  // enterprise arrangement is the one case a person has to talk to us about,
+  // and the box says exactly that.
+  const requestForm = `<form method="post" action="/app/subscription/request" class="panel">
+      ${csrfInput(ctx.csrf)}
+      <div class="panel-head"><h2>${esc(bi(locale, 'باقة مخصصة أو اتفاق خاص', 'A custom package or a special arrangement'))}</h2></div>
+      <p class="muted">${esc(bi(locale, 'الباقات القياسية بتتغير من جدول الباقات فوق على طول. الصندوق ده لحالة واحدة بس: اتفاق مخصص (سعر خاص أو شروط مختلفة) محتاج ترتيب مع مزوّد النظام.', 'The standard packages change straight from the table above. This box is for one case only: a custom arrangement (a special price or different terms) that needs your system provider.'))}</p>
+      ${field({
+        name: 'requested_plan',
+        label: t(locale, 'label.plan'),
+        type: 'select',
+        value: '',
+        options: plans.map((p) => ({ value: p.code, label: `${locale === 'en' ? p.name_en : p.name_ar} — ${money(p.price_monthly, p.currency)}` })),
+        locale
+      })}
+      ${field({ name: 'note', label: t(locale, 'label.note'), type: 'textarea', locale })}
+      <div class="form-actions"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'اطلب اتفاق مخصص', 'Ask for a custom arrangement'))}</button></div>
+    </form>`;
+  const body = `<div class="two-col">
+    <div>${subscriptionCard(ctx, { subscription, entitlements })}
+      ${packagesPanel(ctx, { subscription, plans })}
+      <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المزايا والحدود', 'Features and limits'))}</h2></div>${ent || `<div class="empty">—</div>`}</div>
+    </div>
+    <div><div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'تاريخ الاشتراك', 'Subscription history'))}</h2></div>${history}</div>${requestForm}</div>
+  </div>`;
+  return page(ctx, { title: t(locale, 'nav.subscription'), active: 'subscription', body });
+}
+
+function notifications(ctx, { rows }) {
+  const locale = ctx.locale;
+  // The row says where the notice arrived and whether it has been read, in the
+  // merchant's own words. No machine values on an Arabic screen.
+  const channelLabel = (channel) =>
+    bi(locale, channel === 'email' ? 'بريد إلكتروني' : 'داخل النظام', channel === 'email' ? 'Email' : 'In the app');
+  const statusLabel = (status) => {
+    if (status === 'read') return bi(locale, 'مقروء', 'Read');
+    if (status === 'failed') return bi(locale, 'فشل الإرسال', 'Failed');
+    return bi(locale, 'جديد', 'New');
+  };
+  const list = rows.length
+    ? `<ul class="timeline">${rows
+        .map(
+          (n) =>
+            `<li><strong>${esc(n.title)}</strong><br><span class="muted">${esc(n.body)}</span><time>${esc(dateTime(n.created_at, locale))} · ${esc(channelLabel(n.channel))} · ${esc(statusLabel(n.status))}</time></li>`
+        )
+        .join('')}</ul>`
+    : `<div class="empty">${esc(t(locale, 'empty.notifications'))}</div>`;
+  const body = `<div class="panel"><div class="panel-head"><h2>${esc(t(locale, 'nav.notifications'))}</h2></div>${list}</div>`;
+  return page(ctx, { title: t(locale, 'nav.notifications'), active: 'notifications', body });
+}
+
+module.exports = {
+  soonPage, nav, page, dashboard, merchantStats, company, aboutSystem, passwordPage, users, subscription, notifications, subscriptionCard };

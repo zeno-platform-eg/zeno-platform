@@ -1,0 +1,89 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.staging.shipblu.com/api/v1/delivery-orders/?tracking_number=1511559338672",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "next": null,
+      "previous": null,
+      "results": [
+        {
+          "id": 204998,
+          "packages": [
+            {
+              "package": {
+                "id": 226106,
+                "description": "S-259536-YUU",
+                "package_size": {
+                  "id": 1,
+                  "name": "Small Flyer (25x35cm)",
+                  "short_code": "S-FLY",
+                  "description": "Small Flyer (25x35cm)",
+                  "unit_price": 3.99,
+                  "type": "flyer"
+                },
+                "fragile": false
+              }
+            }
+          ],
+          "customer": {
+            "id": 202124,
+            "phone": "01277889900",
+            "address": {
+              "line_1": "٧ عمارات العبور، مدينة نصر",
+              "line_2": "القاهرة",
+              "zone": {
+                "id": 216,
+                "name": "Markaz Banha - مركز بنها",
+                "city": {
+                  "name": "Banha - بنها",
+                  "governorate": {
+                    "id": 5
+                  }
+                }
+              },
+              "latitude": null
+            },
+            "full_name": "منة الله حسن",
+            "blu_insights_category": null
+          },
+          "tracking_number": "1511559338672",
+          "created": "2026-12-28T02:22:49.656257+02:00",
+          "cash_amount": 629.0,
+          "pickup_date": null,
+          "status": "created",
+          "delivered_date": null,
+          "service_level": {
+            "id": 4,
+            "name": "Next Day",
+            "short_code": "ND",
+            "description": "Same City Next Business Day"
+          },
+          "preferred_date": null,
+          "metadata": {
+            "source": "3rd-party",
+            "order_id": "",
+            "store_url": "",
+            "try_and_buy": false,
+            "auto_fulfill": "",
+            "mark_as_paid": "",
+            "fulfillment_id": ""
+          },
+          "estimated_date": null,
+          "fulfillment_provider_metadata": null,
+          "delivery_attempts": 0,
+          "is_exchange": false,
+          "merchant_order_reference": null,
+          "order_notes": null,
+          "is_customer_allowed_to_open_packages": false,
+          "is_counter_dropoff": false,
+          "on_hold": null,
+          "is_buy_and_try": false
+        }
+      ]
+    }
+  }
+}

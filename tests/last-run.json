@@ -1,0 +1,1417 @@
+{
+  "ran_at": "2026-12-28T14:32:12.372Z",
+  "total": 296,
+  "passed": 296,
+  "failed": 0,
+  "suites": [
+    {
+      "suite": "Public pages",
+      "tests": [
+        {
+          "name": "health endpoint reports ok",
+          "ok": true
+        },
+        {
+          "name": "landing page is Arabic-first RTL and shows the brand",
+          "ok": true
+        },
+        {
+          "name": "no page renders the founder name in Arabic",
+          "ok": true
+        },
+        {
+          "name": "pricing page lists the approved EGP prices",
+          "ok": true
+        },
+        {
+          "name": "unknown route returns a 404 page",
+          "ok": true
+        },
+        {
+          "name": "security headers are set",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Registration",
+      "tests": [
+        {
+          "name": "registration page issues a CSRF token",
+          "ok": true
+        },
+        {
+          "name": "POST without a CSRF token is rejected",
+          "ok": true
+        },
+        {
+          "name": "invalid registration returns field errors",
+          "ok": true
+        },
+        {
+          "name": "valid registration creates a pending request",
+          "ok": true
+        },
+        {
+          "name": "duplicate pending registration for the same email is rejected",
+          "ok": true
+        },
+        {
+          "name": "a trial activates automatically on registration (Founder decision)",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Founder authentication",
+      "tests": [
+        {
+          "name": "wrong password is rejected",
+          "ok": true
+        },
+        {
+          "name": "correct password signs the Founder in",
+          "ok": true
+        },
+        {
+          "name": "control dashboard renders real database counts",
+          "ok": true
+        },
+        {
+          "name": "the pending registration appears in the review inbox",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Approval and tenant creation",
+      "tests": [
+        {
+          "name": "approving a request creates the tenant, owner, subscription and branding",
+          "ok": true
+        },
+        {
+          "name": "the tenant page exposes a single-use setup link",
+          "ok": true
+        },
+        {
+          "name": "a rejected request never creates a tenant",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Tenant account",
+      "tests": [
+        {
+          "name": "the setup link sets the password once",
+          "ok": true
+        },
+        {
+          "name": "the tenant owner can sign in to the workspace",
+          "ok": true
+        },
+        {
+          "name": "the workspace shows the tenant identity, not the ZENO brand",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Tenant isolation",
+      "tests": [
+        {
+          "name": "a second tenant is created independently",
+          "ok": true
+        },
+        {
+          "name": "a tenant user cannot reach platform administration",
+          "ok": true
+        },
+        {
+          "name": "a tenant user cannot read another tenant through the API",
+          "ok": true
+        },
+        {
+          "name": "a tenant user cannot change another tenant branding",
+          "ok": true
+        },
+        {
+          "name": "the service layer refuses a mismatched tenant id",
+          "ok": true
+        },
+        {
+          "name": "a platform-only API route rejects a tenant session",
+          "ok": true
+        },
+        {
+          "name": "an unauthenticated API call is refused",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Branding isolation",
+      "tests": [
+        {
+          "name": "changing the platform brand never changes tenant branding",
+          "ok": true
+        },
+        {
+          "name": "the tenant can change its own branding",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Trials and subscriptions",
+      "tests": [
+        {
+          "name": "a trial is optional: approval without a trial awaits payment",
+          "ok": true
+        },
+        {
+          "name": "a trial expires server-side and preserves all data",
+          "ok": true
+        },
+        {
+          "name": "an expired subscription makes the workspace read-only",
+          "ok": true
+        },
+        {
+          "name": "the Founder can extend a trial and reactivate access",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Roles and permissions",
+      "tests": [
+        {
+          "name": "a tenant member without permission is refused, and it is audited",
+          "ok": true
+        },
+        {
+          "name": "the platform staff role cannot manage platform settings",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Pricing engine",
+      "tests": [
+        {
+          "name": "a price change is audited and does not rewrite existing subscriptions",
+          "ok": true
+        },
+        {
+          "name": "plan entitlements are read from the database",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Support access consent",
+      "tests": [
+        {
+          "name": "platform support has no access until the tenant approves",
+          "ok": true
+        },
+        {
+          "name": "support access expires automatically",
+          "ok": true
+        },
+        {
+          "name": "support access is revocable and scoped to one tenant",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Platform controls",
+      "tests": [
+        {
+          "name": "suspending a tenant is audited and locks the workspace",
+          "ok": true
+        },
+        {
+          "name": "reactivating restores access",
+          "ok": true
+        },
+        {
+          "name": "the audit log is queryable and records the whole flow",
+          "ok": true
+        },
+        {
+          "name": "the Founder profile page shows the public founder identity",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Abuse protection",
+      "tests": [
+        {
+          "name": "repeated failed sign-ins are rate limited",
+          "ok": true
+        },
+        {
+          "name": "registration is rate limited per IP",
+          "ok": true
+        },
+        {
+          "name": "the database rejects a duplicate email at the constraint level",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "API",
+      "tests": [
+        {
+          "name": "the OpenAPI document is served",
+          "ok": true
+        },
+        {
+          "name": "the plan catalogue is public",
+          "ok": true
+        },
+        {
+          "name": "a mutation without the CSRF header is refused",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Filters and saved views",
+      "tests": [
+        {
+          "name": "a date range filters the registration list server-side",
+          "ok": true
+        },
+        {
+          "name": "the system filter narrows the registration list",
+          "ok": true
+        },
+        {
+          "name": "the tenant list filters by plan and date range",
+          "ok": true
+        },
+        {
+          "name": "the audit log filters by actor and date",
+          "ok": true
+        },
+        {
+          "name": "a filter can be saved, listed, applied and deleted",
+          "ok": true
+        },
+        {
+          "name": "saved filters are private to their owner",
+          "ok": true
+        },
+        {
+          "name": "a malformed saved filter is rejected",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Account recovery — Founder issued",
+      "tests": [
+        {
+          "name": "there is no self-serve password reset anywhere",
+          "ok": true
+        },
+        {
+          "name": "the Founder can reset a tenant owner password and it revokes their sessions",
+          "ok": true
+        },
+        {
+          "name": "the issued link sets a new password and lets the owner back in",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Billing (manual payments only)",
+      "tests": [
+        {
+          "name": "the Founder can issue a subscription invoice for a tenant",
+          "ok": true
+        },
+        {
+          "name": "a customer declaring a payment does not activate anything",
+          "ok": true
+        },
+        {
+          "name": "platform support cannot confirm payments; the accountant can",
+          "ok": true
+        },
+        {
+          "name": "confirming the same payment twice is refused",
+          "ok": true
+        },
+        {
+          "name": "a rejected payment never activates anything",
+          "ok": true
+        },
+        {
+          "name": "the documents the platform issues carry the provider block, and only those",
+          "ok": true
+        },
+        {
+          "name": "an upgrade is quoted with proration and activates after payment",
+          "ok": true
+        },
+        {
+          "name": "a downgrade is scheduled and applied by reconciliation at period end",
+          "ok": true
+        },
+        {
+          "name": "the tenant billing page lists invoices and plan changes",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Trial-abuse prevention",
+      "tests": [
+        {
+          "name": "a second trial on the same phone number is blocked automatically",
+          "ok": true
+        },
+        {
+          "name": "a second trial on the same email domain is blocked too",
+          "ok": true
+        },
+        {
+          "name": "a fresh phone and domain still gets a trial",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "ZENO Store",
+      "tests": [
+        {
+          "name": "the store is created for the tenant with its own address",
+          "ok": true
+        },
+        {
+          "name": "a product can be created and appears on the public storefront",
+          "ok": true
+        },
+        {
+          "name": "the storefront lists only this tenant products",
+          "ok": true
+        },
+        {
+          "name": "a guest can add to the cart and place a cash-on-delivery order",
+          "ok": true
+        },
+        {
+          "name": "the merchant sees the order and moves it through statuses",
+          "ok": true
+        },
+        {
+          "name": "cancelling an order returns its stock",
+          "ok": true
+        },
+        {
+          "name": "a coupon reduces the order total",
+          "ok": true
+        },
+        {
+          "name": "another tenant cannot see or edit this store products",
+          "ok": true
+        },
+        {
+          "name": "an unpublished store returns 404 to shoppers",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Storefront identity and media",
+      "tests": [
+        {
+          "name": "the storefront header carries the merchant name",
+          "ok": true
+        },
+        {
+          "name": "a logo set on the store renders in the header and the hero",
+          "ok": true
+        },
+        {
+          "name": "a logo value that is not an image reference is dropped",
+          "ok": true
+        },
+        {
+          "name": "a product without a cost price is refused",
+          "ok": true
+        },
+        {
+          "name": "profit never reads higher than sales, and costless lines are counted",
+          "ok": true
+        },
+        {
+          "name": "a gallery picture becomes the product main picture",
+          "ok": true
+        },
+        {
+          "name": "an unusable image reference is refused",
+          "ok": true
+        },
+        {
+          "name": "the listing card offers add to cart without opening the product",
+          "ok": true
+        },
+        {
+          "name": "the upload endpoint refuses a non-image body",
+          "ok": true
+        },
+        {
+          "name": "the upload endpoint stores a PNG and returns its path",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Order lifecycle and printing",
+      "tests": [
+        {
+          "name": "an order cannot skip the lifecycle",
+          "ok": true
+        },
+        {
+          "name": "every move records who made it and when",
+          "ok": true
+        },
+        {
+          "name": "the notification centre shows one row per event",
+          "ok": true
+        },
+        {
+          "name": "the A4 invoice and the 80mm receipt render",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Shipping zones and shipments",
+      "tests": [
+        {
+          "name": "a delivery zone saves its cities, fee and free-shipping threshold",
+          "ok": true
+        },
+        {
+          "name": "the fee resolves from the customer city",
+          "ok": true
+        },
+        {
+          "name": "a city in no zone is refused instead of priced with a default",
+          "ok": true
+        },
+        {
+          "name": "creating a shipment moves a prepared order to shipped",
+          "ok": true
+        },
+        {
+          "name": "delivering the shipment delivers the order",
+          "ok": true
+        },
+        {
+          "name": "cancelling an order closes any shipment still in transit",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Modules",
+      "tests": [
+        {
+          "name": "a tenant entitled to everything sees the full section map",
+          "ok": true
+        },
+        {
+          "name": "a module the tenant does not hold disappears from the menu and is refused on its routes",
+          "ok": true
+        },
+        {
+          "name": "section ownership is explicit for every section",
+          "ok": true
+        },
+        {
+          "name": "a ship-only tenant can open the shipping desk",
+          "ok": true
+        },
+        {
+          "name": "the entry store package grants no seller module, the professional one does",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Store identity",
+      "tests": [
+        {
+          "name": "the merchant font reaches the storefront and nothing else",
+          "ok": true
+        },
+        {
+          "name": "a font that is not offered falls back to the default",
+          "ok": true
+        },
+        {
+          "name": "the homepage renders exactly the sections the merchant shows, in his order",
+          "ok": true
+        },
+        {
+          "name": "an empty section list falls back to the order the store renders today",
+          "ok": true
+        },
+        {
+          "name": "the storefront assets it links to are actually served",
+          "ok": true
+        },
+        {
+          "name": "the announcement bar is built for motion without moving the header",
+          "ok": true
+        },
+        {
+          "name": "every homepage block keeps the page margin instead of bleeding to the edge",
+          "ok": true
+        },
+        {
+          "name": "the featured block follows the merchant picks, in his order",
+          "ok": true
+        },
+        {
+          "name": "clearing the picks keeps the automatic behaviour",
+          "ok": true
+        },
+        {
+          "name": "a product from another tenant can never be featured",
+          "ok": true
+        },
+        {
+          "name": "the announcement bar renders above the header, follows the accent, and hides on demand",
+          "ok": true
+        },
+        {
+          "name": "the announcement text is capped so it cannot break the layout",
+          "ok": true
+        },
+        {
+          "name": "a bad announcement link is refused instead of stored",
+          "ok": true
+        },
+        {
+          "name": "the custom domain is normalised and starts unverified",
+          "ok": true
+        },
+        {
+          "name": "a matching DNS record verifies the domain, and only then",
+          "ok": true
+        },
+        {
+          "name": "a missing record stays pending, a failed lookup is failed",
+          "ok": true
+        },
+        {
+          "name": "changing the domain drops a previous verification",
+          "ok": true
+        },
+        {
+          "name": "the settings screen says serving is off instead of pretending it works",
+          "ok": true
+        },
+        {
+          "name": "a bad domain is refused",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Packages",
+      "tests": [
+        {
+          "name": "every package states the modules it grants",
+          "ok": true
+        },
+        {
+          "name": "an upgrade grants the new modules immediately",
+          "ok": true
+        },
+        {
+          "name": "a downgrade is scheduled, keeps the modules until it lands, then suspends them without touching data",
+          "ok": true
+        },
+        {
+          "name": "a seller-only tenant is never handed an order screen it cannot open",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Counter (POS)",
+      "tests": [
+        {
+          "name": "the counter is a Seller section, refused to a tenant without it",
+          "ok": true
+        },
+        {
+          "name": "a seller-only tenant still has a catalogue to ring up",
+          "ok": true
+        },
+        {
+          "name": "a second product cannot reuse a barcode",
+          "ok": true
+        },
+        {
+          "name": "the drawer opens with a counted float, and only one drawer can be open",
+          "ok": true
+        },
+        {
+          "name": "a scanned barcode resolves to exactly one product",
+          "ok": true
+        },
+        {
+          "name": "a cash sale writes one order, takes the stock and gives the change",
+          "ok": true
+        },
+        {
+          "name": "a sale cannot complete for less than the total",
+          "ok": true
+        },
+        {
+          "name": "a sale cannot take more stock than exists",
+          "ok": true
+        },
+        {
+          "name": "card and wallet are recorded without an integration, and numbers keep counting",
+          "ok": true
+        },
+        {
+          "name": "a sale is parked and comes back exactly as it was",
+          "ok": true
+        },
+        {
+          "name": "the counter sale is the same order the shop reads",
+          "ok": true
+        },
+        {
+          "name": "an invoice number finds the sale and what is still returnable",
+          "ok": true
+        },
+        {
+          "name": "a return is its own numbered document and puts the stock back",
+          "ok": true
+        },
+        {
+          "name": "a return cannot give back more than was sold",
+          "ok": true
+        },
+        {
+          "name": "the 80mm receipt prints the invoice number, the payment and the change",
+          "ok": true
+        },
+        {
+          "name": "the return screen shows the invoice and what is left to return",
+          "ok": true
+        },
+        {
+          "name": "closing the shift records the difference instead of hiding it",
+          "ok": true
+        },
+        {
+          "name": "a closed shift is locked: no movement, no sale, no rewrite",
+          "ok": true
+        },
+        {
+          "name": "an issued invoice number and a sold line cannot be edited",
+          "ok": true
+        },
+        {
+          "name": "the counter permissions belong to the roles that stand at the till",
+          "ok": true
+        },
+        {
+          "name": "the return screen finds the invoice from the digits on the receipt",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Counter discounts",
+      "tests": [
+        {
+          "name": "the ceiling is a merchant setting, defaulting to 10 percent",
+          "ok": true
+        },
+        {
+          "name": "only the owner changes the ceiling",
+          "ok": true
+        },
+        {
+          "name": "a manager is refused a discounted sale, and an undiscounted one still works",
+          "ok": true
+        },
+        {
+          "name": "a percentage discount is recorded on the invoice, not folded into the line prices",
+          "ok": true
+        },
+        {
+          "name": "a fixed-amount discount is recorded as an amount",
+          "ok": true
+        },
+        {
+          "name": "a discount beyond the merchant ceiling is refused by the server",
+          "ok": true
+        },
+        {
+          "name": "raising the ceiling lets the larger discount through, and lowering it refuses again",
+          "ok": true
+        },
+        {
+          "name": "the receipt and the order list show the discount as its own number",
+          "ok": true
+        },
+        {
+          "name": "a return against a discounted invoice refunds what was paid",
+          "ok": true
+        },
+        {
+          "name": "the shift counts its discounts and its expected cash follows the net total",
+          "ok": true
+        },
+        {
+          "name": "the discount permission belongs to the cashier and the owner only",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "The books (double entry)",
+      "tests": [
+        {
+          "name": "a counter sale posts one balanced journal: cash in, sales out, cost out of stock",
+          "ok": true
+        },
+        {
+          "name": "a return reverses the sale: money back to the drawer and the goods back to stock",
+          "ok": true
+        },
+        {
+          "name": "a journal that does not balance is refused and leaves nothing behind",
+          "ok": true
+        },
+        {
+          "name": "a sealed journal takes no new line, and the database is the one refusing",
+          "ok": true
+        },
+        {
+          "name": "the balance sheet balances on the posted journals, not on a stored total",
+          "ok": true
+        },
+        {
+          "name": "the books of one merchant hold none of another merchant journal",
+          "ok": true
+        },
+        {
+          "name": "the wallet screen renders the four statements in Arabic, with no placeholder",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Carrier connections",
+      "tests": [
+        {
+          "name": "a carrier key is stored encrypted and only its last four characters are ever shown",
+          "ok": true
+        },
+        {
+          "name": "saving a key does not make the carrier connected",
+          "ok": true
+        },
+        {
+          "name": "a shipment cannot be created at the carrier before a real call has succeeded",
+          "ok": true
+        },
+        {
+          "name": "testing a connection with no stored key reports it plainly and logs nothing",
+          "ok": true
+        },
+        {
+          "name": "the carrier desk renders every carrier as not connected until a call succeeds",
+          "ok": true
+        },
+        {
+          "name": "a waybill prints the carrier number and the cash to collect",
+          "ok": true
+        },
+        {
+          "name": "a recorded waybill number cannot be replaced by a different one",
+          "ok": true
+        },
+        {
+          "name": "the carrier permission belongs to the owner and not to every role",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Carrier webhooks and shipment history",
+      "tests": [
+        {
+          "name": "a webhook without the shared secret is refused and writes nothing",
+          "ok": true
+        },
+        {
+          "name": "a signed webhook moves the shipment and stores the raw payload",
+          "ok": true
+        },
+        {
+          "name": "the same webhook twice writes one event and answers duplicate",
+          "ok": true
+        },
+        {
+          "name": "a late event is kept in the history but never moves the shipment backwards",
+          "ok": true
+        },
+        {
+          "name": "an event for an unknown tracking number is stored, not lost",
+          "ok": true
+        },
+        {
+          "name": "a webhook for another tenant is refused with that tenant's own secret",
+          "ok": true
+        },
+        {
+          "name": "the carrier's documented status names all map to a ZENO state",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Shipping pricing and the checkout quote",
+      "tests": [
+        {
+          "name": "the quote adds the weight and item rules on top of the base fee",
+          "ok": true
+        },
+        {
+          "name": "a bank transfer does not carry the COD fee",
+          "ok": true
+        },
+        {
+          "name": "free shipping above the threshold drops the delivery but not the COD fee",
+          "ok": true
+        },
+        {
+          "name": "a remote zone adds its own fee and the merchant can absorb the whole cost",
+          "ok": true
+        },
+        {
+          "name": "a city outside every zone gets no price and no guess",
+          "ok": true
+        },
+        {
+          "name": "the checkout stores the exact breakdown the shopper agreed to",
+          "ok": true
+        },
+        {
+          "name": "the quote endpoint prices the real cart, not a number from the browser",
+          "ok": true
+        },
+        {
+          "name": "the carrier's own coverage is stored per tenant and readable",
+          "ok": true
+        },
+        {
+          "name": "a delivery zone can point at the carrier zone it was priced from",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "COD and settlement",
+      "tests": [
+        {
+          "name": "a delivered shipment is not settled just because it says delivered",
+          "ok": true
+        },
+        {
+          "name": "the same shipment never enters a second statement",
+          "ok": true
+        },
+        {
+          "name": "a short transfer records the difference instead of hiding it",
+          "ok": true
+        },
+        {
+          "name": "what the carrier collected overrides the expected amount on the line",
+          "ok": true
+        },
+        {
+          "name": "the statement exports as CSV with a total line",
+          "ok": true
+        },
+        {
+          "name": "another tenant sees none of these statements",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Failed deliveries and returns",
+      "tests": [
+        {
+          "name": "a failed attempt is recorded with its reason, date and note",
+          "ok": true
+        },
+        {
+          "name": "a refusal ends the attempt loop and marks the shipment refused",
+          "ok": true
+        },
+        {
+          "name": "a retry puts a postponed shipment back in the queue",
+          "ok": true
+        },
+        {
+          "name": "a return is its own numbered document and cannot be opened twice",
+          "ok": true
+        },
+        {
+          "name": "receiving a return restocks the good units, records the damaged, and refunds what was paid",
+          "ok": true
+        },
+        {
+          "name": "the refund is recorded once and the return closes",
+          "ok": true
+        },
+        {
+          "name": "a return from another tenant is invisible",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Shipping dashboard",
+      "tests": [
+        {
+          "name": "the dashboard counts what is really in the database",
+          "ok": true
+        },
+        {
+          "name": "an empty tenant shows zeros, not sample numbers",
+          "ok": true
+        },
+        {
+          "name": "the COD gap is expected minus collected, and never hidden",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Bosta as a second carrier",
+      "tests": [
+        {
+          "name": "Bosta is offered as a carrier and shows not connected until a key answers",
+          "ok": true
+        },
+        {
+          "name": "saving a Bosta key still does not connect it",
+          "ok": true
+        },
+        {
+          "name": "Bosta's published state codes map onto ZENO's five states",
+          "ok": true
+        },
+        {
+          "name": "a Bosta webhook payload is translated into a ZENO event",
+          "ok": true
+        },
+        {
+          "name": "a Bosta webhook with the shared secret moves its own shipment",
+          "ok": true
+        },
+        {
+          "name": "the Bosta adapter does not pretend to endpoints its documentation does not describe",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Control shipping centre",
+      "tests": [
+        {
+          "name": "the platform view sees every merchant carrier, and edits nothing",
+          "ok": true
+        },
+        {
+          "name": "carrier performance is computed from recorded events, not estimated",
+          "ok": true
+        },
+        {
+          "name": "failure reasons are shown in Arabic, and the CSV carries both label and code",
+          "ok": true
+        },
+        {
+          "name": "every report exports as CSV with a header",
+          "ok": true
+        },
+        {
+          "name": "the Founder can open the shipping centre and a merchant cannot",
+          "ok": true
+        },
+        {
+          "name": "a courier belongs to one tenant and another tenant cannot see him",
+          "ok": true
+        },
+        {
+          "name": "the courier round is computed from the shipments he actually holds",
+          "ok": true
+        },
+        {
+          "name": "clearing the courier leaves the shipment without one, and the round empties",
+          "ok": true
+        },
+        {
+          "name": "the couriers screen shows each courier with his round",
+          "ok": true
+        },
+        {
+          "name": "a shipment can be assigned to a courier from the screen, and the round follows",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Courier portal",
+      "tests": [
+        {
+          "name": "a phone belongs to one courier, so the portal sign-in is never ambiguous",
+          "ok": true
+        },
+        {
+          "name": "the merchant sets the courier sign-in, and the PIN is stored hashed",
+          "ok": true
+        },
+        {
+          "name": "the couriers screen never renders the PIN hash",
+          "ok": true
+        },
+        {
+          "name": "a courier signs in from the portal with his phone and PIN",
+          "ok": true
+        },
+        {
+          "name": "a wrong PIN is refused and the page says so in Arabic",
+          "ok": true
+        },
+        {
+          "name": "the courier session cannot reach the workspace, Ship or Control",
+          "ok": true
+        },
+        {
+          "name": "a merchant session cannot open the courier portal",
+          "ok": true
+        },
+        {
+          "name": "the courier sees his own parcels only, and marks one delivered",
+          "ok": true
+        },
+        {
+          "name": "a courier cannot move a parcel that is not his",
+          "ok": true
+        },
+        {
+          "name": "disabling the sign-in locks the courier out at once",
+          "ok": true
+        },
+        {
+          "name": "a phone can carry one courier only",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Warehouses and the stock ledger",
+      "tests": [
+        {
+          "name": "a default warehouse opens with the stock already on hand",
+          "ok": true
+        },
+        {
+          "name": "receiving stock raises the level, the total, and the ledger",
+          "ok": true
+        },
+        {
+          "name": "issuing more than is on hand is refused and changes nothing",
+          "ok": true
+        },
+        {
+          "name": "a transfer moves units between two warehouses and keeps the total",
+          "ok": true
+        },
+        {
+          "name": "a stock count records the difference and the counted number wins",
+          "ok": true
+        },
+        {
+          "name": "a counter sale writes a sale movement in the ledger",
+          "ok": true
+        },
+        {
+          "name": "one tenant cannot see or move another tenant's stock",
+          "ok": true
+        },
+        {
+          "name": "the inventory screen renders the balances and the ledger",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Shipment lifecycle",
+      "tests": [
+        {
+          "name": "the catalogue carries the sixteen states the spec names",
+          "ok": true
+        },
+        {
+          "name": "a shipment opens its log, and a legal move advances it with actor, time and reason",
+          "ok": true
+        },
+        {
+          "name": "an impossible move is refused",
+          "ok": true
+        },
+        {
+          "name": "a move that carries consequence demands a reason",
+          "ok": true
+        },
+        {
+          "name": "the log is chained, and editing a row breaks the chain",
+          "ok": true
+        },
+        {
+          "name": "the tariff is copied onto the shipment and never repriced",
+          "ok": true
+        },
+        {
+          "name": "the shipment log is visible on the Ship desk, with the chain checked",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Ship merchants",
+      "tests": [
+        {
+          "name": "a merchant is a party inside Ship with his own price and balance",
+          "ok": true
+        },
+        {
+          "name": "a parcel attached to a merchant shows in his statement and nowhere else",
+          "ok": true
+        },
+        {
+          "name": "a merchant from another tenant cannot be attached to this tenant's parcel",
+          "ok": true
+        },
+        {
+          "name": "the merchants screen lists the merchant with his statement",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "The tenant's own address",
+      "tests": [
+        {
+          "name": "the tenant address serves their own sign-in page, with no platform mark on it",
+          "ok": true
+        },
+        {
+          "name": "the sign-in page carries nothing of the platform: no mark, no name, no number",
+          "ok": true
+        },
+        {
+          "name": "the provider page is the owner's alone, and the signed-in pages carry no attribution line",
+          "ok": true
+        },
+        {
+          "name": "the colours on a tenant address are the colours stored for that tenant, in one record",
+          "ok": true
+        },
+        {
+          "name": "an address that is not a tenant is a 404, not a guess",
+          "ok": true
+        },
+        {
+          "name": "signing in on a tenant address lands in that tenant, and another address refuses the session",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "The admin screens",
+      "tests": [
+        {
+          "name": "every admin screen renders one form per action, and no form inside a form",
+          "ok": true
+        },
+        {
+          "name": "a product saves from its own screen, and its delete control deletes",
+          "ok": true
+        },
+        {
+          "name": "the merchant dashboard names his own company, never what he bought",
+          "ok": true
+        },
+        {
+          "name": "the customers screen is built, and its numbers come from the orders",
+          "ok": true
+        },
+        {
+          "name": "the categories screen lists them with their product counts, and refuses to delete one in use",
+          "ok": true
+        },
+        {
+          "name": "the returns page lists the shop returns instead of a placeholder",
+          "ok": true
+        },
+        {
+          "name": "the reports screen is real, and its three downloads are real files",
+          "ok": true
+        },
+        {
+          "name": "a printed document carries the tenant identity and their colours, never ours",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Passwords",
+      "tests": [
+        {
+          "name": "Control can set the owner password and hand it over, and the audit row carries no value",
+          "ok": true
+        },
+        {
+          "name": "the owner signs in with the password Control set, and changes it himself",
+          "ok": true
+        },
+        {
+          "name": "the wrong current password is refused and changes nothing",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "A tenant's own database",
+      "tests": [
+        {
+          "name": "provisioning plans the merchant baseline for a merchant and the platform baseline for the platform",
+          "ok": true
+        },
+        {
+          "name": "the two baselines keep the split: no merchant table on the platform side and none of the platform in a merchant database",
+          "ok": true
+        },
+        {
+          "name": "the router says where a tenant lives, and changes its mind only on a verified project",
+          "ok": true
+        },
+        {
+          "name": "a journal cannot be sealed unless it balances, and a sealed journal takes no more lines",
+          "ok": true
+        },
+        {
+          "name": "every table belongs to one side, and no trading table sits on the platform side",
+          "ok": true
+        },
+        {
+          "name": "the baseline is applied in dependency order, so a fresh project takes it in one pass",
+          "ok": true
+        },
+        {
+          "name": "a project URL that is not https is refused",
+          "ok": true
+        },
+        {
+          "name": "the service key is stored encrypted, and only its last four characters come back",
+          "ok": true
+        },
+        {
+          "name": "a failed verification leaves the tenant where he was and records the reason",
+          "ok": true
+        },
+        {
+          "name": "the provisioning plan never carries a destructive statement",
+          "ok": true
+        },
+        {
+          "name": "a destructive statement is refused before it reaches the target",
+          "ok": true
+        },
+        {
+          "name": "provisioning an empty project and a project that already has our tables end the same",
+          "ok": true
+        },
+        {
+          "name": "a run that dies half way records the last step it landed and can resume",
+          "ok": true
+        },
+        {
+          "name": "provisioning refuses to run before the connection is verified",
+          "ok": true
+        },
+        {
+          "name": "provisioning refuses without a connection string, because DDL needs one",
+          "ok": true
+        },
+        {
+          "name": "a provisioning run that fails records where it stopped and provisions nothing",
+          "ok": true
+        },
+        {
+          "name": "a provider that is not one of the two is refused",
+          "ok": true
+        },
+        {
+          "name": "the firebase adapter checks the database URL, not the supabase path",
+          "ok": true
+        },
+        {
+          "name": "a project that really answers is marked verified, and still nothing is switched",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "ZENO COSMIC UNIVERSE (design system)",
+      "tests": [
+        {
+          "name": "the token sheet carries both identities in both modes, and the motion tokens",
+          "ok": true
+        },
+        {
+          "name": "the theme manager saves the choice and the account keeps it too",
+          "ok": true
+        },
+        {
+          "name": "the theme and performance managers ship as same-origin files the CSP allows",
+          "ok": true
+        },
+        {
+          "name": "the design system page shows every component in the library",
+          "ok": true
+        }
+      ]
+    }
+  ]
+}

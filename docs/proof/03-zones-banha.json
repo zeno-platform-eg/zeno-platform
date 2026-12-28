@@ -1,0 +1,43 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.staging.shipblu.com/api/v1/cities/9/zones/",
+    "headers": {
+      "Authorization": "Api-Key ••••",
+      "content-type": null,
+      "Idempotency-Key": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Date": "Mon, 28 Dec 2026 00:22:08 GMT",
+      "Content-Type": "application/json",
+      "Server": "nginx/1.25.2"
+    },
+    "body": [
+      {
+        "id": 216,
+        "name": "Markaz Banha - مركز بنها",
+        "city": {
+          "id": 9,
+          "name": "Banha - بنها",
+          "governorate": {
+            "id": 5,
+            "deleted": null,
+            "name": "Qalyubia - القليوبية",
+            "code": "EGKB",
+            "max_order_age": 5,
+            "cod_deposit_delay": 0
+          }
+        },
+        "zone_group": [
+          387
+        ],
+        "served_by": 11,
+        "on_demand_enabled": 0
+      }
+    ]
+  }
+}

@@ -1,0 +1,119 @@
+/* ==========================================================================
+   ZENO — brand tokens, derived from the logo itself.
+
+   The mark is a geometric Z: a square-capped stroke, one 45° diagonal, drawn
+   in a gradient that runs from #22D3EE (cyan) to #1B6BFF (blue) along exactly
+   that diagonal. Everything below is read off that drawing:
+
+     · the gradient axis is 135° — the Z's own diagonal, never any other angle
+     · corners are cut on the diagonal, not rounded into pills
+     · the two stops are the only chromatic colours in the system
+     · the ground is the mark's own field, #061426, deepened
+
+   Colour discipline, borrowed from how Linear runs its surface: the gradient
+   is a highlighter, used once per view (the primary action, the active mark),
+   and everything else is neutral glass. Type carries the hierarchy.
+   ========================================================================== */
+
+/* Faces: IBM Plex Sans Arabic for the interface, Almarai for display. */
+@import url("/fonts/ui/fonts.css");
+
+:root {
+  /* ── the two stops, and nothing else chromatic ─────────────────────── */
+  --z-cyan: #22d3ee;
+  --z-blue: #1b6bff;
+  --z-grad: linear-gradient(135deg, #22d3ee 0%, #1b6bff 100%);
+  --z-grad-soft: linear-gradient(135deg, rgba(34, 211, 238, 0.16) 0%, rgba(27, 107, 255, 0.16) 100%);
+  --z-grad-line: linear-gradient(90deg, rgba(34, 211, 238, 0), rgba(34, 211, 238, 0.55), rgba(27, 107, 255, 0.55), rgba(27, 107, 255, 0));
+
+  /* ── ground and surfaces: the mark's field, layered ────────────────── */
+  --z-void: #04080f;
+  --z-ground: #070d1a;
+  --z-ground-2: #0a1324;
+  --z-glass-1: rgba(255, 255, 255, 0.038);
+  --z-glass-2: rgba(255, 255, 255, 0.062);
+  --z-glass-3: rgba(255, 255, 255, 0.09);
+  --z-hairline: rgba(151, 186, 255, 0.13);
+  --z-hairline-2: rgba(151, 186, 255, 0.22);
+  --z-specular: rgba(226, 242, 255, 0.42);
+
+  /* ── ink: five steps, used for hierarchy instead of colour ─────────── */
+  --z-ink: #f4f8ff;
+  --z-ink-2: #cfdcee;
+  --z-ink-3: #9fb0c9;
+  --z-ink-4: #7a8ba6;
+  --z-ink-5: #5d6d86;
+
+  /* ── state: used for state, never for decoration ───────────────────── */
+  --z-ok: #34d399;
+  --z-ok-bg: rgba(52, 211, 153, 0.12);
+  --z-warn: #fbbf24;
+  --z-warn-bg: rgba(251, 191, 36, 0.12);
+  --z-danger: #fb7185;
+  --z-danger-bg: rgba(251, 113, 133, 0.12);
+  --z-info: #7dd3fc;
+  --z-info-bg: rgba(125, 211, 252, 0.12);
+
+  /* ── type: two families, one ramp ──────────────────────────────────── */
+  --font-ui: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-display: "Almarai", "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+
+  --t-display: clamp(40px, 6.4vw, 84px);
+  --t-h1: clamp(26px, 3vw, 36px);
+  --t-h2: 22px;
+  --t-h3: 17px;
+  --t-body: 15px;
+  --t-sm: 13.5px;
+  --t-xs: 12px;
+  --t-label: 11.5px;
+
+  --lh-display: 1.04;
+  --lh-head: 1.22;
+  --lh-body: 1.75;
+  --lh-tight: 1.45;
+
+  /* Arabic is cursive: never track it. Latin labels only. */
+  --track-display: 0;
+  --track-label: 0.09em;
+
+  /* ── space: a 4px scale, with the section steps on 64 and 96 ───────── */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --s8: 64px;
+  --s9: 96px;
+
+  /* ── shape: cut on the diagonal, never a pill ──────────────────────── */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-xl: 28px;
+  --z-cut: 12px;
+  /* top-right and bottom-left, the two ends of the Z's diagonal */
+  --z-cut-shape: polygon(0 0, calc(100% - var(--z-cut)) 0, 100% var(--z-cut), 100% 100%, var(--z-cut) 100%, 0 calc(100% - var(--z-cut)));
+
+  /* ── depth: three levels, shadow tinted navy rather than black ─────── */
+  --e1: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 6px 18px -14px rgba(2, 7, 20, 0.9);
+  --e2: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 22px 50px -34px rgba(2, 7, 20, 0.95);
+  --e3: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 44px 90px -56px rgba(2, 7, 20, 1);
+
+  /* ── motion: one curve, four durations ─────────────────────────────── */
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0.05, 0.36, 1);
+  --dur-1: 130ms;
+  --dur-2: 210ms;
+  --dur-3: 380ms;
+  --dur-4: 640ms;
+}
+
+/* The tenant's own colours, when a tenant has set them, take the accent slot.
+   They are served from /theme.css as --tb-*; the gradient axis stays the Z's. */
+:root {
+  --z-cyan-tenant: var(--tb-accent, var(--z-cyan));
+  --z-blue-tenant: var(--tb-secondary, var(--z-blue));
+}

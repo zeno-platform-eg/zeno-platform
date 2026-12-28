@@ -1,0 +1,22 @@
+/*
+ * The working screens under the new tokens — colours only.
+ *
+ * The internal system keeps every pixel of its current layout, weight and
+ * density. This sheet re-points the palette the app already uses at the design
+ * tokens, so the identity changes and nothing else does: no motion, no figures,
+ * no heavier shadows.
+ */
+:root {
+  --navy: var(--z-bg-deep);
+  --navy-2: var(--z-surface);
+  --navy-3: var(--z-surface-2);
+  --electric: var(--z-brand);
+  --electric-dark: var(--z-brand);
+  --cyan: var(--z-accent);
+  --silver: var(--z-text-soft);
+  --white: var(--z-text);
+  --bg: var(--z-bg);
+  --surface: var(--z-surface);
+  --line: var(--z-line);
+  --line-strong: var(--z-line-strong);
+}

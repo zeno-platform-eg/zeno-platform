@@ -1,0 +1,118 @@
+'use strict';
+/** Progressive enhancement: confirmations, copy, motion. Core flows work without it. */
+(function () {
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Route progress bar + skeleton-style fade between pages.
+  var bar = document.createElement('div');
+  bar.className = 'route-progress';
+  document.body.appendChild(bar);
+
+  document.addEventListener('click', function (event) {
+    var link = event.target.closest('a[href]');
+    if (link && link.target !== '_blank' && link.origin === location.origin && !link.hash) {
+      bar.classList.add('is-active');
+      document.body.classList.add('is-navigating');
+    }
+    var confirmTarget = event.target.closest('[data-confirm]');
+    if (confirmTarget) {
+      var message = confirmTarget.getAttribute('data-confirm');
+      if (message && !window.confirm(message)) event.preventDefault();
+    }
+  });
+
+  window.addEventListener('pageshow', function () {
+    bar.classList.remove('is-active');
+    document.body.classList.remove('is-navigating');
+  });
+
+  // Panel and card entrance, plus staggered list rows.
+  requestAnimationFrame(function () {
+    document.body.classList.add('is-ready');
+    document.querySelectorAll('.table tbody').forEach(function (body) {
+      Array.prototype.forEach.call(body.rows, function (row, index) {
+        row.style.animationDelay = Math.min(index, 12) * 24 + 'ms';
+      });
+    });
+  });
+
+  // Live preview of tenant brand colours in the sidebar.
+  document.querySelectorAll('input[type="color"]').forEach(function (input) {
+    input.addEventListener('input', function () {
+      var map = { color_primary: '--tb-primary', color_secondary: '--tb-secondary', color_accent: '--tb-accent' };
+      var variable = map[input.name];
+      if (variable) document.documentElement.style.setProperty(variable, input.value);
+    });
+  });
+
+  // Copy buttons.
+  document.addEventListener('click', function (event) {
+    var copy = event.target.closest('[data-copy]');
+    if (copy && navigator.clipboard) {
+      event.preventDefault();
+      navigator.clipboard.writeText(copy.getAttribute('data-copy')).then(function () {
+        var original = copy.textContent;
+        copy.textContent = '✓';
+        setTimeout(function () { copy.textContent = original; }, 1200);
+      });
+    }
+  });
+})();
+
+// Image fields: the file is the request body, so an upload is one fetch and the
+// stored path lands in the form's hidden field. No multipart, no page reload
+// unless the field asks for one (the product gallery does).
+document.querySelectorAll('[data-upload]').forEach(function (box) {
+  var input = box.querySelector('[data-upload-input]');
+  var hidden = box.querySelector('[data-upload-value]');
+  var csrf = box.querySelector('[data-upload-csrf]');
+  var status = box.querySelector('[data-upload-status]');
+  var preview = box.querySelector('[data-upload-preview]');
+  var fileName = box.querySelector('[data-upload-name]');
+  if (!input || !csrf) return;
+  input.addEventListener('change', function () {
+    if (fileName) fileName.textContent = input.files && input.files[0] ? input.files[0].name : 'مفيش ملف مختار';
+  });
+  input.addEventListener('change', function () {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    if (status) status.textContent = 'جارٍ رفع الصورة…';
+    fetch(box.getAttribute('data-action'), {
+      method: 'POST',
+      headers: { 'content-type': file.type, 'x-csrf-token': csrf.value },
+      body: file
+    })
+      .then(function (res) {
+        return res.json().then(function (body) {
+          if (!res.ok) throw new Error(body.error || 'تعذر رفع الصورة');
+          return body;
+        });
+      })
+      .then(function (body) {
+        if (body.url && hidden) hidden.value = body.url;
+        if (body.url && preview) {
+          preview.src = body.url;
+          preview.removeAttribute('data-empty');
+          preview.classList.remove('upload-empty');
+        }
+        if (status) status.textContent = 'تم حفظ الصورة.';
+        if (box.getAttribute('data-reload') === '1') window.location.reload();
+      })
+      .catch(function (err) {
+        if (status) status.textContent = err.message;
+      });
+  });
+});
+
+// Small screens: the section list is a drawer. The toggle opens it, the
+// backdrop or Escape closes it, and it closes itself after a section is picked.
+(function () {
+  var toggle = document.querySelector('[data-nav-toggle]');
+  var backdrop = document.querySelector('[data-nav-backdrop]');
+  if (!toggle) return;
+  function close() { document.body.classList.remove('nav-open'); }
+  toggle.addEventListener('click', function () { document.body.classList.toggle('nav-open'); });
+  if (backdrop) backdrop.addEventListener('click', close);
+  document.querySelectorAll('.nav-item').forEach(function (item) { item.addEventListener('click', close); });
+  document.addEventListener('keydown', function (event) { if (event.key === 'Escape') close(); });
+})();

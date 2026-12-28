@@ -1,0 +1,640 @@
+/* ==========================================================================
+   ZENO — the product design language.
+
+   One layer, loaded after styles.css and theme-dark.css on every signed-in
+   surface, so a screen inherits it instead of being styled by hand. It only
+   repaints classes that already exist: no markup changed to get this look.
+
+   The rules it enforces:
+     · the ground is quiet and neutral; the blue is an accent, used once
+     · surfaces are layered glass with a hairline and one specular edge
+     · type carries hierarchy (size, weight, line-height), not colour
+     · corners are cut on the Z's diagonal for the primary action
+     · motion is short, directional and switches off when asked
+   ========================================================================== */
+
+/* ────────────────────────────────────────────────────────────── ground */
+
+body.shell,
+body.ship,
+body.courier,
+body.public.page-auth {
+  background:
+    radial-gradient(900px 420px at 82% -14%, rgba(34, 211, 238, 0.055), transparent 62%),
+    radial-gradient(760px 480px at 6% 0%, rgba(27, 107, 255, 0.07), transparent 66%),
+    linear-gradient(180deg, var(--z-ground) 0%, var(--z-void) 100%);
+  background-attachment: fixed;
+  color: var(--z-ink);
+  font-family: var(--font-ui);
+  font-size: var(--t-body);
+  line-height: var(--lh-body);
+  letter-spacing: 0;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* The faint grid that used to sit over everything reads as noise on a phone.
+   One hairline of light at the top of the page is enough depth. */
+.shell::before,
+.page-auth::before,
+body.ship::before {
+  background-image: none;
+}
+
+body.shell::after,
+body.ship::after {
+  content: "";
+  position: fixed;
+  inset-inline: 0;
+  top: 0;
+  height: 1px;
+  z-index: 3;
+  pointer-events: none;
+  background: var(--z-grad-line);
+  opacity: 0.5;
+}
+
+/* ─────────────────────────────────────────────────────────────── type */
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  letter-spacing: 0;
+  color: var(--z-ink);
+}
+
+.shell h1, .ship h1, .courier h1 { font-weight: 700; }
+.shell p, .ship p, .courier p { color: var(--z-ink-2); }
+
+.muted { color: var(--z-ink-3); font-size: var(--t-sm); }
+.mono, .num, .stat-value, .table td.num, .pos-total strong {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* ────────────────────────────────────────────────────────── the sidebar */
+
+.sidebar {
+  background: linear-gradient(180deg, rgba(12, 22, 42, 0.72) 0%, rgba(6, 12, 24, 0.86) 100%);
+  border-inline-end: 1px solid var(--z-hairline);
+  box-shadow: none;
+  backdrop-filter: blur(18px);
+}
+
+.sidebar-brand {
+  border-bottom: 1px solid var(--z-hairline);
+  padding-bottom: var(--s4);
+}
+
+.sidebar-brand-text strong {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--z-ink);
+}
+
+.sidebar-brand-text span { color: var(--z-ink-3); font-size: 11.5px; }
+
+.nav-group {
+  color: var(--z-ink-5);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  padding: var(--s5) var(--s3) var(--s2);
+}
+
+.nav-item {
+  position: relative;
+  border-radius: var(--r-sm);
+  color: var(--z-ink-3);
+  font-size: 13.5px;
+  font-weight: 500;
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+
+.nav-item:hover { background: var(--z-glass-1); color: var(--z-ink); }
+
+.nav-item.is-active {
+  color: var(--z-ink);
+  font-weight: 600;
+  background: var(--z-glass-2);
+  box-shadow: inset 0 0 0 1px var(--z-hairline);
+}
+
+/* The active marker is the Z's diagonal cut, not a blue block. */
+.nav-item.is-active::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  width: 3px;
+  height: 18px;
+  transform: translateY(-50%);
+  background: var(--z-grad);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 100%);
+}
+
+.nav-item .nav-icon { color: currentColor; opacity: 0.75; }
+.nav-item.is-active .nav-icon { opacity: 1; color: var(--z-cyan); }
+
+.sidebar-foot { border-top: 1px solid var(--z-hairline); }
+.sidebar-user strong { color: var(--z-ink); font-weight: 600; }
+.sidebar-user span { color: var(--z-ink-4); }
+
+/* The workspace's own tenant rules paint the rail blue. White label means the
+   tenant's colour is an accent on a neutral rail, not a blue fill, so the
+   surface rules win over them. */
+.is-tenant .sidebar {
+  background: linear-gradient(180deg, rgba(12, 22, 42, 0.72) 0%, rgba(6, 12, 24, 0.86) 100%);
+  border-inline-end: 1px solid var(--z-hairline);
+}
+
+.is-tenant .nav-item.is-active {
+  background: var(--z-glass-2);
+  border-color: transparent;
+  color: var(--z-ink);
+  box-shadow: inset 0 0 0 1px var(--z-hairline);
+}
+
+.is-tenant .nav-item.is-active::before {
+  background: linear-gradient(135deg, var(--tb-accent, var(--z-cyan)) 0%, var(--tb-secondary, var(--z-blue)) 100%);
+}
+
+.is-tenant .btn-primary {
+  background: linear-gradient(135deg, var(--tb-accent, var(--z-cyan)) 0%, var(--tb-secondary, var(--z-blue)) 100%);
+}
+
+.is-tenant .sidebar-user .avatar {
+  background: linear-gradient(135deg, var(--tb-accent, var(--z-cyan)), var(--tb-secondary, var(--z-blue)));
+  color: #041020;
+}
+
+/* ───────────────────────────────────────────────────────────── the head */
+
+.topbar {
+  align-items: flex-start;
+  gap: var(--s4);
+  padding-bottom: var(--s4);
+  margin-bottom: var(--s5);
+  border-bottom: 1px solid var(--z-hairline);
+}
+
+.topbar h1 {
+  font-family: var(--font-ui);
+  font-size: var(--t-h1);
+  font-weight: 600;
+  line-height: var(--lh-head);
+  letter-spacing: 0;
+  margin: 0;
+}
+
+.topbar .muted { margin-top: var(--s1); font-size: var(--t-sm); color: var(--z-ink-3); }
+
+/* ───────────────────────────────────────────────────────────── surfaces */
+
+.panel {
+  position: relative;
+  padding: var(--s5);
+  border: 0;
+  border-radius: var(--r-md);
+  background:
+    radial-gradient(140% 120% at 92% -20%, rgba(34, 211, 238, 0.055), transparent 58%),
+    linear-gradient(180deg, var(--z-glass-2) 0%, var(--z-glass-1) 100%);
+  box-shadow: inset 0 0 0 1px var(--z-hairline), var(--e2);
+  backdrop-filter: blur(14px);
+  overflow: hidden;
+}
+
+/* One specular line, the same one the shell and the marketing page carry. */
+.panel::before {
+  content: "";
+  position: absolute;
+  inset-inline: 12%;
+  top: 0;
+  height: 1px;
+  background: var(--z-grad-line);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.panel-head { margin-bottom: var(--s4); }
+.panel-head h2 {
+  font-family: var(--font-ui);
+  font-size: var(--t-h3);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.panel-sub { color: var(--z-ink-3); font-size: var(--t-sm); }
+
+.stats { gap: var(--s3); }
+
+.stat {
+  position: relative;
+  padding: var(--s4) var(--s4) var(--s4);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: linear-gradient(180deg, var(--z-glass-2), var(--z-glass-1));
+  box-shadow: inset 0 0 0 1px var(--z-hairline), var(--e1);
+  gap: 0;
+  overflow: hidden;
+}
+
+.stat-label {
+  color: var(--z-ink-4);
+  font-size: var(--t-xs);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.stat-value {
+  font-family: var(--font-ui);
+  font-size: 27px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0;
+  color: var(--z-ink);
+  margin-top: var(--s1);
+}
+
+.stat-hint { color: var(--z-ink-4); font-size: var(--t-xs); margin-top: 2px; }
+.stat-ok .stat-value { color: var(--z-ok); }
+.stat-warn .stat-value { color: var(--z-warn); }
+.stat-danger .stat-value { color: var(--z-danger); }
+
+/* ─────────────────────────────────────────────────────────────── tables */
+
+.table-wrap {
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 1px var(--z-hairline);
+  background: rgba(255, 255, 255, 0.014);
+}
+
+.table { font-size: var(--t-sm); }
+.table th {
+  padding: var(--s3);
+  background: transparent;
+  color: var(--z-ink-4);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-align: start;
+  border-bottom: 1px solid var(--z-hairline-2);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: var(--s3);
+  border-bottom: 1px solid var(--z-hairline);
+  color: var(--z-ink-2);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td { border-bottom: 0; }
+.table tbody tr { transition: background var(--dur-1) var(--ease); }
+.table tbody tr:hover { background: var(--z-glass-1); }
+.table td strong, .table td b { color: var(--z-ink); font-weight: 600; }
+
+/* ────────────────────────────────────────────────────────────── buttons */
+
+.btn {
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  border-radius: var(--r-sm);
+  border: 0;
+  min-height: 40px;
+  padding: 0 var(--s4);
+  transition: background var(--dur-1) var(--ease), box-shadow var(--dur-2) var(--ease), transform var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.btn:active { transform: translateY(1px); }
+
+/* The primary action is the one place the gradient is allowed to appear. */
+.btn-primary {
+  color: #041020;
+  background: var(--z-grad);
+  background-size: 150% 150%;
+  background-position: 100% 0;
+  clip-path: var(--z-cut-shape);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  border-radius: 0;
+  padding: 0 calc(var(--s4) + 4px);
+}
+
+.btn-primary:hover {
+  background-position: 12% 70%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.36);
+}
+
+.btn-secondary {
+  color: var(--z-ink);
+  background: var(--z-glass-2);
+  box-shadow: inset 0 0 0 1px var(--z-hairline-2);
+}
+
+.btn-secondary:hover { background: var(--z-glass-3); }
+
+.btn-ghost {
+  color: var(--z-ink-3);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px transparent;
+}
+
+.btn-ghost:hover { color: var(--z-ink); background: var(--z-glass-1); }
+
+.btn-danger {
+  color: #2a0710;
+  background: linear-gradient(135deg, #fb7185, #e11d48);
+  clip-path: var(--z-cut-shape);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.btn-danger-soft {
+  color: var(--z-danger);
+  background: var(--z-danger-bg);
+  box-shadow: inset 0 0 0 1px rgba(251, 113, 133, 0.28);
+}
+
+.btn-sm { min-height: 32px; font-size: 12.5px; padding: 0 var(--s3); }
+.btn-sm.btn-primary { padding: 0 calc(var(--s3) + 2px); }
+
+/* ─────────────────────────────────────────────────────────────── fields */
+
+.field-label {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--z-ink-2);
+}
+
+.field-hint { color: var(--z-ink-4); font-size: var(--t-xs); }
+.field-error { color: var(--z-danger); font-size: var(--t-xs); font-weight: 600; }
+
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+input[type="search"],
+input[type="tel"],
+input[type="url"],
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"],
+select,
+textarea {
+  font-family: var(--font-ui);
+  font-size: var(--t-sm);
+  color: var(--z-ink);
+  background: rgba(4, 10, 22, 0.55);
+  border: 1px solid var(--z-hairline-2);
+  border-radius: var(--r-sm);
+  padding: 10px var(--s3);
+  min-height: 42px;
+  transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-2) var(--ease), background var(--dur-1) var(--ease);
+}
+
+input::placeholder, textarea::placeholder { color: var(--z-ink-5); }
+
+input:hover, select:hover, textarea:hover { border-color: rgba(151, 186, 255, 0.32); }
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--z-cyan-tenant);
+  background: rgba(4, 10, 22, 0.72);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14);
+}
+
+/* One focus ring for everything, so keyboard use is visible everywhere. */
+a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--z-cyan-tenant);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+/* ─────────────────────────────────────────────── chips, tags, notices */
+
+.chip {
+  color: var(--z-ink-2);
+  background: var(--z-glass-1);
+  box-shadow: inset 0 0 0 1px var(--z-hairline);
+  border: 0;
+  border-radius: 999px;
+  font-size: 12.5px;
+  padding: 6px var(--s3);
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.chip:hover { background: var(--z-glass-2); color: var(--z-ink); }
+
+.badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 3px 8px;
+  letter-spacing: 0;
+}
+
+.badge-ok { background: var(--z-ok-bg); color: var(--z-ok); }
+.badge-warn { background: var(--z-warn-bg); color: var(--z-warn); }
+.badge-danger { background: var(--z-danger-bg); color: var(--z-danger); }
+.badge-info { background: var(--z-info-bg); color: var(--z-info); }
+.badge-muted { background: var(--z-glass-2); color: var(--z-ink-3); }
+
+.alert {
+  border-radius: var(--r-sm);
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--z-hairline);
+  background: var(--z-glass-1);
+  color: var(--z-ink-2);
+  font-size: var(--t-sm);
+  padding: var(--s3) var(--s4);
+}
+
+.alert-ok { background: var(--z-ok-bg); color: #a7f3d0; box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.28); }
+.alert-danger { background: var(--z-danger-bg); color: #fecdd3; box-shadow: inset 0 0 0 1px rgba(251, 113, 133, 0.28); }
+.alert-warn { background: var(--z-warn-bg); color: #fde68a; box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.28); }
+
+/* ──────────────────────────────────────────────────────────── empty state */
+
+.empty {
+  border: 1px dashed var(--z-hairline-2);
+  border-radius: var(--r-sm);
+  background: rgba(255, 255, 255, 0.012);
+  color: var(--z-ink-3);
+  padding: var(--s6) var(--s4);
+  text-align: center;
+  font-size: var(--t-sm);
+}
+
+.empty strong { display: block; color: var(--z-ink-2); font-size: var(--t-body); font-weight: 600; margin-bottom: var(--s1); }
+
+/* ───────────────────────────────────────────────────── detail + timeline */
+
+.kv { color: var(--z-ink-3); font-size: var(--t-sm); }
+.kv strong { color: var(--z-ink); font-weight: 600; }
+
+.detail-grid, .grid-2, .grid-3, .two-col { gap: var(--s4); }
+
+.timeline { border-inline-start: 1px solid var(--z-hairline-2); }
+.timeline li { color: var(--z-ink-2); font-size: var(--t-sm); }
+.timeline li::before { background: var(--z-cyan); box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14); }
+
+.tabs { border-bottom: 1px solid var(--z-hairline); }
+.tabs a, .tabs button {
+  color: var(--z-ink-3);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  border-bottom: 2px solid transparent;
+  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+.tabs a:hover, .tabs button:hover { color: var(--z-ink); }
+.tabs a.is-active, .tabs button.is-active { color: var(--z-ink); border-bottom-color: var(--z-cyan); }
+
+.pager a, .pager span {
+  border-radius: var(--r-xs);
+  box-shadow: inset 0 0 0 1px var(--z-hairline);
+  color: var(--z-ink-2);
+  font-size: var(--t-xs);
+  padding: 5px 10px;
+  text-decoration: none;
+}
+
+.filter-bar {
+  background: var(--z-glass-1);
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 1px var(--z-hairline);
+  padding: var(--s3);
+}
+
+/* ──────────────────────────────────────────────────────────────── motion */
+
+@media (prefers-reduced-motion: no-preference) {
+  .main > *, .ship-main > * {
+    animation: zRise var(--dur-3) var(--ease) both;
+  }
+  .main > *:nth-child(2), .ship-main > *:nth-child(2) { animation-delay: 60ms; }
+  .main > *:nth-child(3), .ship-main > *:nth-child(3) { animation-delay: 110ms; }
+  .main > *:nth-child(n + 4), .ship-main > *:nth-child(n + 4) { animation-delay: 150ms; }
+
+  .panel, .stat, .card { animation: zFade var(--dur-3) var(--ease) both; }
+}
+
+@keyframes zRise {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes zFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ──────────────────────────────────────────────────────────── responsive */
+
+@media (max-width: 900px) {
+  .panel { padding: var(--s4); border-radius: var(--r-sm); }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .topbar h1 { font-size: 24px; }
+}
+
+@media (max-width: 560px) {
+  /* Two columns, not one: twelve cards stacked in a single column is a wall of
+     scrolling on a phone, and each card carries one number. */
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat { padding: 12px; }
+  .stat-value { font-size: 20px; white-space: nowrap; letter-spacing: 0; }
+  .stat-label { font-size: 11px; }
+  .stat-hint { font-size: 10.5px; }
+  .panel { padding: var(--s4) var(--s3); }
+  .table td, .table th { padding: 10px; }
+}
+
+
+/* ───────────────────────────────────── white-label slots on Ship/courier */
+
+.ship-logo, .cour-logo {
+  display: block;
+  border-radius: 8px;
+  object-fit: contain;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px var(--z-hairline);
+}
+
+.ship-mark, .cour-mark {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--z-ink);
+  font-size: 15px;
+  white-space: nowrap;
+  max-width: 42vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ship-word, .cour-word {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--z-ink-3);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--z-glass-1);
+  box-shadow: inset 0 0 0 1px var(--z-hairline);
+}
+
+/* ─────────────────────────────────────────── a note behind a question mark */
+
+/* Working notes belong behind the control, not on the first screen. Closed by
+   default, one question mark, and it opens in place. */
+.hint-q { position: relative; flex: 0 0 auto; }
+
+.hint-q summary {
+  list-style: none;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--z-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-ui);
+  box-shadow: inset 0 0 0 1px var(--z-hairline-2);
+  background: var(--z-glass-1);
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+
+.hint-q summary::-webkit-details-marker { display: none; }
+.hint-q summary:hover { color: var(--z-ink); background: var(--z-glass-2); }
+
+.hint-q[open] summary {
+  color: #041020;
+  background: var(--z-grad);
+  box-shadow: none;
+}
+
+.hint-q-body {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 30px;
+  z-index: 5;
+  width: min(320px, 78vw);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-sm);
+  background: rgba(8, 16, 34, 0.97);
+  box-shadow: inset 0 0 0 1px var(--z-hairline-2), var(--e3);
+  backdrop-filter: blur(12px);
+}
+
+.hint-q-body p {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--z-ink-2);
+}
+
+.hint-q-body p:last-child { margin-bottom: 0; }

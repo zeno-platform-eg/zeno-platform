@@ -1,0 +1,135 @@
+/* «من نحن» — the company page. Same identity as the rest of the site: the same
+   surfaces, the same accent, the same cut corner. Nothing new is invented here. */
+
+.about-hero { padding-block: 64px 44px; }
+.about-hero-inner { max-width: 940px; }
+.about-offer .wrap, .about-why .wrap, .about-vision .wrap { max-width: 1120px; }
+.about-kicker {
+  display: inline-block;
+  font-size: 12.5px;
+  letter-spacing: 0.14em;
+  color: var(--tb-accent, #67e8f9);
+  border: 1px solid rgba(103, 232, 249, 0.28);
+  border-radius: 999px;
+  padding: 5px 14px;
+  margin: 0 0 18px;
+}
+.about-title {
+  font-size: clamp(26px, 3.6vw, 46px);
+  line-height: 1.42;
+  margin: 0 0 18px;
+  color: #fff;
+  font-weight: 700;
+}
+.about-title span { display: inline; }
+.about-title-accent {
+  color: var(--tb-accent, #67e8f9);
+  letter-spacing: 0.04em;
+  margin-inline: 6px;
+}
+.about-lead { font-size: clamp(17px, 1.7vw, 21px); color: #e8eefc; margin: 0 0 12px; font-weight: 600; }
+.about-body { font-size: 16px; line-height: 1.95; color: #9fb0c9; margin: 0 0 14px; }
+.about-signature { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin: 22px 0 6px; }
+.about-tagline { font-weight: 800; letter-spacing: 0.16em; font-size: 13.5px; color: #fff; }
+.about-signature-ar { color: var(--tb-accent, #67e8f9); font-weight: 600; font-size: 15px; }
+.about-hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 26px; }
+
+.about-h2 { font-size: clamp(20px, 2.1vw, 27px); margin: 0 0 16px; color: #fff; }
+
+/* ── the founder ─────────────────────────────────────────────────────────── */
+.about-founder { padding-block: 26px 44px; }
+.about-founder-inner {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 40px;
+  align-items: center;
+  max-width: 1000px;
+  margin-inline: auto;
+}
+.founder-copy { max-width: 560px; }
+.founder-frame {
+  position: relative;
+  padding: 10px;
+  background: linear-gradient(160deg, rgba(24, 40, 72, 0.95), rgba(10, 20, 40, 0.98));
+  border: 1px solid rgba(120, 160, 230, 0.18);
+  clip-path: var(--z-cut-shape);
+  --z-cut: 14px;
+}
+.founder-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  filter: saturate(1.02);
+}
+.founder-name { font-size: 22px; font-weight: 700; color: #fff; margin: 0 0 2px; letter-spacing: 0.01em; }
+.founder-role { font-size: 13.5px; letter-spacing: 0.06em; color: var(--tb-accent, #67e8f9); margin: 0 0 16px; }
+.founder-call {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 15px; border-radius: 10px;
+  border: 1px solid rgba(120, 160, 230, 0.26);
+  color: #e8eefc; text-decoration: none;
+  font-weight: 600; font-variant-numeric: tabular-nums; direction: ltr;
+}
+.founder-call:hover { border-color: var(--tb-accent, #67e8f9); }
+
+/* ── what we offer ───────────────────────────────────────────────────────── */
+.offer-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.offer-card {
+  background: rgba(16, 28, 52, 0.62);
+  border: 1px solid rgba(120, 160, 230, 0.14);
+  border-radius: 14px;
+  padding: 18px 16px;
+  display: flex; gap: 12px; align-items: flex-start;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+.offer-card:hover { transform: translateY(-2px); border-color: rgba(103, 232, 249, 0.32); }
+.offer-card h3 { font-size: 14.5px; line-height: 1.7; margin: 0; color: #e8eefc; font-weight: 600; }
+.offer-icon { color: var(--tb-accent, #67e8f9); flex: none; margin-top: 2px; }
+
+/* ── vision and mission ──────────────────────────────────────────────────── */
+.vision-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.vision-card {
+  background: rgba(16, 28, 52, 0.55);
+  border: 1px solid rgba(120, 160, 230, 0.14);
+  border-radius: 16px;
+  padding: 22px;
+}
+
+/* ── why ─────────────────────────────────────────────────────────────────── */
+.why-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; }
+.why-list li { display: flex; gap: 10px; align-items: flex-start; color: #cfdcf0; font-size: 15.5px; line-height: 1.8; }
+.why-dot { width: 7px; height: 7px; margin-top: 9px; border-radius: 2px; background: var(--tb-accent, #67e8f9); flex: none; }
+
+/* ── contact ─────────────────────────────────────────────────────────────── */
+.about-contact { padding-block: 34px 60px; }
+.contact-inner {
+  display: grid; grid-template-columns: 1fr auto; gap: 26px; align-items: center;
+  background: linear-gradient(160deg, rgba(24, 40, 72, 0.9), rgba(10, 20, 40, 0.96));
+  border: 1px solid rgba(120, 160, 230, 0.16);
+  padding: 28px;
+  clip-path: var(--z-cut-shape);
+  --z-cut: 14px;
+}
+.contact-phone {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 19px; font-weight: 700; color: #fff; text-decoration: none;
+  direction: ltr; font-variant-numeric: tabular-nums;
+}
+.contact-actions { display: flex; flex-direction: column; gap: 10px; min-width: 240px; }
+
+@media (max-width: 980px) {
+  .offer-grid { grid-template-columns: repeat(2, 1fr); }
+  .about-founder-inner { grid-template-columns: 260px 1fr; gap: 24px; }
+}
+@media (max-width: 720px) {
+  .about-hero { padding-block: 40px 30px; }
+  .about-founder-inner { grid-template-columns: 1fr; }
+  .founder-frame { max-width: 300px; }
+  .offer-grid { grid-template-columns: 1fr; }
+  .vision-grid { grid-template-columns: 1fr; }
+  .why-list { grid-template-columns: 1fr; }
+  .contact-inner { grid-template-columns: 1fr; padding: 22px; }
+  .contact-actions { min-width: 0; }
+  .about-hero-actions .btn { width: 100%; text-align: center; }
+}

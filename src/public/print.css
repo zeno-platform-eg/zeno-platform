@@ -1,0 +1,49 @@
+/* Printable documents. Sizes live here so a receipt is 80 mm, not a shrunken A4. */
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: #0d1b2a; font-family: "Segoe UI", "Noto Sans Arabic", Tahoma, Arial, sans-serif; }
+.print-actions { display: flex; justify-content: flex-end; padding: 12px 18px; border-bottom: 1px solid #e3e9f2; }
+.print-actions button { font: inherit; font-weight: 700; padding: 8px 18px; border-radius: 10px; border: 1px solid var(--tb-accent, #1b6bff); background: var(--tb-accent, #1b6bff); color: #fff; cursor: pointer; }
+.print-sheet { padding: 18px; }
+.print-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 2px solid #0d1b2a; padding-bottom: 10px; }
+.print-logo { height: 56px; width: auto; object-fit: contain; }
+.print-store { font-size: 20px; font-weight: 800; }
+.print-small { font-size: 11px; color: #46586d; }
+.print-title { font-size: 18px; margin: 16px 0 10px; }
+.print-meta { display: flex; gap: 22px; flex-wrap: wrap; font-size: 12px; margin-bottom: 14px; }
+.print-meta span { display: block; color: #7b8a9e; font-size: 11px; }
+.print-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.print-table th, .print-table td { border-bottom: 1px solid #e3e9f2; padding: 7px 6px; text-align: start; }
+.print-table th { background: color-mix(in srgb, var(--tb-accent, #1b6bff) 8%, #ffffff); font-size: 11.5px; color: #46586d; }
+.print-totals { margin-top: 12px; font-size: 13px; }
+.print-totals div { display: flex; justify-content: space-between; padding: 4px 0; }
+.print-grand { font-weight: 800; font-size: 15px; border-top: 1px solid #0d1b2a; margin-top: 4px; padding-top: 6px !important; }
+.print-foot { margin-top: 16px; }
+
+@media print {
+  .print-actions { display: none; }
+  .print-sheet { padding: 0; }
+}
+
+/* A4 */
+body.print .print-sheet { max-width: 190mm; margin: 0 auto; }
+@page { size: A4; margin: 14mm; }
+
+/* 80 mm till receipt */
+body.receipt { width: 80mm; margin: 0 auto; }
+body.receipt .print-sheet { padding: 6px 4px; }
+body.receipt .print-store { font-size: 15px; text-align: center; }
+body.receipt .print-receipt-head { text-align: center; border-bottom: 1px dashed #0d1b2a; padding-bottom: 6px; }
+body.receipt .print-receipt-meta { display: flex; justify-content: space-between; font-size: 10.5px; color: #46586d; margin: 6px 0; }
+body.receipt .print-table { font-size: 11px; }
+body.receipt .print-table td { padding: 4px 2px; border-bottom: 1px dotted #c7d2e0; }
+body.receipt .print-totals { font-size: 11.5px; }
+body.receipt .print-grand { font-size: 13px; }
+body.receipt .print-foot { text-align: center; }
+@page receipt { size: 80mm auto; margin: 4mm; }
+
+/* The provider's block: only on the two documents the platform issues to a
+   tenant. It sits opposite the tenant's name, small and quiet. */
+.print-head-provider { align-items: flex-start; }
+.print-provider { text-align: end; line-height: 1.5; }
+.print-provider-name { font-weight: 800; letter-spacing: 0.14em; font-size: 14px; color: #0d1b2a; }
+.print-provider a { color: inherit; text-decoration: none; }

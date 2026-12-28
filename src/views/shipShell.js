@@ -1,0 +1,93 @@
+'use strict';
+/**
+ * The ZENO Ship shell.
+ *
+ * Ship is its own system, not a section inside Seller: its own sign-in, its own
+ * navigation and its own look. It shares the design language — the same type,
+ * the same spacing, the same blue — but reads as a different product: a top bar
+ * instead of Seller's sidebar, and a teal accent that Seller never uses.
+ */
+const { esc, attr, dateTime } = require('./layout');
+const { t, bi } = require('../core/i18n');
+
+const NAV = [
+  { key: 'dashboard', href: '/ship/dashboard' },
+  { key: 'desk', href: '/ship' },
+  { key: 'settlements', href: '/ship/settlements' },
+  { key: 'returns', href: '/ship/returns' },
+  { key: 'merchants', href: '/ship/merchants' },
+  { key: 'couriers', href: '/ship/couriers' },
+  { key: 'settings', href: '/ship#carriers' }
+];
+
+function navLabel(locale, key) {
+  return {
+    dashboard: bi(locale, 'اللوحة', 'Dashboard'),
+    desk: bi(locale, 'الشحنات', 'Shipments'),
+    settlements: bi(locale, 'التسويات', 'Settlements'),
+    returns: bi(locale, 'المرتجعات', 'Returns'),
+    merchants: bi(locale, 'التجار', 'Merchants'),
+    couriers: bi(locale, 'المناديب', 'Couriers'),
+    settings: bi(locale, 'الشركات', 'Carriers')
+  }[key];
+}
+
+function page(ctx, { title, subtitle = '', body, active = 'desk' }) {
+  const locale = ctx.locale;
+  const user = ctx.user || {};
+  // White label: when the tenant has an identity, it is the brand on this bar.
+  // The product word (الشحن / Ship) stays, because that is what they bought.
+  const tb = ctx.branding || null;
+  const brandName = tb && tb.display_name ? tb.display_name : bi(locale, 'الشحن', 'Shipping');
+  const brandMark = tb && tb.logo_url
+    ? `<img class="ship-logo" src="${attr(tb.logo_url)}" alt="" width="30" height="30">`
+    : `<span class="ship-mark">${esc(brandName)}</span>`;
+  const dir = locale === 'en' ? 'ltr' : 'rtl';
+  const flash = ctx.flash ? `<div class="alert alert-${ctx.flash.type === 'ok' ? 'ok' : 'danger'}">${esc(ctx.flash.message)}</div>` : '';
+  const nav = NAV.map(
+    (item) => `<a class="ship-nav-item${item.key === active ? ' is-active' : ''}" href="${attr(item.href)}${locale === 'en' ? '?lang=en' : ''}">${esc(navLabel(locale, item.key))}</a>`
+  ).join('');
+  return `<!doctype html>
+<html lang="${locale}" dir="${dir}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} · ${esc(brandName)}</title>
+<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/ship.css">
+<link rel="stylesheet" href="/assets/theme-dark.css">
+<link rel="stylesheet" href="/assets/brand.css">
+<link rel="stylesheet" href="/assets/ui.css">
+<link rel="stylesheet" href="/theme.css${tb && tb.tenant_id ? `?t=${encodeURIComponent(tb.tenant_id)}` : ''}">
+</head>
+<body class="ship">
+<header class="ship-bar">
+  <div class="ship-bar-inner">
+    <div class="ship-brand">
+      ${brandMark}
+      <span class="ship-word">${esc(bi(locale, 'الشحن', 'Ship'))}</span>
+    </div>
+    <nav class="ship-nav" aria-label="${attr(bi(locale, 'تنقل نظام الشحن', 'Ship navigation'))}">${nav}</nav>
+    <div class="ship-user">
+      <span class="ship-user-name">${esc(user.full_name || '')}</span>
+      <form method="post" action="/ship/logout" class="inline-form">
+        <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+        <button class="ship-logout" type="submit">${esc(bi(locale, 'خروج', 'Sign out'))}</button>
+      </form>
+    </div>
+  </div>
+</header>
+<main class="ship-main">
+  <div class="ship-head">
+    <h1>${esc(title)}</h1>
+    ${subtitle ? `<p>${esc(subtitle)}</p>` : ''}
+  </div>
+  ${flash}
+  ${body}
+</main>
+<footer class="ship-foot">${esc(tb ? tb.display_name : bi(locale, 'نظام الشحن', 'Ship'))} · ${esc(bi(locale, 'منفصل عن مساحة عمل المتجر', 'a separate system from the merchant workspace'))}</footer>
+</body>
+</html>`;
+}
+
+module.exports = { page, NAV };

@@ -1,0 +1,952 @@
+'use strict';
+const { actionLabel } = require('../core/auditLabels');
+/** ZENO Control pages (platform administration, §3–§8). */
+const L = require('./layout');
+const { esc, attr, shell, table, field, badge, money, cycleLabel, date, dateTime, statCard, csrfInput, filterBar, ICONS } = L;
+const { t, bi, systemLabel } = require('../core/i18n');
+
+function nav(locale, counts = {}) {
+  return [
+    { key: 'dashboard', href: '/control', label: t(locale, 'nav.dashboard'), icon: ICONS.grid },
+    {
+      key: 'registrations',
+      href: '/control/registrations',
+      label: `${t(locale, 'nav.registrations')}${counts.pending ? ` (${counts.pending})` : ''}`,
+      icon: ICONS.inbox
+    },
+    { key: 'tenants', href: '/control/tenants', label: bi(locale, 'المتاجر', 'Merchants'), icon: ICONS.building },
+    { key: 'plans', href: '/control/plans', label: t(locale, 'nav.plans'), icon: ICONS.tag },
+    { key: 'billing', href: '/control/billing', label: t(locale, 'nav.billing'), icon: ICONS.card },
+    { key: 'money', href: '/control/money', label: bi(locale, 'الفلوس', 'Money'), icon: ICONS.card },
+    { key: 'systems', href: '/control/systems', label: bi(locale, 'الأنظمة', 'Systems'), icon: ICONS.grid },
+    { key: 'audit', href: '/control/audit', label: t(locale, 'nav.audit'), icon: ICONS.shield },
+    { key: 'settings', href: '/control/settings', label: t(locale, 'nav.settings'), icon: ICONS.settings },
+    { key: 'profile', href: '/control/profile', label: t(locale, 'nav.profile'), icon: ICONS.user }
+  ];
+}
+
+function page(ctx, { title, active, body, subtitle = '', actions = '' }) {
+  return shell({
+    locale: ctx.locale,
+    title,
+    brand: ctx.brand,
+    user: ctx.user,
+    nav: nav(ctx.locale, ctx.counts),
+    active,
+    csrf: ctx.csrf,
+    flash: ctx.flash,
+    body,
+    subtitle,
+    actions,
+    surface: 'control'
+  });
+}
+
+function dashboard(ctx, m) {
+  const locale = ctx.locale;
+  const stats = `<div class="stats">
+    ${statCard({ label: t(locale, 'nav.registrations'), value: m.registrationsPending, hint: bi(locale, 'قيد المراجعة', 'awaiting review'), tone: m.registrationsPending ? 'warn' : '' })}
+    ${statCard({ label: bi(locale, 'عملاء نشطين', 'Active tenants'), value: m.tenantsActive, hint: `${m.tenantsTotal} ${bi(locale, 'إجمالي', 'total')}` })}
+    ${statCard({ label: bi(locale, 'اشتراكات مدفوعة', 'Paid subscriptions'), value: m.subscriptionsActive })}
+    ${statCard({ label: bi(locale, 'تجارب نشطة', 'Active trials'), value: m.subscriptionsTrial, hint: `${m.trialsExpiringSoon} ${bi(locale, 'بتنتهي خلال ٧ أيام', 'ending within 7 days')}`, tone: m.trialsExpiringSoon ? 'warn' : '' })}
+    ${statCard({ label: bi(locale, 'إيراد شهري متكرر', 'MRR'), value: money(m.mrr), hint: `${bi(locale, 'سنوي', 'annual')}: ${money(m.arr)}` })}
+    ${statCard({ label: bi(locale, 'موقوف', 'Suspended'), value: m.tenantsSuspended, tone: m.tenantsSuspended ? 'danger' : '' })}
+    ${statCard({ label: bi(locale, 'معدل تحويل التجربة', 'Trial conversion'), value: `${m.trialConversion}%` })}
+    ${statCard({ label: bi(locale, 'مستخدمين', 'Users'), value: m.users, hint: `${m.platformUsers} ${bi(locale, 'فريق المنصة', 'platform staff')}` })}
+  </div>`;
+
+  // The platform's own trade, across every merchant on it.
+  const store = m.store || {};
+  const storeSection = `<section class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'أرقام المتاجر على المنصة', 'The stores on the platform'))}</h2></div>
+    <div class="stats">
+      ${statCard({ label: bi(locale, 'إجمالي الطلبات', 'Total orders'), value: Number(store.orders || 0), hint: `${Number(store.tenantsWithOrders || 0)} ${bi(locale, 'متجر عليه طلبات', 'stores with orders')}` })}
+      ${statCard({ label: bi(locale, 'تم التسليم', 'Delivered'), value: Number(store.delivered || 0) })}
+      ${statCard({ label: bi(locale, 'إجمالي المبيعات', 'Total sales'), value: money(Number(store.sales || 0)) })}
+      ${statCard({ label: bi(locale, 'المنتجات', 'Products'), value: Number(store.products || 0) })}
+    </div>
+  </section>`;
+
+  const recentRegs = table({
+    columns: [
+      { label: bi(locale, 'الشركة', 'Company') },
+      { label: bi(locale, 'النظام', 'System') },
+      { label: t(locale, 'label.status') },
+      { label: t(locale, 'label.created') },
+      { label: '', align: 'end' }
+    ],
+    rows: m.recentRegistrations.map((r) => [
+      `<strong>${esc(r.company_name)}</strong><br><span class="muted mono">${esc(r.reference)}</span>`,
+      esc(systemLabel(locale, r.requested_system)),
+      badge(locale, r.status),
+      esc(dateTime(r.created_at, locale)),
+      `<a class="btn btn-secondary btn-sm" href="/control/registrations/${attr(r.id)}">${esc(t(locale, 'btn.view'))}</a>`
+    ]),
+    empty: t(locale, 'empty.registrations')
+  });
+
+  const planMix = m.planMix.length
+    ? `<ul class="timeline">${m.planMix
+        .map(
+          (row) =>
+            `<li><strong>${esc(systemLabel(locale, row.system))}</strong><time>${row.c} ${esc(bi(locale, 'اشتراك', 'subscription(s)'))}</time></li>`
+        )
+        .join('')}</ul>`
+    : `<div class="empty">${esc(bi(locale, 'مفيش اشتراكات نشطة بعد.', 'No active subscriptions yet.'))}</div>`;
+
+  const auditList = m.recentAudit.length
+    ? `<ul class="timeline">${m.recentAudit
+        .map(
+          (a) =>
+            `<li><strong>${esc(actionLabel(locale, a.action))}</strong><time>${esc(dateTime(a.ts, locale))} · ${esc(a.actor_label || bi(locale, 'زائر', 'visitor'))}</time></li>`
+        )
+        .join('')}</ul>`
+    : `<div class="empty">${esc(t(locale, 'empty.audit'))}</div>`;
+
+  const healthWord = (v) => {
+    const key = String(v || '').toLowerCase();
+    if (key === 'ok' || key === 'healthy' || key === 'up') return bi(locale, 'سليمة', 'healthy');
+    if (key === 'configured') return bi(locale, 'مُهيأ', 'configured');
+    if (key === 'not configured' || key === 'none') return bi(locale, 'غير مُهيأ', 'not configured');
+    return bi(locale, 'تحتاج مراجعة', 'needs review');
+  };
+  const health = `<div class="kv"><span>${esc(bi(locale, 'قاعدة البيانات', 'Database'))}</span><strong>${esc(healthWord(m.systemHealth.database))}</strong></div>
+    <div class="kv"><span>${esc(bi(locale, 'الهجرات المطبقة', 'Migrations applied'))}</span><strong>${m.systemHealth.migrations}</strong></div>
+    <div class="kv"><span>${esc(bi(locale, 'بريد المعاملات', 'Transactional email'))}</span><strong>${esc(healthWord(m.systemHealth.emailProvider === 'configured' ? 'configured' : 'none'))}</strong></div>
+    <div class="kv"><span>${esc(bi(locale, 'النسخ الاحتياطي', 'Backups'))}</span><strong>${esc(healthWord(m.systemHealth.backups))}</strong></div>`;
+
+  const body = `${stats}
+  ${storeSection}
+  <div class="two-col">
+    <div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>${esc(bi(locale, 'أحدث طلبات التسجيل', 'Latest registration requests'))}</h2>
+          <a class="btn btn-secondary btn-sm" href="/control/registrations">${esc(bi(locale, 'الكل', 'All'))}</a>
+        </div>
+        ${recentRegs}
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>${esc(bi(locale, 'أحدث النشاط', 'Recent activity'))}</h2><a class="btn btn-ghost btn-sm" href="/control/audit">${esc(t(locale, 'nav.audit'))}</a></div>
+        ${auditList}
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <div class="panel-head"><h2>${esc(bi(locale, 'توزيع الباقات', 'Subscription mix'))}</h2></div>
+        ${planMix}
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>${esc(bi(locale, 'صحة النظام', 'System health'))}</h2></div>
+        ${health}
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>${esc(bi(locale, 'ملخص', 'Snapshot'))}</h2></div>
+        <div class="kv"><span>${esc(bi(locale, 'اشتراكات منتهية', 'Expired subscriptions'))}</span><strong>${m.subscriptionsExpired}</strong></div>
+        <div class="kv"><span>${esc(bi(locale, 'تجارب منتهية', 'Expired trials'))}</span><strong>${m.subscriptionsExpired}</strong></div>
+      </div>
+    </div>
+  </div>`;
+  return page(ctx, { title: t(ctx.locale, 'nav.dashboard'), active: 'dashboard', body, subtitle: esc(bi(ctx.locale, 'أرقام حقيقية من قاعدة البيانات', 'Real numbers from the database')) });
+}
+
+function registrations(ctx, { rows, total, page: current, pages, status, q, counts, filters = {}, saved = [] }) {
+  const locale = ctx.locale;
+  const tabs = [
+    ['all', bi(locale, 'الكل', 'All')],
+    ['pending', bi(locale, 'قيد المراجعة', 'Pending')],
+    ['info_requested', bi(locale, 'محتاج معلومات', 'Info requested')],
+    ['approved', bi(locale, 'تمت الموافقة', 'Approved')],
+    ['rejected', bi(locale, 'مرفوض', 'Rejected')]
+  ]
+    .map(([key, label]) => `<a class="${status === key ? 'is-active' : ''}" href="/control/registrations?status=${key}${q ? `&q=${encodeURIComponent(q)}` : ''}">${esc(label)}</a>`)
+    .join('');
+
+  const list = table({
+    columns: [
+      { label: bi(locale, 'رقم الطلب', 'Reference') },
+      { label: bi(locale, 'الشركة / مقدم الطلب', 'Company / applicant') },
+      { label: bi(locale, 'النظام', 'System') },
+      { label: bi(locale, 'المدينة', 'City') },
+      { label: t(locale, 'label.created') },
+      { label: t(locale, 'label.status') },
+      { label: '', align: 'end' }
+    ],
+    rows: rows.map((r) => [
+      `<span class="mono">${esc(r.reference)}</span>`,
+      `<strong>${esc(r.company_name)}</strong><br><span class="muted">${esc(r.full_name)} · ${esc(r.email)}</span>`,
+      esc(systemLabel(locale, r.requested_system)),
+      esc(r.city),
+      esc(date(r.created_at, locale)),
+      badge(locale, r.status),
+      `<a class="btn btn-secondary btn-sm" href="/control/registrations/${attr(r.id)}">${esc(bi(locale, 'مراجعة', 'Review'))}</a>`
+    ]),
+    empty: t(locale, 'empty.registrations')
+  });
+
+  const body = `<div class="panel">
+    <div class="tabs">${tabs}</div>
+    ${filterBar({
+      locale,
+      action: '/control/registrations',
+      resource: 'registrations',
+      csrf: ctx.csrf,
+      filters: { status, q, from: filters.from, to: filters.to, system: filters.system },
+      saved,
+      fields: [
+        { name: 'q', type: 'search', label: bi(locale, 'ابحث بالشركة أو البريد أو رقم الطلب', 'Search company, email or reference'), value: q },
+        {
+          name: 'system',
+          type: 'select',
+          label: bi(locale, 'النظام', 'System'),
+          value: filters.system,
+          options: [
+            { value: '', label: bi(locale, 'كل الأنظمة', 'All systems') },
+            ...['store', 'seller', 'ship', 'business', 'business_pro', 'enterprise'].map((k) => ({ value: k, label: systemLabel(locale, k) }))
+          ]
+        },
+        { name: 'from', type: 'date', label: bi(locale, 'من', 'From'), value: filters.from },
+        { name: 'to', type: 'date', label: bi(locale, 'إلى', 'To'), value: filters.to }
+      ]
+    })}
+    <span class="muted">${total} ${esc(bi(locale, 'طلب', 'request(s)'))}</span>
+    ${list}
+    ${pager(locale, current, pages, (p) => `/control/registrations?status=${status}&q=${encodeURIComponent(q)}&page=${p}`)}
+  </div>`;
+  return page(ctx, { title: t(ctx.locale, 'nav.registrations'), active: 'registrations', body });
+}
+
+function pager(locale, current, pages, href) {
+  if (pages <= 1) return '';
+  const links = [];
+  for (let p = 1; p <= pages; p += 1) {
+    links.push(
+      p === current
+        ? `<span class="is-current">${p}</span>`
+        : `<a href="${attr(href(p))}">${p}</a>`
+    );
+  }
+  return `<div class="pager">${links.join('')}</div>`;
+}
+
+function registrationDetail(ctx, { request, plans, defaults }) {
+  const locale = ctx.locale;
+  const reviewable = ['pending', 'info_requested'].includes(request.status);
+  const planOptions = plans.map((p) => ({
+    value: p.code,
+    label: `${locale === 'en' ? p.name_en : p.name_ar} — ${money(p.price_monthly, p.currency)}/${bi(locale, 'شهر', 'mo')}`
+  }));
+
+  const info = `<div class="detail-grid">
+    <div class="detail"><span>${esc(bi(locale, 'الشركة', 'Company'))}</span><strong>${esc(request.company_name)}</strong></div>
+    <div class="detail"><span>${esc(bi(locale, 'مقدم الطلب', 'Applicant'))}</span><strong>${esc(request.full_name)}</strong></div>
+    <div class="detail"><span>${esc(t(locale, 'label.email'))}</span><strong>${esc(request.email)}</strong></div>
+    <div class="detail"><span>${esc(t(locale, 'label.phone'))}</span><strong class="mono">${esc(request.phone)}</strong></div>
+    <div class="detail"><span>${esc(t(locale, 'label.requested_system'))}</span><strong>${esc(systemLabel(locale, request.requested_system))}</strong></div>
+    <div class="detail"><span>${esc(t(locale, 'label.business_activity'))}</span><strong>${esc(request.business_activity)}</strong></div>
+    <div class="detail"><span>${esc(bi(locale, 'المدينة', 'City'))}</span><strong>${esc(request.city)} · ${esc(request.country)}</strong></div>
+    <div class="detail"><span>${esc(t(locale, 'label.created'))}</span><strong>${esc(dateTime(request.created_at, locale))}</strong></div>
+    <div class="detail"><span>${esc(t(locale, 'label.status'))}</span><strong>${badge(locale, request.status)}</strong></div>
+  </div>
+  ${request.business_description ? `<div class="detail u-3"><span>${esc(t(locale, 'label.business_description'))}</span><strong>${esc(request.business_description)}</strong></div>` : ''}
+  ${request.review_note ? `<div class="alert alert-warn u-7">${esc(request.review_note)}</div>` : ''}`;
+
+  const approveForm = reviewable
+    ? `<form method="post" action="/control/registrations/${attr(request.id)}/approve" class="panel">
+        ${csrfInput(ctx.csrf)}
+        <div class="panel-head"><h2>${esc(bi(locale, 'الموافقة وإنشاء الحساب', 'Approve and create the tenant'))}</h2></div>
+        <p class="muted">${esc(bi(locale, 'الموافقة بتنشئ العميل وحساب المالك والاشتراك والهوية في خطوة واحدة.', 'Approval creates the tenant, the owner account, the subscription and the branding in one step.'))}</p>
+        <div class="form-grid">
+          ${field({ name: 'plan_code', label: t(locale, 'label.plan'), type: 'select', value: defaults.planCode, options: planOptions, locale })}
+          ${field({
+            name: 'trial_mode',
+            label: t(locale, 'label.trial'),
+            type: 'select',
+            value: defaults.trialMode,
+            options: [
+              { value: 'default', label: `${bi(locale, 'التجربة الافتراضية', 'Default trial')} (${defaults.trialDefaultDays} ${bi(locale, 'يوم', 'days')})` },
+              { value: 'none', label: bi(locale, 'بدون تجربة', 'No trial') },
+              { value: 'custom', label: bi(locale, 'مدة مخصصة', 'Custom length') }
+            ],
+            locale
+          })}
+          ${field({ name: 'trial_days', label: t(locale, 'label.trial_days'), type: 'number', value: '', hint: bi(locale, 'تُستخدم لو اخترت مدة مخصصة', 'Used only for a custom length'), locale })}
+          <div class="span-2">${field({ name: 'note', label: t(locale, 'label.note'), value: '', locale })}</div>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">${esc(t(locale, 'btn.approve'))}</button>
+        </div>
+      </form>
+      <div class="two-col">
+        <form method="post" action="/control/registrations/${attr(request.id)}/request-info" class="panel">
+          ${csrfInput(ctx.csrf)}
+          <div class="panel-head"><h2>${esc(bi(locale, 'طلب معلومات إضافية', 'Request more information'))}</h2></div>
+          ${field({ name: 'note', label: t(locale, 'label.note'), type: 'textarea', required: true, locale })}
+          <button class="btn btn-secondary" type="submit">${esc(t(locale, 'btn.request_info'))}</button>
+        </form>
+        <form method="post" action="/control/registrations/${attr(request.id)}/reject" class="panel">
+          ${csrfInput(ctx.csrf)}
+          <div class="panel-head"><h2>${esc(bi(locale, 'رفض الطلب', 'Reject the request'))}</h2></div>
+          ${field({ name: 'note', label: t(locale, 'label.note'), type: 'textarea', required: true, locale })}
+          <button class="btn btn-danger-soft" type="submit">${esc(t(locale, 'btn.reject'))}</button>
+        </form>
+      </div>`
+    : `<div class="panel">
+        <div class="panel-head"><h2>${esc(bi(locale, 'نتيجة المراجعة', 'Review outcome'))}</h2></div>
+        <div class="kv"><span>${esc(t(locale, 'label.status'))}</span><strong>${badge(locale, request.status)}</strong></div>
+        <div class="kv"><span>${esc(bi(locale, 'تاريخ المراجعة', 'Reviewed at'))}</span><strong>${esc(dateTime(request.reviewed_at, locale))}</strong></div>
+        ${request.tenant_id ? `<div class="form-actions"><a class="btn btn-primary" href="/control/tenants/${attr(request.tenant_id)}">${esc(bi(locale, 'فتح حساب العميل', 'Open the tenant'))}</a></div>` : ''}
+      </div>`;
+
+  const body = `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الطلب', 'Request details'))}</h2><span class="mono muted">${esc(request.reference)}</span></div>${info}</div>
+  ${approveForm}
+  <a class="btn btn-ghost" href="/control/registrations">${esc(bi(locale, 'رجوع للطلبات', 'Back to requests'))}</a>`;
+  return page(ctx, { title: `${bi(locale, 'طلب', 'Request')} ${request.reference}`, active: 'registrations', body });
+}
+
+function tenants(ctx, { rows, total, page: current, pages, status, q, filters = {}, saved = [], plans = [] }) {
+  const locale = ctx.locale;
+  const statusTabs = ['all', 'active', 'suspended', 'closed']
+    .map((key) => `<a class="${status === key ? 'is-active' : ''}" href="/control/tenants?status=${key}">${esc(key === 'all' ? bi(locale, 'الكل', 'All') : t(locale, `status.${key}`))}</a>`)
+    .join('');
+  const list = table({
+    columns: [
+      { label: bi(locale, 'العميل', 'Tenant') },
+      { label: bi(locale, 'المالك', 'Owner') },
+      { label: t(locale, 'label.plan') },
+      { label: t(locale, 'label.status') },
+      { label: bi(locale, 'التجربة تنتهي', 'Trial ends') },
+      { label: t(locale, 'label.created') },
+      { label: '', align: 'end' }
+    ],
+    rows: rows.map((r) => [
+      `<strong>${esc(r.name)}</strong><br><span class="muted mono">${esc(r.slug)}</span>`,
+      `${esc(r.owner_name || '—')}<br><span class="muted">${esc(r.owner_email || '')}</span>`,
+      `${esc(locale === 'en' ? r.plan_name_en || '—' : r.plan_name_ar || '—')}`,
+      `${badge(locale, r.status)} ${r.sub_status ? badge(locale, r.sub_status) : ''}`,
+      esc(r.trial_ends_at ? date(r.trial_ends_at, locale) : '—'),
+      esc(date(r.created_at, locale)),
+      `<a class="btn btn-secondary btn-sm" href="/control/tenants/${attr(r.id)}">${esc(t(locale, 'btn.view'))}</a>`
+    ]),
+    empty: t(locale, 'empty.tenants')
+  });
+  const body = `<div class="panel">
+    <div class="panel-head">
+      <div class="tabs u-8">${statusTabs}</div>
+      <a class="btn btn-primary btn-sm" href="/control/tenants/new">${esc(bi(locale, 'إنشاء عميل يدوياً', 'Create tenant manually'))}</a>
+    </div>
+    ${filterBar({
+      locale,
+      action: '/control/tenants',
+      resource: 'tenants',
+      csrf: ctx.csrf,
+      filters: { status, q, plan: filters.plan, from: filters.from, to: filters.to },
+      saved,
+      fields: [
+        { name: 'q', type: 'search', label: bi(locale, 'ابحث بالاسم أو البريد أو الـslug', 'Search name, email or slug'), value: q },
+        {
+          name: 'plan',
+          type: 'select',
+          label: t(locale, 'label.plan'),
+          value: filters.plan,
+          options: [
+            { value: '', label: bi(locale, 'كل الباقات', 'All plans') },
+            ...plans.map((p) => ({ value: p.code, label: locale === 'en' ? p.name_en : p.name_ar }))
+          ]
+        },
+        { name: 'from', type: 'date', label: bi(locale, 'من', 'From'), value: filters.from },
+        { name: 'to', type: 'date', label: bi(locale, 'إلى', 'To'), value: filters.to }
+      ]
+    })}
+    <span class="muted">${total} ${esc(bi(locale, 'عميل', 'tenant(s)'))}</span>
+    ${list}
+    ${pager(locale, current, pages, (p) => `/control/tenants?status=${status}&q=${encodeURIComponent(q)}&page=${p}`)}
+  </div>`;
+  return page(ctx, { title: t(ctx.locale, 'nav.tenants'), active: 'tenants', body });
+}
+
+
+/** Arabic for the account and subscription states, never the database value. */
+function statusLabel(locale, key) {
+  return ({
+    active: bi(locale, 'نشط', 'Active'),
+    suspended: bi(locale, 'موقوف', 'Suspended'),
+    closed: bi(locale, 'مغلق', 'Closed'),
+    trial: bi(locale, 'تجربة', 'Trial'),
+    expired: bi(locale, 'منتهي', 'Expired'),
+    awaiting_payment: bi(locale, 'بانتظار الدفع', 'Awaiting payment'),
+    pending: bi(locale, 'قيد المراجعة', 'Pending'),
+    none: bi(locale, 'بدون', 'None')
+  }[key] || bi(locale, 'غير معروف', 'Unknown'));
+}
+
+/** Arabic for a subscription event. The key itself never reaches the screen. */
+function eventLabel(locale, key) {
+  return ({
+    'trial.started': bi(locale, 'بدء التجربة', 'Trial started'),
+    'trial.converted': bi(locale, 'تحويل من التجربة إلى مدفوع', 'Trial converted'),
+    'trial.expired': bi(locale, 'انتهاء التجربة', 'Trial expired'),
+    'subscription.activated': bi(locale, 'تفعيل الاشتراك', 'Subscription activated'),
+    'subscription.renewed': bi(locale, 'تجديد الاشتراك', 'Subscription renewed'),
+    'subscription.suspended': bi(locale, 'إيقاف الاشتراك', 'Subscription suspended'),
+    'subscription.expired': bi(locale, 'انتهاء الاشتراك', 'Subscription expired'),
+    'subscription.cancelled': bi(locale, 'إلغاء الاشتراك', 'Subscription cancelled'),
+    'plan.changed': bi(locale, 'تغيير الباقة', 'Plan changed'),
+    'payment.confirmed': bi(locale, 'تأكيد دفعة', 'Payment confirmed'),
+    'payment.rejected': bi(locale, 'رفض دفعة', 'Payment rejected')
+  }[key] || bi(locale, 'تحديث على الاشتراك', 'Subscription update'));
+}
+
+function tenantDetail(ctx, { detail, setupLink, database = null, modules = [] }) {
+  const locale = ctx.locale;
+  const { tenant, owner, branding, subscription, events, members, notifications, audit, entitlements, registration } = detail;
+  /**
+   * What the badge says is what is actually true of the account: a tenant whose
+   * payment is awaited, or whose trial was refused, is not "active" just because
+   * the tenant row says so.
+   */
+  const subscriptionState = (() => {
+    const status = subscription && subscription.status;
+    if (!status) return { tone: 'badge-muted', ar: 'بدون اشتراك', en: 'No subscription' };
+    if (status === 'awaiting_payment') return { tone: 'badge-warn', ar: 'بانتظار الدفع', en: 'Awaiting payment' };
+    if (status === 'trial') return { tone: 'badge-muted', ar: 'تجربة', en: 'Trial' };
+    if (status === 'active') return { tone: 'badge-ok', ar: 'نشط', en: 'Active' };
+    if (status === 'expired') return { tone: 'badge-danger', ar: 'منتهي', en: 'Expired' };
+    if (status === 'suspended') return { tone: 'badge-danger', ar: 'موقوف', en: 'Suspended' };
+    return { tone: 'badge-muted', ar: status, en: status };
+  })();
+  const identity = `<div class="detail-grid">
+    <div class="detail"><span>${esc(bi(locale, 'الاسم', 'Name'))}</span><strong>${esc(tenant.name)}</strong></div>
+    <div class="detail"><span>${esc(t(locale, 'label.status'))}</span><strong><span class="badge ${subscriptionState.tone}">${esc(locale === 'en' ? subscriptionState.en : subscriptionState.ar)}</span></strong><br><span class="muted">${esc(`${bi(locale, 'حالة الحساب', 'Account row')}: ${statusLabel(locale, tenant.status)}`)}</span></div>
+    <div class="detail"><span>${esc(bi(locale, 'المالك', 'Owner'))}</span><strong>${esc(owner ? owner.full_name : '—')}<br><span class="muted">${esc(owner ? owner.email : '')}</span></strong></div>
+    <div class="detail"><span>${esc(bi(locale, 'النشاط', 'Activity'))}</span><strong>${esc(tenant.business_activity || '—')}</strong></div>
+    <div class="detail"><span>${esc(bi(locale, 'المدينة', 'City'))}</span><strong>${esc(tenant.city || '—')} · ${esc(tenant.country)}</strong></div>
+    <div class="detail"><span>${esc(t(locale, 'label.created'))}</span><strong>${esc(dateTime(tenant.created_at, locale))}</strong></div>
+    <div class="detail"><span>${esc(bi(locale, 'رقم الطلب', 'Request ref'))}</span><strong class="mono">${esc(registration ? registration.reference : '—')}</strong></div>
+    <div class="detail"><span>${esc(bi(locale, 'رابط الدخول', 'Access URL'))}</span><strong class="mono" dir="ltr">/${esc(tenant.slug)}/app</strong><br><span class="muted">${esc(bi(locale, 'ده عنوان العميل على المنصة. أي رابط قديم متخزن مش بيتعرض هنا.', 'This is the tenant\'s own address on the platform. A stored old URL is not shown here.'))}</span></div>
+  </div>`;
+
+  const dbRow = database || { provider: 'shared', status: 'none', schema_version: 0 };
+  const dbStateLabel = {
+    none: bi(locale, 'قاعدة البيانات المشتركة', 'Shared database'),
+    pending: bi(locale, 'محفوظ، لم يُتحقق منه', 'Saved, not verified'),
+    verified: bi(locale, 'المشروع رد فعلًا', 'Project answered'),
+    failed: bi(locale, 'فشل التحقق', 'Verification failed'),
+    disabled: bi(locale, 'موقوف', 'Disabled')
+  }[dbRow.status] || dbRow.status;
+  const dbCard = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'قاعدة بيانات العميل', "The tenant's database"))}</h2>
+      <span class="badge ${dbRow.status === 'verified' ? 'badge-ok' : dbRow.status === 'failed' ? 'badge-danger' : 'badge-muted'}">${esc(dbStateLabel)}</span></div>
+    <p class="muted">${esc(bi(locale, 'العميل شغال دلوقتي على قاعدة البيانات المشتركة. تحويله لقاعدة بياناته خطوة منفصلة، ومش بيحصل من غير موافقة صريحة.', 'This tenant runs on the shared database today. Moving him onto his own project is a separate step and never happens silently.'))}</p>
+    <div class="detail-grid">
+      <div class="detail"><span>${esc(bi(locale, 'المشروع', 'Project'))}</span><strong class="mono">${esc(dbRow.project_url || '—')}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'آخر مفتاح', 'Key ending'))}</span><strong class="mono">${esc(dbRow.key_last4 ? `••••${dbRow.key_last4}` : '—')}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'آخر تحقق', 'Last check'))}</span><strong>${esc(dbRow.last_checked_at ? dateTime(dbRow.last_checked_at, locale) : '—')}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'إصدار المخطط', 'Schema version'))}</span><strong>${esc(String(dbRow.schema_version || 0))}</strong></div>
+    </div>
+    ${dbRow.last_error ? `<div class="alert alert-danger">${esc(dbRow.last_error)}</div>` : ''}
+    <form method="post" action="/control/tenants/${attr(tenant.id)}/database" class="form-grid">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      ${field({
+        name: 'provider',
+        label: bi(locale, 'المزوّد', 'Provider'),
+        type: 'select',
+        value: dbRow.provider === 'firebase' ? 'firebase' : 'supabase',
+        options: [
+          { value: 'supabase', label: 'Supabase' },
+          { value: 'firebase', label: 'Firebase' }
+        ],
+        locale
+      })}
+      ${field({ name: 'project_url', label: bi(locale, 'رابط المشروع', 'Project URL'), value: dbRow.project_url || '', hint: 'Supabase: https://xxxx.supabase.co · Firebase: https://project-default-rtdb.firebaseio.com', locale })}
+      ${field({ name: 'service_key', label: bi(locale, 'مفتاح الخدمة', 'Service key'), value: '', hint: bi(locale, 'يُخزَّن مشفرًا ولا يُعرض تاني', 'Stored encrypted, never shown again'), locale })}
+      ${field({ name: 'connection_string', label: bi(locale, 'سلسلة اتصال قاعدة البيانات', 'Database connection string'), value: '', hint: bi(locale, 'مطلوبة لإنشاء الجداول — Postgres. تُخزَّن مشفرة.', 'Needed to create the schema — Postgres. Stored encrypted.'), locale })}
+      <div class="form-actions span-2">
+        <button class="btn btn-secondary" type="submit">${esc(bi(locale, 'حفظ المشروع', 'Save project'))}</button>
+      </div>
+    </form>
+    ${dbRow.project_url
+      ? `<div class="split-actions">
+          <form method="post" action="/control/tenants/${attr(tenant.id)}/database/verify" class="form-actions">
+            <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+            <button class="btn btn-secondary" type="submit">${esc(bi(locale, 'تحقق من الاتصال', 'Verify the connection'))}</button>
+          </form>
+          ${dbRow.status === 'verified'
+            ? `<form method="post" action="/control/tenants/${attr(tenant.id)}/database/provision" class="form-actions" data-confirm="${attr(bi(locale, 'هينشئ الجداول جوه مشروع العميل. مش هيمسح أي حاجة موجودة. نكمل؟', 'This creates the tables inside the tenant project. It deletes nothing that is already there. Continue?'))}">
+                <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+                <button class="btn btn-primary" type="submit">${esc(bi(locale, 'أنشئ الجداول في المشروع', 'Create the schema in the project'))}</button>
+              </form>`
+            : ''}
+        </div>`
+      : ''}
+  </div>`;
+
+  const subCard = subscription
+    ? `<div class="kv"><span>${esc(t(locale, 'label.plan'))}</span><strong>${esc(locale === 'en' ? subscription.plan_name_en : subscription.plan_name_ar)}</strong></div>
+       <div class="kv"><span>${esc(t(locale, 'label.status'))}</span><strong>${badge(locale, subscription.status)}</strong></div>
+       <div class="kv"><span>${esc(bi(locale, 'السعر المسجل', 'Recorded price'))}</span><strong>${esc(money(subscription.price_amount, subscription.currency))}${cycleLabel(locale, subscription.billing_cycle) ? ` · ${esc(cycleLabel(locale, subscription.billing_cycle))}` : ''}</strong></div>
+       <div class="kv"><span>${esc(bi(locale, 'تجربة تنتهي', 'Trial ends'))}</span><strong>${esc(subscription.trial_ends_at ? dateTime(subscription.trial_ends_at, locale) : '—')}</strong></div>
+       <div class="kv"><span>${esc(bi(locale, 'أيام متبقية', 'Days left'))}</span><strong>${entitlements.daysLeft === null ? '—' : entitlements.daysLeft}</strong></div>
+       ${subscription.status === 'trial'
+         ? `<form method="post" action="/control/tenants/${attr(tenant.id)}/extend-trial" class="form-actions">
+              ${csrfInput(ctx.csrf)}
+              <input type="number" name="days" min="1" max="365" value="7" class="u-9">
+              <button class="btn btn-secondary btn-sm" type="submit">${esc(t(locale, 'btn.extend'))}</button>
+            </form>`
+         : ''}`
+    : `<div class="empty">${esc(bi(locale, 'مفيش اشتراك.', 'No subscription.'))}</div>`;
+
+  const brandingCard = branding
+    ? `<div class="swatch-row">
+        <span class="swatch">${L.swatch(branding.color_primary)}${esc(branding.color_primary)}</span>
+        <span class="swatch">${L.swatch(branding.color_secondary)}${esc(branding.color_secondary)}</span>
+        <span class="swatch">${L.swatch(branding.color_accent)}${esc(branding.color_accent)}</span>
+      </div>
+      <div class="kv u-2"><span>${esc(t(locale, 'label.display_name'))}</span><strong>${esc(branding.display_name)}</strong></div>
+      <div class="kv"><span>${esc(bi(locale, 'شعار', 'Logo'))}</span><strong class="mono">${esc(branding.logo_url || '—')}</strong></div>
+      <div class="kv"><span>${esc(bi(locale, 'آخر تحديث', 'Updated'))}</span><strong>${esc(dateTime(branding.updated_at, locale))}</strong></div>`
+    : `<div class="empty">${esc(bi(locale, 'مفيش هوية مسجلة.', 'No branding recorded.'))}</div>`;
+
+  const membersTable = table({
+    columns: [
+      { label: bi(locale, 'المستخدم', 'User') },
+      { label: t(locale, 'label.role') },
+      { label: t(locale, 'label.status') },
+      { label: bi(locale, 'آخر دخول', 'Last sign-in') }
+    ],
+    rows: members.map((m) => [
+      `<strong>${esc(m.full_name)}</strong><br><span class="muted">${esc(m.email)}</span>`,
+      esc(locale === 'en' ? m.role_name_en : m.role_name_ar),
+      badge(locale, m.status === 'active' ? 'active' : 'suspended', statusLabel(locale, m.status === 'active' ? 'active' : 'suspended')),
+      esc(m.last_login_at ? dateTime(m.last_login_at, locale) : '—')
+    ]),
+    empty: bi(locale, 'مفيش مستخدمين.', 'No users.')
+  });
+
+  const eventsList = events.length
+    ? `<ul class="timeline">${events
+        .map(
+          (e) =>
+            `<li><strong>${esc(eventLabel(locale, e.event))}</strong>${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}<time>${esc(dateTime(e.created_at, locale))}${e.from_status ? ` · ${esc(statusLabel(locale, e.from_status))} → ${esc(statusLabel(locale, e.to_status || 'none'))}` : ''}</time></li>`
+        )
+        .join('')}</ul>`
+    : `<div class="empty">${esc(bi(locale, 'مفيش أحداث اشتراك.', 'No subscription events.'))}</div>`;
+
+  const auditList = audit.length
+    ? `<ul class="timeline">${audit
+        .map((a) => `<li><strong>${esc(actionLabel(locale, a.action))}</strong><time>${esc(dateTime(a.ts, locale))} · ${esc(a.actor_label || '—')}</time></li>`)
+        .join('')}</ul>`
+    : `<div class="empty">${esc(t(locale, 'empty.audit'))}</div>`;
+
+  const actions = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'إجراءات الحساب', 'Account actions'))}</h2></div>
+    <div class="split-actions">
+      ${tenant.status === 'active'
+        ? `<form method="post" action="/control/tenants/${attr(tenant.id)}/status" class="inline-form">${csrfInput(ctx.csrf)}<input type="hidden" name="status" value="suspended"><button class="btn btn-danger-soft btn-sm" type="submit">${esc(t(locale, 'btn.suspend'))}</button></form>`
+        : `<form method="post" action="/control/tenants/${attr(tenant.id)}/status" class="inline-form">${csrfInput(ctx.csrf)}<input type="hidden" name="status" value="active"><button class="btn btn-secondary btn-sm" type="submit">${esc(t(locale, 'btn.activate'))}</button></form>`}
+      <form method="post" action="/control/tenants/${attr(tenant.id)}/setup-link" class="inline-form">${csrfInput(ctx.csrf)}<button class="btn btn-secondary btn-sm" type="submit">${esc(bi(locale, 'رابط تفعيل جديد', 'New setup link'))}</button></form>
+      <form method="post" action="/control/tenants/${attr(tenant.id)}/owner-password" class="form-grid">
+        ${csrfInput(ctx.csrf)}
+        ${field({ name: 'password', label: bi(locale, 'كلمة مرور للمالك', "A password for the owner"), value: '', hint: bi(locale, 'اتركها فاضية والنظام يولّد واحدة قوية. تظهر مرة واحدة هنا، وتتخزن مشفرة.', 'Leave it empty and a strong one is generated. It is shown once here and stored hashed.'), locale })}
+        <div class="form-actions span-2">
+          <button class="btn btn-primary" type="submit">${esc(bi(locale, 'عيّن كلمة المرور وسلّمها للمالك', 'Set the password and hand it over'))}</button>
+        </div>
+      </form>
+      <p class="muted">${esc(bi(locale, 'أو ابعتله رابط إعداد لمرة واحدة، وده الطريق اللي إنت فيه مش عارف كلمة المرور.', 'Or send him a single-use setup link — the path where you never know the password.'))}</p>
+      <form method="post" action="/control/tenants/${attr(tenant.id)}/reset-password" class="inline-form" data-confirm="${attr(bi(locale, 'ده هيقفل كل جلسات المالك ويلغي كلمة المرور الحالية. متأكد؟', 'This revokes the owner sessions and clears the current password. Continue?'))}">${csrfInput(ctx.csrf)}<button class="btn btn-danger-soft btn-sm" type="submit">${esc(bi(locale, 'إعادة تعيين كلمة مرور المالك', "Reset the owner's password"))}</button></form>
+    </div>
+    ${setupLink ? `<p class="muted u-3">${esc(bi(locale, 'رابط التفعيل الجديد (يُستخدم مرة واحدة، صالح ٧٢ ساعة):', 'New setup link (single use, valid 72 hours):'))}</p><div class="code-box">${esc(setupLink)}</div>` : ''}
+    <p class="muted u-3">${esc(bi(locale, 'ملاحظة: المؤسس بيشوف بيانات الحساب والاشتراك فقط — مش بيانات أعمال العميل (مبيعات، مخزون، عملاء).', 'Note: the Founder sees account and subscription metadata only — not the tenant business data (sales, stock, customers).'))}</p>
+  </div>`;
+
+  const body = `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>
+  <div class="two-col">
+    <div>
+      <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المستخدمون', 'Users'))}</h2></div>${membersTable}</div>
+      <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'تاريخ الاشتراك', 'Subscription history'))}</h2></div>${eventsList}</div>
+      <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'نشاط الحساب', 'Account activity'))}</h2></div>${auditList}</div>
+    </div>
+    <div>
+      <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'الاشتراك', 'Subscription'))}</h2></div>${subCard}</div>
+      ${dbCard}
+      ${(() => {
+        const names = {
+          store: bi(locale, 'المتجر', 'Store'),
+          seller: bi(locale, 'لوحة التاجر', 'Merchant area'),
+          ship: bi(locale, 'الشحن', 'Ship')
+        };
+        const held = {};
+        for (const m of modules || []) held[m.module] = m.status;
+        // Every system the merchant could have, with its real state: a system
+        // with no row is stopped, and can be started from here.
+        const rows = ['store', 'seller', 'ship'].map((key) => {
+          const m = { module: key, status: held[key] || 'none' };
+          const on = m.status === 'active';
+          const state = on ? bi(locale, 'شغال', 'running') : bi(locale, 'متوقف', 'stopped');
+          return `<form method="post" action="/control/tenants/${attr(tenant.id)}/modules/${attr(m.module)}" class="inline-form">${csrfInput(ctx.csrf)}<input type="hidden" name="status" value="${on ? 'suspended' : 'active'}"><button class="btn ${on ? 'btn-danger-soft' : 'btn-secondary'} btn-sm" type="submit">${esc(names[m.module] || m.module)} — ${esc(state)} · ${esc(on ? bi(locale, 'إيقاف', 'Stop') : bi(locale, 'تشغيل', 'Start'))}</button></form>`;
+        }).join('');
+        return `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'أنظمة التاجر', "The merchant's systems"))}</h2></div>
+          ${rows ? `<div class="split-actions">${rows}</div>` : `<div class="empty">${esc(bi(locale, 'مفيش أنظمة مسجلة للتاجر ده.', 'No systems recorded for this merchant.'))}</div>`}
+          <p class="muted">${esc(bi(locale, 'إيقاف نظام بيقفل شاشاته وواجهاته للتاجر ده بس، ومش بيأثر على أي تاجر تاني.', 'Stopping a system closes its screens for this merchant only; no other merchant is affected.'))}</p>
+        </div>`;
+      })()}
+      <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'الهوية المستقلة', 'Independent branding'))}</h2></div>${brandingCard}</div>
+      ${actions}
+    </div>
+  </div>
+  <a class="btn btn-ghost" href="/control/tenants">${esc(bi(locale, 'رجوع للمتاجر', 'Back to merchants'))}</a>`;
+  const planName = subscription && (locale === 'en' ? subscription.plan_name_en : subscription.plan_name_ar);
+  return page(ctx, { title: tenant.name, active: 'tenants', body, subtitle: planName ? esc(planName) : '' });
+}
+
+function tenantNew(ctx, { plans, errors = {}, values = {} }) {
+  const locale = ctx.locale;
+  const err = (name) => (errors[name] ? errors[name][locale] || errors[name].ar : '');
+  const planOptions = plans.map((p) => ({
+    value: p.code,
+    label: `${locale === 'en' ? p.name_en : p.name_ar} — ${money(p.price_monthly, p.currency)}/${bi(locale, 'شهر', 'mo')}`
+  }));
+  const body = `<form method="post" action="/control/tenants/new" class="panel">
+    ${csrfInput(ctx.csrf)}
+    <div class="panel-head"><h2>${esc(bi(locale, 'إنشاء عميل يدوياً', 'Create a tenant manually'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'بيتنشئ حساب مالك برابط تفعيل — بدون كلمة مرور مبدئية.', 'Creates an owner account with a setup link — no initial password is set.'))}</p>
+    <div class="form-grid">
+      ${field({ name: 'company_name', label: t(locale, 'label.company_name'), value: values.company_name, error: err('company_name'), required: true, locale })}
+      ${field({ name: 'full_name', label: t(locale, 'label.full_name'), value: values.full_name, error: err('full_name'), required: true, locale })}
+      ${field({ name: 'email', label: t(locale, 'label.email'), type: 'email', value: values.email, error: err('email'), required: true, locale })}
+      ${field({ name: 'phone', label: t(locale, 'label.phone'), type: 'tel', value: values.phone, error: err('phone'), required: true, locale })}
+      ${field({ name: 'business_activity', label: t(locale, 'label.business_activity'), value: values.business_activity, locale })}
+      ${field({ name: 'city', label: t(locale, 'label.city'), value: values.city, locale })}
+      ${field({ name: 'plan_code', label: t(locale, 'label.plan'), type: 'select', value: values.plan_code, options: planOptions, locale })}
+      ${field({
+        name: 'trial_mode',
+        label: t(locale, 'label.trial'),
+        type: 'select',
+        value: values.trial_mode || 'none',
+        options: [
+          { value: 'none', label: bi(locale, 'بدون تجربة', 'No trial') },
+          { value: 'trial', label: bi(locale, 'تجربة مجانية', 'Free trial') }
+        ],
+        locale
+      })}
+      ${field({ name: 'trial_days', label: t(locale, 'label.trial_days'), type: 'number', value: values.trial_days || '', locale })}
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'إنشاء الحساب', 'Create tenant'))}</button><a class="btn btn-ghost" href="/control/tenants">${esc(t(locale, 'btn.cancel'))}</a></div>
+  </form>`;
+  return page(ctx, { title: bi(locale, 'عميل جديد', 'New tenant'), active: 'tenants', body });
+}
+
+function plansPage(ctx, { plans, featureCatalog }) {
+  const locale = ctx.locale;
+  const rows = plans.map((p) => [
+    `<strong>${esc(locale === 'en' ? p.name_en : p.name_ar)}</strong><br><span class="muted mono">${esc(p.code)}</span>`,
+    esc(systemLabel(locale, p.system)),
+    `<form method="post" action="/control/plans/${attr(p.id)}" class="split-actions u-10">
+      ${csrfInput(ctx.csrf)}
+      <input type="number" name="price_monthly" value="${p.price_monthly}" min="0" step="1" aria-label="monthly" class="u-9">
+      <input type="number" name="price_annual" value="${p.price_annual}" min="0" step="1" aria-label="annual" class="u-6">
+      <button class="btn btn-secondary btn-sm" type="submit">${esc(t(locale, 'btn.save'))}</button>
+    </form>`,
+    badge(locale, p.is_active ? 'active' : 'cancelled', p.is_active ? bi(locale, 'متاحة', 'Live') : bi(locale, 'مخفية', 'Hidden')),
+    `<a class="btn btn-ghost btn-sm" href="/control/plans/${attr(p.code)}">${esc(bi(locale, 'الحدود', 'Limits'))}</a>`
+  ]);
+  const body = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الأسعار (جنيه مصري)', 'Prices (EGP)'))}</h2><span class="muted">${esc(bi(locale, 'أي تعديل بيتسجل في سجل النشاط، والاشتراكات القائمة بتحتفظ بسعرها المسجل.', 'Every change is audited, and existing subscriptions keep their recorded price.'))}</span></div>
+    ${table({
+      columns: [
+        { label: t(locale, 'label.plan') },
+        { label: bi(locale, 'النظام', 'System') },
+        { label: `${bi(locale, 'شهري / سنوي', 'Monthly / annual')}` },
+        { label: t(locale, 'label.status') },
+        { label: '', align: 'end' }
+      ],
+      rows,
+      empty: bi(locale, 'مفيش باقات.', 'No plans.')
+    })}
+  </div>`;
+  return page(ctx, { title: t(locale, 'nav.plans'), active: 'plans', body });
+}
+
+function planDetail(ctx, { plan, features, catalog }) {
+  const locale = ctx.locale;
+  const rows = catalog.map((f) => {
+    const current = features[f.key] || { enabled: false, limit: null };
+    return [
+      `<strong>${esc(locale === 'en' ? f.name_en : f.name_ar)}</strong><br><span class="muted mono">${esc(f.key)}</span>`,
+      `<form method="post" action="/control/plans/${attr(plan.code)}/features" class="split-actions u-10">
+        ${csrfInput(ctx.csrf)}
+        <input type="hidden" name="feature_key" value="${attr(f.key)}">
+        <label class="check u-8"><input type="checkbox" name="enabled" ${current.enabled ? 'checked' : ''}> ${esc(bi(locale, 'مُتاحة', 'Enabled'))}</label>
+        ${f.unit === 'bool'
+          ? ''
+          : `<input type="${f.unit === 'text' ? 'text' : 'number'}" name="limit_value" value="${current.limit === null ? '' : attr(current.limit)}" placeholder="${attr(bi(locale, 'حد', 'limit'))}" class="u-11">`}
+        <button class="btn btn-secondary btn-sm" type="submit">${esc(t(locale, 'btn.save'))}</button>
+      </form>`
+    ];
+  });
+  const body = `<div class="panel">
+    <div class="panel-head"><h2>${esc(locale === 'en' ? plan.name_en : plan.name_ar)}</h2><span class="muted mono">${esc(plan.code)}</span></div>
+    <div class="kv"><span>${esc(bi(locale, 'شهري', 'Monthly'))}</span><strong>${esc(money(plan.price_monthly, plan.currency))}</strong></div>
+    <div class="kv"><span>${esc(bi(locale, 'سنوي', 'Annual'))}</span><strong>${esc(money(plan.price_annual, plan.currency))}</strong></div>
+    ${table({ columns: [{ label: bi(locale, 'الميزة', 'Feature') }, { label: bi(locale, 'القيمة', 'Value') }], rows, empty: '—' })}
+  </div>
+  <a class="btn btn-ghost" href="/control/plans">${esc(bi(locale, 'رجوع للباقات', 'Back to plans'))}</a>`;
+  return page(ctx, { title: `${bi(locale, 'حدود الباقة', 'Plan limits')} · ${plan.code}`, active: 'plans', body });
+}
+
+function settingsPage(ctx, { settings, errors = {} }) {
+  const locale = ctx.locale;
+  const val = (key, fallback = '') => (settings[key] === undefined || settings[key] === null ? fallback : settings[key]);
+  const body = `<form method="post" action="/control/settings" class="panel">
+    ${csrfInput(ctx.csrf)}
+    <div class="panel-head"><h2>${esc(bi(locale, 'هوية المنصة', 'Platform identity'))}</h2><span class="muted">${esc(bi(locale, 'التغيير هنا لا يمس هوية أي عميل.', "Changes here never touch a customer's branding."))}</span></div>
+    <div class="form-grid">
+      ${field({ name: 'brand_name', label: bi(locale, 'اسم المنصة', 'Platform name'), value: val('brand.name'), locale })}
+      ${field({ name: 'brand_name_ar', label: bi(locale, 'الاسم العربي', 'Arabic name'), value: val('brand.name_ar'), locale })}
+      ${field({ name: 'brand_tagline', label: bi(locale, 'التاجلاين', 'Tagline'), value: val('brand.tagline'), locale })}
+      ${field({ name: 'brand_logo_url', label: bi(locale, 'رابط الشعار', 'Logo URL'), value: val('brand.logo_url'), locale })}
+      ${field({ name: 'brand_color_navy', label: bi(locale, 'كحلي', 'Navy'), type: 'color', value: val('brand.color_navy'), locale })}
+      ${field({ name: 'brand_color_electric', label: bi(locale, 'أزرق كهربي', 'Electric blue'), type: 'color', value: val('brand.color_electric'), locale })}
+      ${field({ name: 'brand_color_cyan', label: bi(locale, 'سماوي', 'Cyan'), type: 'color', value: val('brand.color_cyan'), locale })}
+      ${field({ name: 'brand_support_email', label: bi(locale, 'بريد الدعم', 'Support email'), type: 'email', value: val('brand.support_email'), locale })}
+    </div>
+  </form>
+  <form method="post" action="/control/settings" class="panel">
+    ${csrfInput(ctx.csrf)}
+    <div class="panel-head"><h2>${esc(bi(locale, 'التسجيل والتجربة', 'Registration and trials'))}</h2></div>
+    <div class="form-grid">
+      ${field({
+        name: 'registration_auto_approve',
+        label: bi(locale, 'الموافقة التلقائية على التسجيل', 'Automatic registration approval'),
+        type: 'select',
+        value: String(val('registration.auto_approve', false)),
+        options: [
+          { value: 'false', label: bi(locale, 'مقفولة (مراجعة يدوية)', 'Off (manual review)') },
+          { value: 'true', label: bi(locale, 'مفتوحة', 'On') }
+        ],
+        hint: bi(locale, 'افتراضياً مقفولة — كل طلب يتراجع يدوياً.', 'Off by default — every request is reviewed manually.'),
+        locale
+      })}
+      ${field({
+        name: 'trial_enabled',
+        label: bi(locale, 'التجربة المجانية متاحة', 'Free trials available'),
+        type: 'select',
+        value: String(val('trial.enabled', true)),
+        options: [
+          { value: 'true', label: bi(locale, 'متاحة', 'Available') },
+          { value: 'false', label: bi(locale, 'غير متاحة', 'Not available') }
+        ],
+        hint: bi(locale, 'التجربة اختيارية دايماً — مش بتتفرض على حد.', 'Trials are always optional — never forced.'),
+        locale
+      })}
+      ${field({
+        name: 'trial_auto_activate',
+        label: bi(locale, 'تفعيل التجربة تلقائياً عند التسجيل', 'Activate the trial automatically on registration'),
+        type: 'select',
+        value: String(val('trial.auto_activate', false)),
+        options: [
+          { value: 'true', label: bi(locale, 'نعم — الحساب يتفعل فوراً بتجربة', 'Yes — the account activates with a trial') },
+          { value: 'false', label: bi(locale, 'لا — كل طلب يتراجع يدوياً', 'No — every request is reviewed manually') }
+        ],
+        hint: bi(locale, 'المراجعة اليدوية تبقى للباقات المدفوعة.', 'Manual review then applies to paid packages only.'),
+        locale
+      })}
+      ${field({ name: 'trial_default_days', label: bi(locale, 'مدة التجربة الافتراضية (أيام)', 'Default trial length (days)'), type: 'number', value: val('trial.default_days'), locale })}
+      ${field({ name: 'trial_reminder_days', label: bi(locale, 'تذكيرات قبل الانتهاء (أيام)', 'Reminder days before expiry'), value: JSON.stringify(val('trial.reminder_days', [3, 1, 0])), hint: '3,1,0', locale })}
+      ${field({
+        name: 'trial_expiry_behavior',
+        label: bi(locale, 'سلوك انتهاء التجربة', 'Trial expiry behaviour'),
+        type: 'select',
+        value: val('trial.expiry_behavior', 'read_only'),
+        options: [
+          { value: 'read_only', label: bi(locale, 'قراءة فقط (البيانات تفضل)', 'Read only (data preserved)') },
+          { value: 'suspend', label: bi(locale, 'إيقاف الحساب', 'Suspend the account') }
+        ],
+        locale
+      })}
+      ${field({ name: 'subscription_grace_days', label: bi(locale, 'فترة سماح (أيام)', 'Grace period (days)'), type: 'number', value: val('subscription.grace_days'), locale })}
+    </div>
+  </form>
+  <form method="post" action="/control/settings" class="panel">
+    ${csrfInput(ctx.csrf)}
+    <div class="panel-head"><h2>${esc(bi(locale, 'الأمان', 'Security'))}</h2></div>
+    <div class="form-grid">
+      ${field({ name: 'security_session_hours', label: bi(locale, 'مدة الجلسة (ساعات)', 'Session lifetime (hours)'), type: 'number', value: val('security.session_hours'), locale })}
+      ${field({ name: 'security_password_min_length', label: bi(locale, 'أقل طول لكلمة المرور', 'Minimum password length'), type: 'number', value: val('security.password_min_length'), locale })}
+      ${field({ name: 'currency_primary', label: bi(locale, 'العملة الأساسية', 'Primary currency'), value: val('currency.primary'), locale })}
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(t(locale, 'btn.save'))}</button></div>
+  </form>`;
+  return page(ctx, { title: t(locale, 'nav.settings'), active: 'settings', body });
+}
+
+function auditPage(ctx, { rows, total, page: current, pages, action, tenantId, filters = {}, saved = [] }) {
+  const locale = ctx.locale;
+  const list = table({
+    columns: [
+      { label: bi(locale, 'الوقت', 'Time') },
+      { label: bi(locale, 'الفاعل', 'Actor') },
+      { label: bi(locale, 'الإجراء', 'Action') },
+      { label: bi(locale, 'الكيان', 'Entity') },
+      { label: bi(locale, 'النتيجة', 'Outcome') },
+      { label: 'IP' }
+    ],
+    rows: rows.map((a) => [
+      `<span class="nowrap">${esc(dateTime(a.ts, locale))}</span>`,
+      `${esc(a.actor_label || '—')}<br><span class="muted">${esc(a.actor_scope || '')}</span>`,
+      `${esc(actionLabel(locale, a.action))}<br><span class="muted mono">${esc(a.action)}</span>`,
+      `${esc(a.entity_type || '—')}<br><span class="muted mono">${esc(a.entity_id || '')}</span>`,
+      badge(locale, a.outcome === 'ok' ? 'active' : 'rejected', a.outcome),
+      `<span class="mono muted">${esc(a.ip || '')}</span>`
+    ]),
+    empty: t(locale, 'empty.audit')
+  });
+  const body = `<div class="panel">
+    ${filterBar({
+      locale,
+      action: '/control/audit',
+      resource: 'audit',
+      csrf: ctx.csrf,
+      filters: { action, actor: filters.actor, from: filters.from, to: filters.to },
+      saved,
+      fields: [
+        { name: 'action', type: 'search', label: bi(locale, 'الإجراء (مثال: registration)', 'Action (e.g. registration)'), value: action },
+        { name: 'actor', type: 'search', label: bi(locale, 'الفاعل (بريد)', 'Actor (email)'), value: filters.actor },
+        { name: 'from', type: 'date', label: bi(locale, 'من', 'From'), value: filters.from },
+        { name: 'to', type: 'date', label: bi(locale, 'إلى', 'To'), value: filters.to }
+      ]
+    })}
+    <span class="muted">${total} ${esc(bi(locale, 'سجل', 'entries'))}</span>
+    ${list}
+    ${pager(locale, current, pages, (p) => `/control/audit?action=${encodeURIComponent(action)}&page=${p}`)}
+  </div>`;
+  return page(ctx, { title: t(locale, 'nav.audit'), active: 'audit', body });
+}
+
+function profilePage(ctx, { founder, errors = {} }) {
+  const locale = ctx.locale;
+  const err = (name) => (errors[name] ? errors[name][locale] || errors[name].ar : '');
+  const body = `<div class="two-col">
+    <form method="post" action="/control/profile" class="panel">
+      ${csrfInput(ctx.csrf)}
+      <div class="panel-head"><h2>${esc(bi(locale, 'ملف المؤسس', 'Founder profile'))}</h2></div>
+      <div class="form-grid">
+        ${field({ name: 'full_name', label: bi(locale, 'الاسم', 'Name'), value: founder.full_name, error: err('full_name'), required: true, locale })}
+        ${field({ name: 'title', label: bi(locale, 'الصفة', 'Title'), value: founder.title || 'Founder & Owner', locale })}
+        ${field({ name: 'phone', label: bi(locale, 'التليفون', 'Phone'), value: founder.phone, locale })}
+        ${field({ name: 'email', label: bi(locale, 'البريد', 'Email'), value: founder.email, locale, hint: bi(locale, 'تغيير البريد محتاج تأكيد منفصل.', 'Changing the email needs a separate confirmation.') })}
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(t(locale, 'btn.save'))}</button></div>
+    </form>
+    <div>
+      <div class="panel">
+        <div class="panel-head"><h2>${esc(bi(locale, 'زي ما بيظهر للعملاء', 'As customers see it'))}</h2></div>
+        <div class="brand-strip">
+          <strong>${esc(founder.full_name)}</strong><br>
+          <span class="muted">${esc(founder.title || 'Founder & Owner')} · ${esc(founder.phone || '')}</span>
+        </div>
+        <p class="muted">${esc(bi(locale, 'بيظهر على صفحة التسجيل العامة وملف المؤسس فقط. أدوات الإدارة مش ظاهرة لأي عميل.', 'Shown on the public registration page and the founder profile only. Admin controls are never exposed to customers.'))}</p>
+      </div>
+      <form method="post" action="/control/profile/password" class="panel">
+        ${csrfInput(ctx.csrf)}
+        <div class="panel-head"><h2>${esc(bi(locale, 'تغيير كلمة المرور', 'Change password'))}</h2></div>
+        ${field({ name: 'current_password', label: bi(locale, 'كلمة المرور الحالية', 'Current password'), type: 'password', required: true, error: err('current_password'), locale })}
+        ${field({ name: 'password', label: bi(locale, 'كلمة المرور الجديدة', 'New password'), type: 'password', required: true, error: err('password'), locale })}
+        ${field({ name: 'password_confirm', label: t(locale, 'label.password_confirm'), type: 'password', required: true, error: err('password_confirm'), locale })}
+        <button class="btn btn-secondary" type="submit">${esc(bi(locale, 'تحديث', 'Update'))}</button>
+      </form>
+    </div>
+  </div>`;
+  return page(ctx, { title: t(locale, 'nav.profile'), active: 'profile', body });
+}
+
+
+function moneyPage(ctx, m) {
+  const locale = ctx.locale;
+  const stats = `<div class="stats">
+    ${statCard({ label: bi(locale, 'دخل هذا الشهر', 'Money in this month'), value: money(m.collected.month), hint: `${m.collected.monthCount} ${bi(locale, 'دفعة مؤكدة', 'confirmed payments')}` })}
+    ${statCard({ label: bi(locale, 'متأخر', 'Overdue'), value: money(m.overdue.amount), hint: `${m.overdue.count} ${bi(locale, 'فاتورة', 'invoices')}`, tone: m.overdue.count ? 'danger' : '' })}
+    ${statCard({ label: bi(locale, 'مستحق خلال ٧ أيام', 'Due within 7 days'), value: money(m.dueSoon.amount), hint: `${m.dueSoon.count} ${bi(locale, 'فاتورة', 'invoices')}`, tone: m.dueSoon.count ? 'warn' : '' })}
+    ${statCard({ label: bi(locale, 'الإجمالي المحصّل', 'Collected in total'), value: money(m.collected.all), hint: `${bi(locale, 'هذا العام', 'this year')}: ${money(m.collected.year)}` })}
+    ${statCard({ label: bi(locale, 'بانتظار التأكيد', 'Awaiting confirmation'), value: money(m.pending.amount), hint: `${m.pending.count} ${bi(locale, 'دفعة', 'payments')}`, tone: m.pending.count ? 'warn' : '' })}
+    ${statCard({ label: bi(locale, 'إجمالي المفتوح', 'Open invoices'), value: money(m.open.amount), hint: `${m.open.count} ${bi(locale, 'فاتورة', 'invoices')}` })}
+  </div>`;
+
+  const dues = table({
+    columns: [
+      { label: bi(locale, 'التاجر', 'Merchant') },
+      { label: bi(locale, 'الفاتورة', 'Invoice') },
+      { label: bi(locale, 'تاريخ الاستحقاق', 'Due date') },
+      { label: bi(locale, 'المتبقي', 'Balance'), align: 'end' }
+    ],
+    rows: (m.dues || []).map((d) => [
+      `<strong>${esc(d.tenant_name)}</strong>${(locale === 'en' ? d.plan_name_en : d.plan_name_ar) ? `<br><span class="muted">${esc(locale === 'en' ? d.plan_name_en : d.plan_name_ar)}</span>` : ''}`,
+      `<a href="/control/billing/${attr(d.id)}">${esc(d.number)}</a>`,
+      esc(date(d.due_at, locale)),
+      esc(money(d.balance))
+    ]),
+    empty: bi(locale, 'مفيش فواتير مفتوحة', 'No open invoices')
+  });
+
+  const body = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الفلوس', 'Money'))}</h2>
+      <a class="btn btn-secondary btn-sm" href="/control/money.csv">${esc(bi(locale, 'تصدير CSV', 'Export CSV'))}</a>
+    </div>
+    ${stats}
+  </div>
+  <section class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'المستحق ومين عليه', 'Due, soonest first'))}</h2></div>
+    ${dues}
+  </section>`;
+  return page(ctx, { title: bi(locale, 'الفلوس', 'Money'), active: 'money', body });
+}
+
+
+function systemsPage(ctx, { systems = [], modules = [], tenants = {} }) {
+  const locale = ctx.locale;
+  // The systems, in the merchant's own words. Never the internal key on screen.
+  const label = (key) => ({
+    store: bi(locale, 'المتجر', 'Store'),
+    seller: bi(locale, 'لوحة التاجر', 'Merchant area'),
+    ship: bi(locale, 'الشحن', 'Ship'),
+    control: bi(locale, 'لوحة التحكم', 'Control')
+  }[key] || key);
+  const rows = systems.map((s) => [
+    `<strong>${esc(label(s.key))}</strong>`,
+    esc(String(s.active)),
+    esc(String(s.suspended)),
+    esc(String(s.tenants || 0))
+  ]);
+  const body = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الأنظمة على المنصة', 'The systems on the platform'))}</h2></div>
+    ${table({
+      columns: [
+        { label: bi(locale, 'النظام', 'System') },
+        { label: bi(locale, 'مشتركين نشطين', 'Active') },
+        { label: bi(locale, 'موقوفين', 'Suspended') },
+        { label: bi(locale, 'تجار عليه', 'Merchants') }
+      ],
+      rows,
+      empty: bi(locale, 'مفيش أنظمة مسجلة', 'No systems recorded')
+    })}
+  </div>`;
+  return page(ctx, { title: bi(locale, 'الأنظمة', 'Systems'), active: 'systems', body });
+}
+
+module.exports = {
+  systemsPage,
+  moneyPage,
+  nav,
+  page,
+  dashboard,
+  registrations,
+  registrationDetail,
+  tenants,
+  tenantDetail,
+  tenantNew,
+  plansPage,
+  planDetail,
+  settingsPage,
+  auditPage,
+  profilePage
+};

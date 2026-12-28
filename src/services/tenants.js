@@ -1,0 +1,322 @@
+'use strict';
+/**
+ * Tenant management (§3, §5, §21).
+ *
+ * Every read/write here is scoped by a tenant id that comes from the
+ * authenticated session. The Founder sees account metadata (identity, plan,
+ * status, usage) but not tenant business data (§6).
+ */
+const db = require('../db');
+const security = require('../core/security');
+const validate = require('../core/validate');
+const audit = require('../core/audit');
+const subscriptions = require('./subscriptions');
+const plans = require('./plans');
+const notifications = require('./notifications');
+const tokens = require('./tokens');
+const settings = require('./settings');
+const config = require('../config');
+
+function list({ q = '', status = 'all', planCode = '', from = '', to = '', page = 1, perPage = 20 } = {}) {
+  const params = [];
+  let where = 'WHERE 1=1';
+  if (status && status !== 'all') {
+    where += ' AND t.status = ?';
+    params.push(status);
+  }
+  if (planCode) {
+    where += ' AND p.code = ?';
+    params.push(planCode);
+  }
+  if (from) {
+    where += ' AND t.created_at >= ?';
+    params.push(`${from}T00:00:00.000Z`);
+  }
+  if (to) {
+    where += ' AND t.created_at <= ?';
+    params.push(`${to}T23:59:59.999Z`);
+  }
+  if (q) {
+    where += ' AND (t.name LIKE ? OR t.slug LIKE ? OR u.email LIKE ? OR t.city LIKE ?)';
+    const like = `%${q}%`;
+    params.push(like, like, like, like);
+  }
+  const base = `FROM tenants t
+      LEFT JOIN users u ON u.id = t.owner_user_id
+      LEFT JOIN subscriptions s ON s.tenant_id = t.id AND s.created_at = (SELECT max(s2.created_at) FROM subscriptions s2 WHERE s2.tenant_id = t.id)
+      LEFT JOIN plans p ON p.id = s.plan_id
+      ${where}`;
+  const total = db.get(`SELECT count(*) AS c ${base}`, params).c;
+  const rows = db.all(
+    `SELECT t.*, u.email AS owner_email, u.full_name AS owner_name, s.status AS sub_status, s.trial_ends_at,
+            s.current_period_end, p.code AS plan_code, p.name_ar AS plan_name_ar, p.name_en AS plan_name_en, p.system AS plan_system
+       ${base} ORDER BY t.created_at DESC LIMIT ? OFFSET ?`,
+    [...params, perPage, (page - 1) * perPage]
+  );
+  return { rows, total, page, perPage, pages: Math.max(1, Math.ceil(total / perPage)) };
+}
+
+function get(id) {
+  return db.get('SELECT * FROM tenants WHERE id = ?', [String(id || '')]);
+}
+
+function getBySlug(slug) {
+  return db.get('SELECT * FROM tenants WHERE slug = ?', [String(slug || '')]);
+}
+
+function branding(tenantId) {
+  return db.get('SELECT * FROM tenant_branding WHERE tenant_id = ?', [tenantId]);
+}
+
+function members(tenantId) {
+  return db.all(
+    `SELECT m.*, u.email, u.full_name, u.status AS user_status, u.last_login_at, r.name_ar AS role_name_ar, r.name_en AS role_name_en
+       FROM tenant_members m JOIN users u ON u.id = m.user_id JOIN roles r ON r.key = m.role_key
+      WHERE m.tenant_id = ? ORDER BY m.created_at`,
+    [tenantId]
+  );
+}
+
+function detail(id) {
+  const tenant = get(id);
+  if (!tenant) return null;
+  const owner = tenant.owner_user_id ? db.get('SELECT id, email, full_name, phone, last_login_at FROM users WHERE id = ?', [tenant.owner_user_id]) : null;
+  const sub = subscriptions.currentForTenant(tenant.id);
+  return {
+    tenant,
+    owner,
+    branding: branding(tenant.id),
+    subscription: sub,
+    events: subscriptions.eventsFor(tenant.id, 25),
+    members: members(tenant.id),
+    notifications: notifications.forTenant(tenant.id, 15),
+    audit: audit.recent({ tenantId: tenant.id, limit: 25 }),
+    entitlements: subscriptions.entitlements(tenant.id),
+    registration: db.get('SELECT reference, created_at, business_activity FROM registration_requests WHERE tenant_id = ?', [tenant.id])
+  };
+}
+
+/** Platform dashboard metrics, computed from the database (§3). */
+function metrics() {
+  const one = (sql, params = []) => db.get(sql, params).c;
+  const subByStatus = {};
+  for (const row of db.all('SELECT status, count(*) AS c FROM subscriptions GROUP BY status')) subByStatus[row.status] = row.c;
+  const planMix = db.all(
+    `SELECT p.system, count(*) AS c FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+      WHERE s.status IN ('active','trial') GROUP BY p.system`
+  );
+  const soonCutoff = new Date(Date.now() + 7 * 86400_000).toISOString();
+  return {
+    // What the merchants actually did, summed over every tenant: the owner sees
+    // the platform's real trade, not a sample of it.
+    store: {
+      orders: one('SELECT count(*) AS c FROM orders'),
+      delivered: one("SELECT count(*) AS c FROM orders WHERE status = 'delivered'"),
+      sales: db.get("SELECT coalesce(sum(total),0) AS s FROM orders WHERE status <> 'cancelled'").s,
+      products: one('SELECT count(*) AS c FROM products'),
+      tenantsWithOrders: one('SELECT count(DISTINCT tenant_id) AS c FROM orders')
+    },
+    tenantsTotal: one('SELECT count(*) AS c FROM tenants'),
+    tenantsActive: one("SELECT count(*) AS c FROM tenants WHERE status = 'active'"),
+    tenantsSuspended: one("SELECT count(*) AS c FROM tenants WHERE status = 'suspended'"),
+    registrationsPending: one("SELECT count(*) AS c FROM registration_requests WHERE status IN ('pending','info_requested')"),
+    subscriptionsActive: subByStatus.active || 0,
+    subscriptionsTrial: subByStatus.trial || 0,
+    subscriptionsExpired: subByStatus.expired || 0,
+    trialsExpiringSoon: one(
+      "SELECT count(*) AS c FROM subscriptions WHERE status = 'trial' AND trial_ends_at IS NOT NULL AND trial_ends_at <= ?",
+      [soonCutoff]
+    ),
+    trialConversion: (() => {
+      const converted = one("SELECT count(*) AS c FROM subscriptions WHERE trial_started_at IS NOT NULL AND status = 'active'");
+      const started = one('SELECT count(*) AS c FROM subscriptions WHERE trial_started_at IS NOT NULL');
+      return started ? Math.round((converted / started) * 100) : 0;
+    })(),
+    mrr: db.get("SELECT coalesce(sum(price_amount),0) AS s FROM subscriptions WHERE status = 'active' AND billing_cycle = 'monthly'").s,
+    arr: db.get("SELECT coalesce(sum(price_amount),0) AS s FROM subscriptions WHERE status = 'active' AND billing_cycle = 'annual'").s,
+    users: one('SELECT count(*) AS c FROM users'),
+    platformUsers: one('SELECT count(*) AS c FROM users WHERE is_platform = 1'),
+    planMix,
+    recentRegistrations: db.all('SELECT * FROM registration_requests ORDER BY created_at DESC LIMIT 5'),
+    recentAudit: audit.recent({ limit: 8 }),
+    systemHealth: {
+      database: 'ok',
+      migrations: one('SELECT count(*) AS c FROM schema_migrations'),
+      emailProvider: config.smtpUrl ? 'configured' : 'not_configured',
+      backups: 'manual (see docs/operations.md)'
+    }
+  };
+}
+
+function setStatus({ tenantId, status, actor, req, note = null }) {
+  const tenant = get(tenantId);
+  if (!tenant) throw new Error('Tenant not found');
+  if (!['active', 'suspended', 'closed'].includes(status)) throw new Error('Invalid tenant status');
+  const now = new Date().toISOString();
+  db.run('UPDATE tenants SET status = ?, suspended_at = ?, updated_at = ? WHERE id = ?', [
+    status,
+    status === 'suspended' ? now : tenant.suspended_at,
+    now,
+    tenant.id
+  ]);
+  if (status === 'suspended') {
+    db.run("UPDATE subscriptions SET status = 'suspended', updated_at = ? WHERE tenant_id = ? AND status IN ('trial','active')", [now, tenant.id]);
+    notifications.notify({
+      userId: tenant.owner_user_id,
+      tenantId: tenant.id,
+      templateKey: 'account.suspended',
+      locale: 'ar',
+      vars: { company: tenant.name },
+      email: true
+    });
+  } else if (status === 'active') {
+    db.run("UPDATE subscriptions SET status = 'active', updated_at = ? WHERE tenant_id = ? AND status = 'suspended'", [now, tenant.id]);
+    notifications.notify({
+      userId: tenant.owner_user_id,
+      tenantId: tenant.id,
+      templateKey: 'account.reactivated',
+      locale: 'ar',
+      vars: { company: tenant.name },
+      email: true
+    });
+  }
+  audit.log(req, { action: `tenant.${status}`, entityType: 'tenant', entityId: tenant.id, tenantId: tenant.id, meta: { note } });
+  return get(tenant.id);
+}
+
+/** Founder creates a tenant directly, without a registration request (§3). */
+async function createManual(input, { actor, req }) {
+  const errors = {};
+  const name = validate.text(input.company_name, { min: 2, max: 120 });
+  const fullName = validate.text(input.full_name, { min: 3, max: 120 });
+  const email = validate.isEmail(input.email) ? String(input.email).trim() : null;
+  const phone = validate.normalizeEgyptPhone(input.phone);
+  if (!name) errors.company_name = { ar: 'اسم الشركة مطلوب', en: 'Company name is required' };
+  if (!fullName) errors.full_name = { ar: 'اسم المالك مطلوب', en: 'Owner name is required' };
+  if (!email) errors.email = { ar: 'بريد غير صحيح', en: 'Invalid email' };
+  if (!phone) errors.phone = { ar: 'رقم موبايل مصري غير صحيح', en: 'Invalid Egyptian mobile number' };
+  if (email && db.get('SELECT 1 AS x FROM users WHERE email_normalized = ?', [email.toLowerCase()])) {
+    errors.email = { ar: 'البريد مستخدم بالفعل', en: 'Email already in use' };
+  }
+  if (Object.keys(errors).length) return { ok: false, errors };
+
+  const plan = (input.plan_code && plans.getByCode(input.plan_code)) || plans.defaultPlanForSystem(input.system || 'store');
+  if (!plan) return { ok: false, errors: { system: { ar: 'اختر نظام صحيح', en: 'Choose a valid system' } } };
+
+  let mode = input.trial_mode === 'trial' ? 'trial' : 'none';
+  const billing = require('./billing');
+  if (mode === 'trial') {
+    const usage = billing.trialUsed({ phone, email });
+    if (usage.used) mode = 'none'; // Founder-created accounts follow the same one-trial rule
+  }
+  const days = Number(input.trial_days || settings.get('trial.default_days', 7));
+  const now = new Date().toISOString();
+  const tenantId = security.randomId('tnt');
+  const userId = security.randomId('usr');
+  const slug = require('./registration').uniqueSlug(name);
+
+  db.tx(() => {
+    db.run(
+      `INSERT INTO users (id, email, email_normalized, phone, full_name, password_hash, status, is_platform, locale, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, NULL, 'active', 0, 'ar', ?, ?)`,
+      [userId, email, email.toLowerCase(), phone, fullName, now, now]
+    );
+    db.run(
+      `INSERT INTO tenants (id, slug, name, status, business_activity, country, city, owner_user_id, access_url, created_at, activated_at, updated_at)
+       VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        tenantId,
+        slug,
+        name,
+        validate.text(input.business_activity, { max: 120 }),
+        validate.text(input.country, { max: 80 }) || 'مصر',
+        validate.text(input.city, { max: 80 }),
+        userId,
+        `${config.publicBaseUrl}/${slug}/app`,
+        now,
+        now,
+        now
+      ]
+    );
+    db.run(
+      `INSERT INTO tenant_members (id, tenant_id, user_id, role_key, status, created_at, updated_at)
+       VALUES (?, ?, ?, 'owner', 'active', ?, ?)`,
+      [security.randomId('mem'), tenantId, userId, now, now]
+    );
+    db.run(
+      `INSERT INTO tenant_branding (tenant_id, display_name, color_primary, color_secondary, color_accent, contact_email, contact_phone, updated_at)
+       VALUES (?, ?, '#0F2A47', '#2563EB', '#3B82F6', ?, ?, ?)`,
+      [tenantId, name, email, validate.displayPhone(phone), now]
+    );
+    subscriptions.createForTenant({ tenantId, plan, mode, trialDays: days, actorId: actor.id });
+    if (mode === 'trial') billing.recordTrialClaim({ tenantId, phone, email, source: 'manual' });
+  });
+
+  const setup = tokens.create(userId, 'account_setup', { ttlHours: 72, createdBy: actor.id });
+  audit.log(req, {
+    action: 'tenant.created_manually',
+    entityType: 'tenant',
+    entityId: tenantId,
+    tenantId,
+    meta: { plan: plan.code, trial: mode === 'trial' ? days : 'none' }
+  });
+  return {
+    ok: true,
+    tenantId,
+    userId,
+    slug,
+    setupUrl: `${config.publicBaseUrl}/set-password?token=${setup.token}`
+  };
+}
+
+/** Tenant-scoped profile update: only the tenant's own branding is touched. */
+function updateBranding({ tenantId, data, actor, req }) {
+  const tenant = get(tenantId);
+  if (!tenant) throw new Error('Tenant not found');
+  const current = branding(tenantId) || {};
+  const displayName = validate.text(data.display_name, { min: 2, max: 120 }) || current.display_name || tenant.name;
+  const primary = validate.hexColor(data.color_primary) || current.color_primary;
+  const secondary = validate.hexColor(data.color_secondary) || current.color_secondary;
+  const accent = validate.hexColor(data.color_accent) || current.color_accent;
+  const logo = data.logo_url ? validate.url(data.logo_url) || validate.text(data.logo_url, { max: 300 }) : current.logo_url;
+  const now = new Date().toISOString();
+  db.run(
+    `INSERT INTO tenant_branding (tenant_id, display_name, logo_url, color_primary, color_secondary, color_accent,
+       invoice_header, contact_email, contact_phone, address, updated_at, updated_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(tenant_id) DO UPDATE SET display_name = excluded.display_name, logo_url = excluded.logo_url,
+       color_primary = excluded.color_primary, color_secondary = excluded.color_secondary, color_accent = excluded.color_accent,
+       invoice_header = excluded.invoice_header, contact_email = excluded.contact_email, contact_phone = excluded.contact_phone,
+       address = excluded.address, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+    [
+      tenantId,
+      displayName,
+      logo,
+      primary,
+      secondary,
+      accent,
+      validate.text(data.invoice_header, { max: 200 }) || current.invoice_header,
+      validate.text(data.contact_email, { max: 160 }) || current.contact_email,
+      validate.text(data.contact_phone, { max: 40 }) || current.contact_phone,
+      validate.text(data.address, { max: 200 }) || current.address,
+      now,
+      actor ? actor.id : null
+    ]
+  );
+  db.run('UPDATE tenants SET name = ?, updated_at = ? WHERE id = ?', [displayName, now, tenantId]);
+  audit.log(req, { action: 'tenant.branding_updated', entityType: 'tenant_branding', entityId: tenantId, tenantId });
+  return branding(tenantId);
+}
+
+module.exports = {
+  list,
+  get,
+  getBySlug,
+  branding,
+  members,
+  detail,
+  metrics,
+  setStatus,
+  createManual,
+  updateBranding
+};

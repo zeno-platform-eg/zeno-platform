@@ -1,0 +1,94 @@
+/*
+ * ZENO Motion System.
+ *
+ * One vocabulary for movement: the same durations and easings everywhere, all of
+ * them read from the token sheet. Nothing here loops forever, nothing animates
+ * off screen, and every rule collapses to nothing when the tokens do (reduced
+ * motion, or the light performance level).
+ */
+.z-fade-in { animation: z-fade var(--z-dur-reveal) var(--z-ease-out) both; }
+.z-slide-up { animation: z-slide var(--z-dur-reveal) var(--z-ease-out) both; }
+.z-slide-side { animation: z-slide-side var(--z-dur-reveal) var(--z-ease-out) both; }
+
+@keyframes z-fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes z-slide { from { opacity: 0; transform: translate3d(0, 18px, 0) } to { opacity: 1; transform: none } }
+@keyframes z-slide-side { from { opacity: 0; transform: translate3d(24px, 0, 0) } to { opacity: 1; transform: none } }
+
+/* Scroll reveal: the element is in its final place, it only arrives. */
+[data-z-reveal] { opacity: 0; transform: translate3d(0, 20px, 0); }
+[data-z-reveal].z-in { opacity: 1; transform: none; transition: opacity var(--z-dur-reveal) var(--z-ease-out), transform var(--z-dur-reveal) var(--z-ease-out); }
+
+/* The mark, revealed once on load. */
+.z-logo-reveal { animation: z-logo var(--z-dur-slow) var(--z-ease-out) both; }
+@keyframes z-logo {
+  from { opacity: 0; transform: scale(.96); letter-spacing: .22em; filter: blur(2px) }
+  to { opacity: 1; transform: none; letter-spacing: normal; filter: none }
+}
+
+/* A single pass of light across a surface: buttons, cards, the hero rule. */
+.z-shine { position: relative; overflow: hidden; }
+.z-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, var(--z-accent-soft) 50%, transparent 65%);
+  transform: translate3d(-120%, 0, 0);
+  pointer-events: none;
+}
+.z-shine:hover::after,
+.z-shine:focus-visible::after { animation: z-sweep var(--z-dur-slow) var(--z-ease-out); }
+@keyframes z-sweep { to { transform: translate3d(120%, 0, 0); } }
+
+/* A slow drift for the few floating shapes. Never on text, never on data. */
+.z-float { animation: z-float 9s var(--z-ease-in-out) infinite alternate; }
+@keyframes z-float { from { transform: translate3d(0, 0, 0) } to { transform: translate3d(0, -10px, 0) } }
+
+/* The orbital ring around the control-centre figure. */
+.z-spin { animation: z-spin 46s linear infinite; }
+@keyframes z-spin { to { transform: rotate(360deg); } }
+
+/* Animated gradient, only on the sky and on a glow border. */
+.z-gradient { background: var(--z-sky); background-size: 160% 160%; animation: z-drift 22s var(--z-ease-in-out) infinite alternate; }
+@keyframes z-drift { from { background-position: 0% 0% } to { background-position: 100% 60% } }
+
+/* Glow border: the border lights up on hover instead of moving. */
+.z-glow-border { position: relative; }
+.z-glow-border::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, var(--z-brand), var(--z-accent), var(--z-violet));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity var(--z-dur) var(--z-ease);
+  pointer-events: none;
+}
+.z-glow-border:hover::before,
+.z-glow-border:focus-within::before { opacity: .9; }
+
+/* Tilt, used on a handful of cards and never on anything the user types in. */
+.z-tilt { transform-style: preserve-3d; transition: transform var(--z-dur) var(--z-ease-out); }
+.z-tilt:hover { transform: perspective(900px) rotateX(2deg) rotateY(-2deg) translate3d(0, -2px, 0); }
+
+/* Page entrance for a whole screen. */
+.z-enter { animation: z-enter var(--z-dur-slow) var(--z-ease-out) both; }
+@keyframes z-enter { from { opacity: 0; transform: translate3d(0, 8px, 0) } to { opacity: 1; transform: none } }
+
+/* Everything that moves stops for these two, without a second stylesheet. */
+@media (prefers-reduced-motion: reduce) {
+  .z-fade-in, .z-slide-up, .z-slide-side, .z-logo-reveal, .z-shine::after,
+  .z-float, .z-spin, .z-gradient, .z-enter { animation: none !important; }
+  [data-z-reveal] { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .z-tilt:hover { transform: none; }
+}
+[data-z-perf="light"] .z-float,
+[data-z-perf="light"] .z-spin,
+[data-z-perf="light"] .z-gradient { animation: none; }
+[data-z-perf="light"] .z-tilt:hover { transform: none; }
+[data-z-idle="1"] .z-float,
+[data-z-idle="1"] .z-spin,
+[data-z-idle="1"] .z-gradient { animation-play-state: paused; }

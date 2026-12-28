@@ -1,0 +1,106 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.staging.shipblu.com/api/v1/governorates/5/cities/",
+    "headers": {
+      "Authorization": "Api-Key ••••",
+      "content-type": null,
+      "Idempotency-Key": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Date": "Mon, 28 Dec 2026 00:22:07 GMT",
+      "Content-Type": "application/json",
+      "Server": "nginx/1.25.2"
+    },
+    "body": [
+      {
+        "id": 9,
+        "name": "Banha - بنها",
+        "governorate": {
+          "id": 5,
+          "deleted": null,
+          "name": "Qalyubia - القليوبية",
+          "code": "EGKB",
+          "max_order_age": 5,
+          "cod_deposit_delay": 0
+        }
+      },
+      {
+        "id": 72,
+        "name": "Kafr Shokr - كفر شكر",
+        "governorate": {
+          "id": 5,
+          "deleted": null,
+          "name": "Qalyubia - القليوبية",
+          "code": "EGKB",
+          "max_order_age": 5,
+          "cod_deposit_delay": 0
+        }
+      },
+      {
+        "id": 73,
+        "name": "Tukh - طوخ",
+        "governorate": {
+          "id": 5,
+          "deleted": null,
+          "name": "Qalyubia - القليوبية",
+          "code": "EGKB",
+          "max_order_age": 5,
+          "cod_deposit_delay": 0
+        }
+      },
+      {
+        "id": 74,
+        "name": "Shebeen ElKanater - شبين القناطر",
+        "governorate": {
+          "id": 5,
+          "deleted": null,
+          "name": "Qalyubia - القليوبية",
+          "code": "EGKB",
+          "max_order_age": 5,
+          "cod_deposit_delay": 0
+        }
+      },
+      {
+        "id": 75,
+        "name": "Qaha - قها",
+        "governorate": {
+          "id": 5,
+          "deleted": null,
+          "name": "Qalyubia - القليوبية",
+          "code": "EGKB",
+          "max_order_age": 5,
+          "cod_deposit_delay": 0
+        }
+      },
+      {
+        "id": 76,
+        "name": "Qalyub - قليوب",
+        "governorate": {
+          "id": 5,
+          "deleted": null,
+          "name": "Qalyubia - القليوبية",
+          "code": "EGKB",
+          "max_order_age": 5,
+          "cod_deposit_delay": 0
+        }
+      },
+      {
+        "id": 77,
+        "name": "ElKanater ElKhayreya - القناطر الخيرية",
+        "governorate": {
+          "id": 5,
+          "deleted": null,
+          "name": "Qalyubia - القليوبية",
+          "code": "EGKB",
+          "max_order_age": 5,
+          "cod_deposit_delay": 0
+        }
+      }
+    ]
+  }
+}

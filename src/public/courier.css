@@ -1,0 +1,240 @@
+/* The courier portal: a phone screen in the street, not a workspace.
+   One column, big targets, dark field. Same family as ZENO Ship (teal accent). */
+
+body.courier {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 420px at 85% -8%, rgba(45, 212, 191, 0.16), transparent 60%),
+    radial-gradient(700px 380px at 10% 0%, rgba(37, 99, 235, 0.18), transparent 62%),
+    linear-gradient(180deg, #071022 0%, #0a1430 55%, #081228 100%);
+  background-attachment: fixed;
+  color: #e6eefc;
+  font-family: inherit;
+  -webkit-text-size-adjust: 100%;
+}
+
+.courier a { color: #67e8f9; }
+
+/* ── Top bar ─────────────────────────────────────────────────────────────── */
+.cour-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(7, 16, 34, 0.86);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
+}
+.cour-bar-inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px 8px;
+}
+.cour-brand { display: flex; align-items: baseline; gap: 7px; }
+.cour-mark { font-weight: 800; letter-spacing: 0.14em; font-size: 14px; color: #fff; }
+.cour-word { font-weight: 800; font-size: 17px; color: #2dd4bf; }
+.cour-word-ar { font-size: 11.5px; color: #9fd6d0; }
+.cour-brand-center { justify-content: center; margin-bottom: 14px; }
+.cour-logout-form { margin-inline-start: auto; }
+.cour-logout {
+  background: transparent;
+  color: #c9d8e8;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cour-logout:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+
+.cour-nav {
+  display: flex;
+  gap: 6px;
+  padding: 0 14px 10px;
+  flex-wrap: wrap;
+}
+.cour-nav-item {
+  flex: 1 1 0;
+  min-width: 96px;
+  text-align: center;
+  text-decoration: none;
+  color: #c9d8e8;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+}
+.cour-nav-item.is-active { background: #0f766e; color: #fff; border-color: rgba(45, 212, 191, 0.5); }
+
+/* ── Page ────────────────────────────────────────────────────────────────── */
+.cour-main { max-width: 640px; margin: 0 auto; padding: 16px 14px 40px; }
+.cour-head h1 { font-size: 21px; margin: 0 0 4px; color: #fff; }
+.cour-head p { margin: 0 0 6px; color: #9fb3cd; font-size: 13px; }
+.cour-who { display: inline-block; font-size: 12px; color: #7fe3d6; font-weight: 700; }
+.cour-section { font-size: 15px; margin: 22px 0 10px; color: #fff; }
+
+.cour-flash {
+  border-radius: 12px;
+  padding: 11px 13px;
+  font-size: 13.5px;
+  font-weight: 700;
+  margin: 12px 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.cour-flash-ok { background: rgba(45, 212, 191, 0.12); color: #a7f3e9; border-color: rgba(45, 212, 191, 0.4); }
+.cour-flash-error { background: rgba(239, 68, 68, 0.12); color: #fecaca; border-color: rgba(239, 68, 68, 0.42); }
+
+/* ── Stats ───────────────────────────────────────────────────────────────── */
+.cour-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.cour-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.cour-stat-label { font-size: 11.5px; color: #9fb3cd; }
+.cour-stat-value { font-size: 19px; color: #fff; font-weight: 800; }
+.cour-stat-hint { font-size: 11px; color: #7fe3d6; }
+
+/* ── Parcel cards ────────────────────────────────────────────────────────── */
+.cour-card {
+  padding: 13px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 11px;
+}
+.cour-card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.cour-order { font-size: 14.5px; color: #fff; }
+.cour-badge {
+  margin-inline-start: auto;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #dbe7f5;
+}
+.cour-badge-delivered { background: rgba(45, 212, 191, 0.18); color: #a7f3e9; }
+.cour-badge-refused { background: rgba(239, 68, 68, 0.18); color: #fecaca; }
+.cour-badge-postponed { background: rgba(250, 204, 21, 0.16); color: #fde68a; }
+.cour-badge-out_for_delivery { background: rgba(37, 99, 235, 0.22); color: #bfdbfe; }
+.cour-customer { font-size: 14px; color: #eaf2ff; font-weight: 700; }
+.cour-address { font-size: 12.5px; color: #9fb3cd; margin-top: 2px; }
+.cour-cod { font-size: 12.5px; color: #cbd9ea; margin-top: 8px; }
+.cour-cod strong { color: #fff; font-size: 14px; }
+.cour-call {
+  display: inline-block;
+  margin-top: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  color: #67e8f9;
+  border: 1px solid rgba(103, 232, 249, 0.35);
+  border-radius: 999px;
+  padding: 7px 12px;
+}
+.cour-call:hover { background: rgba(103, 232, 249, 0.12); }
+
+/* ── Actions ─────────────────────────────────────────────────────────────── */
+.cour-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 11px;
+}
+.cour-btn {
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 13px 8px;
+  min-height: 48px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.06);
+  color: #eaf2ff;
+}
+.cour-btn:hover { filter: brightness(1.08); }
+.cour-btn-ok { background: #0f766e; border-color: #14b8a6; color: #fff; }
+.cour-btn-no { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.5); color: #fecaca; }
+.cour-btn-later { background: rgba(250, 204, 21, 0.12); border-color: rgba(250, 204, 21, 0.4); color: #fde68a; }
+.cour-btn-primary {
+  width: 100%;
+  background: linear-gradient(180deg, #14b8a6, #0f766e);
+  border-color: #14b8a6;
+  color: #fff;
+  font-size: 15px;
+}
+.cour-note { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 5px; }
+.cour-note span { font-size: 11.5px; color: #9fb3cd; }
+.cour-note input {
+  font: inherit;
+  font-size: 13.5px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(4, 10, 22, 0.55);
+  color: #eaf2ff;
+}
+
+/* ── Table and empty ─────────────────────────────────────────────────────── */
+.cour-table-wrap { overflow-x: auto; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.09); }
+.cour-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cour-table th, .cour-table td { text-align: start; padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.cour-table th { background: rgba(255, 255, 255, 0.04); color: #9fb3cd; font-size: 11.5px; font-weight: 700; }
+.cour-table tr:last-child td { border-bottom: 0; }
+
+.cour-empty {
+  padding: 22px 16px;
+  border-radius: 14px;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  color: #9fb3cd;
+  font-size: 13.5px;
+  text-align: center;
+}
+
+/* ── Sign-in ─────────────────────────────────────────────────────────────── */
+.cour-login-body { display: flex; align-items: center; justify-content: center; padding: 24px 14px; }
+.cour-login { width: 100%; max-width: 380px; }
+.cour-login-card {
+  padding: 22px 18px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.cour-login-card h1 { font-size: 20px; margin: 0 0 6px; color: #fff; text-align: center; }
+.cour-login-sub { margin: 0 0 16px; font-size: 13px; color: #9fb3cd; text-align: center; }
+.cour-form { display: flex; flex-direction: column; gap: 13px; }
+.cour-field { display: flex; flex-direction: column; gap: 6px; }
+.cour-field span { font-size: 12.5px; color: #c9d8e8; font-weight: 700; }
+.cour-field input {
+  font: inherit;
+  font-size: 16px;
+  padding: 13px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(4, 10, 22, 0.6);
+  color: #fff;
+}
+.cour-field input:focus { outline: 2px solid rgba(45, 212, 191, 0.55); outline-offset: 1px; }
+.cour-login-foot { margin: 14px 0 0; font-size: 12px; color: #9fb3cd; text-align: center; }
+
+@media (min-width: 640px) {
+  .cour-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cour-main { padding-top: 22px; }
+}

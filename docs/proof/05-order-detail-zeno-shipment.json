@@ -1,0 +1,269 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.staging.shipblu.com/api/v1/delivery-orders/205000/",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": 205000,
+      "customer": {
+        "id": 202126,
+        "phone": "01277889900",
+        "address": {
+          "id": 206139,
+          "zone": {
+            "id": 216,
+            "name": "Markaz Banha - مركز بنها",
+            "city": {
+              "id": 9,
+              "name": "Banha - بنها",
+              "governorate": {
+                "id": 5,
+                "deleted": null,
+                "name": "Qalyubia - القليوبية",
+                "code": "EGKB",
+                "max_order_age": 5,
+                "cod_deposit_delay": 0
+              }
+            }
+          },
+          "created": "2026-12-28T02:23:11.317826+02:00",
+          "modified": "2026-12-28T02:23:11.317839+02:00",
+          "nickname": "default",
+          "line_1": "٧ عمارات العبور، مدينة نصر",
+          "line_2": "القاهرة",
+          "line_3": null,
+          "what3words": null,
+          "zip_code": null,
+          "auto_zoned": false,
+          "latitude": null,
+          "longitude": null,
+          "google_maps_link": null,
+          "notes": null,
+          "zone_verified": null
+        },
+        "first_name": "منة الله",
+        "last_name": "حسن",
+        "full_name": "منة الله حسن",
+        "secondary_phone": null,
+        "blu_insights_category": null
+      },
+      "merchant": {
+        "id": 511,
+        "name": "ZENO",
+        "display_name": "ZENO",
+        "store_email": "tinytalesaii01@gmail.com",
+        "subscription": {
+          "id": 1,
+          "name": "Express"
+        },
+        "force_scan_package_size_barcode": false,
+        "print_package_slip_per_order": false,
+        "print_type": "standard",
+        "label_sort_by": "created",
+        "store_phone": "01229815132"
+      },
+      "pickup_point": {
+        "id": 512,
+        "address": {
+          "id": 206135,
+          "zone": {
+            "id": 216,
+            "name": "Markaz Banha - مركز بنها",
+            "city": {
+              "id": 9,
+              "name": "Banha - بنها",
+              "governorate": {
+                "id": 5,
+                "deleted": null,
+                "name": "Qalyubia - القليوبية",
+                "code": "EGKB",
+                "max_order_age": 5,
+                "cod_deposit_delay": 0
+              }
+            }
+          },
+          "created": "2026-12-28T02:18:41.802017+02:00",
+          "modified": "2026-12-28T02:18:41.802031+02:00",
+          "nickname": "default",
+          "line_1": "شارع الجمهورية، مبنى 12",
+          "line_2": "3",
+          "line_3": null,
+          "what3words": null,
+          "zip_code": null,
+          "auto_zoned": false,
+          "latitude": null,
+          "longitude": null,
+          "google_maps_link": null,
+          "notes": null,
+          "zone_verified": null
+        }
+      },
+      "return_point": {
+        "id": 437,
+        "address": {
+          "id": 206136,
+          "zone": {
+            "id": 216,
+            "name": "Markaz Banha - مركز بنها",
+            "city": {
+              "id": 9,
+              "name": "Banha - بنها",
+              "governorate": {
+                "id": 5,
+                "deleted": null,
+                "name": "Qalyubia - القليوبية",
+                "code": "EGKB",
+                "max_order_age": 5,
+                "cod_deposit_delay": 0
+              }
+            }
+          },
+          "created": "2026-12-28T02:18:41.814332+02:00",
+          "modified": "2026-12-28T02:18:41.814344+02:00",
+          "nickname": "default",
+          "line_1": "شارع الجمهورية، مبنى 12",
+          "line_2": "3",
+          "line_3": null,
+          "what3words": null,
+          "zip_code": null,
+          "auto_zoned": false,
+          "latitude": null,
+          "longitude": null,
+          "google_maps_link": null,
+          "notes": null,
+          "zone_verified": null
+        }
+      },
+      "packages": [
+        {
+          "package": {
+            "id": 226108,
+            "description": "S-259536-YUU",
+            "package_size": {
+              "id": 1,
+              "name": "Small Flyer (25x35cm)",
+              "short_code": "S-FLY",
+              "description": "Small Flyer (25x35cm)",
+              "unit_price": 3.99,
+              "type": "flyer"
+            },
+            "fragile": false
+          },
+          "package_location": {
+            "aisle_sign": "In Counter"
+          },
+          "sms_confirmation_code": "414499"
+        }
+      ],
+      "order_price": {
+        "id": 230820,
+        "subtotal": 102.15,
+        "vat": 14.3,
+        "postal_tax": 0.0,
+        "total": 116.45,
+        "price_breakdown_item": [
+          {
+            "id": 769597,
+            "description": "Base Fees (S-FLY)",
+            "value": 99.0,
+            "taxable": true
+          },
+          {
+            "id": 769598,
+            "description": "Cash Processing Fees",
+            "value": 3.15,
+            "taxable": true
+          },
+          {
+            "id": 769599,
+            "description": "whatsapp fees",
+            "value": 0.0,
+            "taxable": true
+          }
+        ],
+        "discount_breakdown_item": []
+      },
+      "tracking_events": [
+        {
+          "id": 927480,
+          "user": {
+            "id": 1411,
+            "first_name": "محمد",
+            "last_name": "فتحي",
+            "uid": "auth0|6b31aae0939b30b6ecd960b9",
+            "email": "tinytalesaii01@gmail.com",
+            "hr_id": null,
+            "use_whatsapp_relay": null
+          },
+          "current_warehouse": null,
+          "action_events": [],
+          "created": "2026-12-28T02:23:11.565973+02:00",
+          "modified": "2026-12-28T02:23:11.565987+02:00",
+          "status": "created",
+          "latitude": null,
+          "longitude": null,
+          "comment": null,
+          "customer_validation": null,
+          "customer_validation_source": null,
+          "merchant_rto_confirmed": null,
+          "order": 205000
+        }
+      ],
+      "outbound_warehouse": {
+        "id": 11,
+        "code": "MNF",
+        "name": "Monoufia"
+      },
+      "current_warehouse": null,
+      "service_level": {
+        "id": 4,
+        "name": "Next Day",
+        "short_code": "ND",
+        "description": "Same City Next Business Day"
+      },
+      "buy_and_try_product_in_order": [],
+      "visit_dates": [],
+      "is_paid": false,
+      "payment_method": null,
+      "is_buy_and_try": false,
+      "is_priority": false,
+      "created": "2026-12-28T02:23:11.340255+02:00",
+      "tracking_number": "1511213175691",
+      "dba": null,
+      "merchant_order_reference": null,
+      "order_notes": null,
+      "is_exchange": false,
+      "is_counter_dropoff": false,
+      "on_hold": null,
+      "number_of_packages": 1,
+      "is_customer_allowed_to_open_packages": false,
+      "cash_amount": 629.0,
+      "discount_code": null,
+      "declared_value": null,
+      "preferred_date": null,
+      "pickup_date": null,
+      "estimated_date": null,
+      "last_visit_date": null,
+      "status": "created",
+      "intermediate_warehouses": [
+        "MNF"
+      ],
+      "fulfillment_provider_metadata": null,
+      "delivery_attempts": 0,
+      "delivered_date": null,
+      "rto_requested": false,
+      "fod_apply": true,
+      "is_magic": false,
+      "is_on_demand": false,
+      "cod_liability_quickbooks_id": null,
+      "bluscore": {},
+      "buy_and_try_shipping_fees": 0.0,
+      "inbound_warehouse": 11,
+      "payable": 107388,
+      "preferred_window": []
+    }
+  }
+}

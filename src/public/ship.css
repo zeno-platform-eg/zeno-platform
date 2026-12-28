@@ -1,0 +1,169 @@
+/* ZENO Ship — its own system identity.
+ *
+ * Same design language as Seller (same type, same radii, same blue) and a
+ * different system at a glance: a top bar instead of a sidebar, and a teal
+ * accent Seller never uses. Nothing here styles the Seller workspace. */
+body.ship {
+  margin: 0;
+  background: #f4f7fb;
+  color: #0f1f33;
+  font-family: 'Cairo', 'Tajawal', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.ship-bar {
+  background: linear-gradient(90deg, #0a2342 0%, #0e3557 100%);
+  color: #fff;
+  border-bottom: 3px solid #0f766e;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.ship-bar-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+
+.ship-brand { display: flex; align-items: baseline; gap: 8px; }
+.ship-mark { font-weight: 800; letter-spacing: 0.14em; font-size: 15px; color: #fff; }
+.ship-word { font-weight: 800; font-size: 19px; color: #2dd4bf; letter-spacing: 0.02em; }
+.ship-word-ar { font-size: 12.5px; color: #9fd6d0; }
+
+.ship-nav { display: flex; gap: 6px; flex-wrap: wrap; margin-inline-start: auto; }
+.ship-nav-item {
+  color: #c9d8e8;
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+.ship-nav-item:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.ship-nav-item.is-active { background: #0f766e; color: #fff; }
+
+.ship-user { display: flex; align-items: center; gap: 10px; }
+.ship-user-name { font-size: 12.5px; color: #b7cade; }
+.ship-logout {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #e6eef7;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.ship-logout:hover { background: rgba(255, 255, 255, 0.1); }
+
+.ship-main { max-width: 1180px; margin: 0 auto; padding: 22px 20px 40px; }
+.ship-head h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: -0.01em; }
+.ship-head p { margin: 0 0 18px; color: #5b7089; font-size: 13.5px; }
+
+.ship-foot {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 18px 20px 30px;
+  color: #7b8ea4;
+  font-size: 12px;
+  border-top: 1px solid #e2e9f1;
+}
+
+@media (max-width: 720px) {
+  /* Every section, including the one you are on, visible without guessing.
+     Wrapping beats a scroller here: a scroller hides the active item. */
+  .ship-nav {
+    margin-inline-start: 0;
+    width: 100%;
+    overflow: visible;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-bottom: 2px;
+  }
+  .ship-nav-item {
+    white-space: nowrap;
+    flex: 0 0 auto;
+    font-size: 12.5px;
+    padding: 9px 11px;
+    border-radius: 10px;
+  }
+  .ship-user { margin-inline-start: auto; }
+  .ship-main { padding: 16px 12px 30px; }
+  .ship-head h1 { font-size: 20px; }
+}
+
+/* ── Courier portal sign-in, inside the merchant's couriers screen ───────── */
+.courier-login {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.courier-login-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.courier-login-head strong { font-size: 14.5px; color: #fff; }
+.courier-login-head .muted { font-size: 12px; }
+.courier-login-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.courier-login .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  justify-content: flex-start;
+}
+.courier-login p.muted { margin: 10px 0 0; font-size: 12px; line-height: 1.6; }
+
+@media (max-width: 720px) {
+  .courier-login-fields { grid-template-columns: 1fr; }
+}
+
+/* ── The transition log on a phone: each row becomes a labelled card, so no
+     value is left standing without the field it belongs to. ─────────────── */
+@media (max-width: 720px) {
+  .log-table { min-width: 0; width: 100%; }
+  .log-table thead { display: none; }
+  .log-table, .log-table tbody, .log-table tr, .log-table td { display: block; width: 100%; }
+  .log-table tr {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+  }
+  .log-table td {
+    border: 0;
+    padding: 5px 0;
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    font-size: 12.5px;
+  }
+  .log-table td::before {
+    content: attr(data-label);
+    color: #9fb3cd;
+    font-size: 11.5px;
+    flex: 0 0 auto;
+  }
+}
+
+/* Empty states on the dark field: a light panel here reads as a broken card. */
+.ship .empty {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  padding: 20px 16px;
+  color: #9fb3cd;
+  font-size: 13.5px;
+  text-align: center;
+}

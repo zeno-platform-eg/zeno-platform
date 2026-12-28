@@ -1,0 +1,51 @@
+/*
+ * The about page under the ZENO COSMIC UNIVERSE tokens.
+ *
+ * A preview skin: it keeps the page's own markup and copy exactly as they are
+ * and only re-points the colours, surfaces and radii at the design tokens, so
+ * what changes is the identity and nothing else.
+ */
+body.about-preview {
+  background: var(--z-bg);
+  color: var(--z-text);
+  font-family: var(--z-font-sans);
+}
+.about-preview .site-head { background: transparent; border-bottom: 1px solid var(--z-line); }
+.about-preview .site-head a, .about-preview .head-nav a { color: var(--z-text-soft); }
+.about-preview .head-brand, .about-preview .head-login { color: var(--z-text); }
+.about-preview .btn-primary { background: var(--z-brand); color: #fff; border-color: transparent; }
+.about-preview .btn-secondary, .about-preview .btn-ghost { border-color: var(--z-line-strong); color: var(--z-text); background: transparent; }
+.about-preview .section { padding-block: var(--z-space-7); }
+.about-preview .about-hero {
+  background: var(--z-sky), var(--z-bg);
+  border-bottom: 1px solid var(--z-line);
+}
+.about-preview .about-kicker,
+.about-preview .about-eyebrow,
+.about-preview .about-tagline { color: var(--z-accent); }
+.about-preview h1, .about-preview h2, .about-preview h3,
+.about-preview .about-h1, .about-preview .about-h2, .about-preview .about-h3 { color: var(--z-text); }
+.about-preview p, .about-preview .about-body, .about-preview .about-lead { color: var(--z-text-soft); }
+.about-preview .founder-name { color: var(--z-text); }
+.about-preview .founder-role { color: var(--z-accent); }
+.about-preview .founder-frame {
+  border: 1px solid var(--z-line-strong);
+  border-radius: var(--z-radius-cut);
+  overflow: hidden;
+  box-shadow: var(--z-shadow);
+  background: var(--z-surface);
+}
+.about-preview .offer-card, .about-preview .vision-card, .about-preview .why-card, .about-preview .about-card {
+  background: var(--z-surface);
+  border: 1px solid var(--z-line);
+  border-radius: var(--z-radius-lg);
+  color: var(--z-text);
+}
+.about-preview .offer-icon, .about-preview .why-icon { color: var(--z-accent); }
+.about-preview .offer-card h3, .about-preview .why-card h3 { color: var(--z-text); }
+.about-preview .founder-call { color: var(--z-accent); border: 1px solid var(--z-line-strong); border-radius: 999px; padding: 6px 14px; text-decoration: none; }
+.about-preview .about-contact { background: var(--z-surface-2); border-top: 1px solid var(--z-line); }
+.about-preview .site-foot, .about-preview footer { background: var(--z-bg-deep); border-top: 1px solid var(--z-line); color: var(--z-text-mute); }
+.about-preview .site-foot a, .about-preview footer a { color: var(--z-text-soft); }
+.about-preview .about-signature-ar { color: var(--z-text); }
+.about-preview .about-hero-actions .btn-primary { box-shadow: 0 10px 30px var(--z-glow); }

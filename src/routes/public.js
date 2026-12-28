@@ -1,0 +1,183 @@
+'use strict';
+/** Public pages. All data comes from /api/v1. */
+const express = require('express');
+const api = require('../core/internalApi');
+const http = require('../core/http');
+const views = require('../views/public');
+const errorView = require('../views/error');
+const page = require('./pageContext');
+
+const router = express.Router();
+
+router.get('/', async (req, res, next) => {
+  try {
+    const [brandRes, plansRes] = await Promise.all([api.get(req, '/api/v1/public/brand'), api.get(req, '/api/v1/plans')]);
+    res.type('html').send(
+      views.landing({
+        locale: req.locale,
+        brand: brandRes.body.brand,
+        plans: plansRes.body.plans
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/about', async (req, res, next) => {
+  try {
+    const brandRes = await api.get(req, '/api/v1/public/brand');
+    res.type('html').send(views.aboutPage({ locale: req.locale, brand: brandRes.body.brand }));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/pricing', async (req, res, next) => {
+  try {
+    const [brandRes, plansRes] = await Promise.all([api.get(req, '/api/v1/public/brand'), api.get(req, '/api/v1/plans')]);
+    res.type('html').send(views.pricing({ locale: req.locale, brand: brandRes.body.brand, plans: plansRes.body.plans }));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/register', async (req, res, next) => {
+  try {
+    const brandRes = await api.get(req, '/api/v1/public/brand');
+    const csrf = http.publicCsrf(req, res);
+    res.type('html').send(
+      views.registerPage({
+        locale: req.locale,
+        brand: brandRes.body.brand,
+        csrf,
+        values: { requested_system: req.query.system || '' }
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/register', async (req, res, next) => {
+  try {
+    if (!http.verifyPublicCsrf(req)) {
+      return errorView.send(res, 403, {
+        titleAr: 'طلب غير صالح',
+        titleEn: 'Invalid request',
+        messageAr: 'الصفحة انتهت صلاحيتها. أعد تحميلها وحاول تاني.',
+        messageEn: 'The page expired. Reload it and try again.'
+      });
+    }
+    const result = await api.post(req, '/api/v1/registrations', req.body);
+    if (result.status === 201) {
+      return res.redirect(
+        303,
+        `/register/success?ref=${encodeURIComponent(result.body.reference)}${result.body.status === 'approved' ? '&auto=1' : ''}&lang=${req.locale}`
+      );
+    }
+    if (result.status === 429) return http.tooMany(res, 60);
+    const brandRes = await api.get(req, '/api/v1/public/brand');
+    const csrf = http.publicCsrf(req, res);
+    return res.status(422).type('html').send(
+      views.registerPage({
+        locale: req.locale,
+        brand: brandRes.body.brand,
+        csrf,
+        errors: (result.body && result.body.error && result.body.error.fields) || {},
+        values: req.body
+      })
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/register/success', async (req, res, next) => {
+  try {
+    const brandRes = await api.get(req, '/api/v1/public/brand');
+    res.type('html').send(
+      views.registerSuccess({
+        locale: req.locale,
+        brand: brandRes.body.brand,
+        reference: String(req.query.ref || ''),
+        autoApproved: req.query.auto === '1'
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/set-password', async (req, res, next) => {
+  try {
+    const token = String(req.query.token || '');
+    const [brandRes, check] = await Promise.all([
+      api.get(req, '/api/v1/public/brand'),
+      api.get(req, '/api/v1/auth/setup-token', { query: { token } })
+    ]);
+    if (check.status !== 200) {
+      return errorView.send(res, 400, {
+        titleAr: 'رابط غير صالح',
+        titleEn: 'Invalid link',
+        messageAr: 'رابط التفعيل منتهي أو مستخدم. اطلب رابط جديد من فريق الدعم.',
+        messageEn: 'This setup link has expired or was already used. Ask support for a new one.'
+      });
+    }
+    const csrf = http.publicCsrf(req, res);
+    res.type('html').send(
+      views.setPasswordPage({ locale: req.locale, brand: brandRes.body.brand, csrf, token, email: check.body.email })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/set-password', async (req, res, next) => {
+  try {
+    if (!http.verifyPublicCsrf(req)) {
+      return errorView.send(res, 403, {
+        titleAr: 'طلب غير صالح',
+        titleEn: 'Invalid request',
+        messageAr: 'أعد تحميل الصفحة وحاول تاني.',
+        messageEn: 'Reload the page and try again.'
+      });
+    }
+    const brandRes = await api.get(req, '/api/v1/public/brand');
+    const result = await api.post(req, '/api/v1/auth/setup-password', {
+      token: req.body.token,
+      password: req.body.password,
+      password_confirm: req.body.password_confirm
+    });
+    if (result.status === 200) {
+      return res.type('html').send(views.setPasswordPage({ locale: req.locale, brand: brandRes.body.brand, token: '', done: true }));
+    }
+    if (result.status === 429) return http.tooMany(res, 60);
+    const csrf = http.publicCsrf(req, res);
+    const message = (result.body && result.body.error && result.body.error.message_ar) || 'تعذر تفعيل الحساب';
+    const messageEn = (result.body && result.body.error && result.body.error.message) || 'Could not activate the account';
+    return res.status(422).type('html').send(
+      views.setPasswordPage({
+        locale: req.locale,
+        brand: brandRes.body.brand,
+        csrf,
+        token: String(req.body.token || ''),
+        email: '',
+        error: req.locale === 'en' ? messageEn : message
+      })
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/health', async (req, res, next) => {
+  try {
+    const result = await api.get(req, '/api/v1/health');
+    res.status(result.status).json(result.body);
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;

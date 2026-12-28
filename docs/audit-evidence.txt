@@ -1,0 +1,173 @@
+# Evidence for the 19-prompt audit
+generated: 2026-12-28T00:11:28.448Z
+
+## 01 واجهة المتجر وتجربة التصفح — المتجر — 14/20
+  موجود  storefront page per store (by slug)
+  موجود  store name/logo/description
+  موجود  announcement bar managed by merchant
+  ناقص  categories + subcategories
+  موجود  product list page
+  موجود  instant search
+  ناقص  filters: price/brand/rating/availability
+  موجود  sort: price/best-selling/newest/rating
+  موجود  single product page
+  موجود  multiple images / gallery
+  موجود  specs/details
+  موجود  colour/size/quantity options
+  ناقص  related products
+  ناقص  similar products
+  ناقص  recently viewed
+  موجود  share product link
+  ناقص  contact links
+  موجود  responsive
+  موجود  404 and empty states
+  موجود  image optimisation
+
+## 02 السلة وإتمام الطلب — المتجر — 15/18
+  موجود  add / remove items
+  موجود  edit quantities
+  موجود  stock validation on checkout
+  موجود  guest cart
+  ناقص  saved cart for registered customer
+  موجود  coupons
+  موجود  shipping + discount + tax calculation
+  موجود  delivery address
+  موجود  shipping method choice
+  موجود  payment method choice
+  موجود  cash on delivery
+  ناقص  online payment gateway
+  موجود  order review before confirm
+  موجود  unique order number
+  موجود  duplicate order prevention
+  موجود  confirmation notification
+  موجود  price snapshot at purchase
+  ناقص  abandoned cart recovery
+
+## 03 حساب العميل — المتجر — 3/15
+  ناقص  customer registration/login
+  ناقص  password reset
+  موجود  profile data
+  ناقص  edit phone/email
+  ناقص  multiple addresses
+  ناقص  order history
+  ناقص  order detail
+  ناقص  order tracking
+  موجود  invoice download
+  ناقص  cancellation request
+  ناقص  return/exchange request
+  ناقص  wishlist
+  ناقص  notifications
+  موجود  product reviews
+  ناقص  marketing consent
+
+## 04 المفضلة والتقييمات والمقارنة والولاء — المتجر — 1/5
+  ناقص  wishlist storage
+  ناقص  price-drop alert
+  ناقص  product comparison
+  موجود  reviews
+  ناقص  loyalty points
+
+## 05 الموردون والمشتريات — Seller — 0/4
+  ناقص  suppliers table
+  ناقص  purchase orders
+  ناقص  supplier invoices
+  ناقص  supplier payments
+
+## 06 إدارة المخازن المتقدمة — Seller — 0/5
+  ناقص  warehouses table
+  ناقص  stock per warehouse
+  ناقص  stock transfers
+  ناقص  stock adjustment with reason
+  ناقص  inventory count
+
+## 07 نقاط البيع POS — Seller — 9/10
+  موجود  sale screen
+  موجود  barcode scan
+  موجود  hold / resume
+  موجود  payment methods
+  موجود  numbered invoice
+  موجود  receipt 80mm
+  موجود  returns from invoice
+  موجود  cash drawer open/close
+  موجود  cash in/out with reason
+  ناقص  offline mode
+
+## 08 التسويق والمحتوى وSEO — المتجر — 3/8
+  موجود  SEO fields per product
+  موجود  store SEO fields
+  ناقص  sitemap.xml
+  ناقص  robots.txt
+  ناقص  marketing campaigns
+  ناقص  blog / content pages
+  ناقص  newsletter
+  موجود  discount campaigns
+
+## 09 خدمة العملاء والدعم — المنصة — 2/4
+  ناقص  support tickets
+  ناقص  live chat
+  موجود  support access grants
+  موجود  notifications to tenant
+
+## 10 المحاسبة والضرائب والمصروفات — Seller — 2/6
+  ناقص  chart of accounts
+  ناقص  journal entries
+  ناقص  expenses
+  ناقص  tax rates
+  موجود  profit report from recorded cost
+  موجود  platform invoices (ZENO to merchant)
+
+## 11 مركز إعداد وربط شركات الشحن — الشحن — 0/6
+  ناقص  carrier registry
+  ناقص  carrier credentials storage
+  ناقص  carrier API client
+  ناقص  integration log
+  ناقص  webhook receiver with verification
+  ناقص  connection status shown
+
+## 12 مناطق الشحن والأسعار — الشحن — 3/4
+  موجود  shipping zones
+  موجود  zone fee by city
+  موجود  free shipping threshold
+  ناقص  weight-based pricing
+
+## 13 إدارة الشحنات والبوالص — الشحن — 3/5
+  موجود  shipments table
+  موجود  waybill number
+  ناقص  carrier assignment
+  موجود  shipment status
+  ناقص  waybill printing
+
+## 14 تتبع الشحنات وإدارة التوصيل — الشحن — 1/4
+  موجود  tracking number stored
+  ناقص  status timeline
+  ناقص  courier app / delivery agent screen
+  ناقص  public tracking page
+
+## 15 فشل التوصيل والاستلام والمرتجعات — الشحن — 1/4
+  ناقص  failed delivery reason
+  ناقص  return to origin
+  موجود  counter returns
+  ناقص  online order returns
+
+## 16 تحصيل COD والتسويات المالية للشحن — الشحن — 1/3
+  موجود  cod amount recorded per shipment
+  ناقص  carrier settlement
+  ناقص  cod reconciliation report
+
+## 17 مركز التحكم في الشحن داخل ZENO Control — المنصة — 0/3
+  ناقص  control shipping section
+  ناقص  carrier management from control
+  ناقص  shipping reports in control
+
+## 18 مركز الاختبار وضمان الجودة — المنصة — 3/4
+  موجود  automated test suite
+  موجود  test report file
+  ناقص  in-app QA centre screen
+  موجود  scenario tests (return, exchange, cod, webhook, stock race)
+
+## 19 لوحة متابعة جودة المتجر والتاجر — المنصة — 1/3
+  ناقص  store quality dashboard
+  موجود  merchant score / metrics
+  ناقص  alerts on failures
+
+TOTAL: 62/131 requirement checks present

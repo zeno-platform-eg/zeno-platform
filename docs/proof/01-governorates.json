@@ -1,0 +1,238 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.staging.shipblu.com/api/v1/governorates/",
+    "headers": {
+      "Authorization": "Api-Key ••••",
+      "content-type": null,
+      "Idempotency-Key": null
+    },
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Date": "Mon, 28 Dec 2026 00:22:07 GMT",
+      "Content-Type": "application/json",
+      "Server": "nginx/1.25.2"
+    },
+    "body": [
+      {
+        "id": 1,
+        "deleted": null,
+        "name": "Cairo - القاهرة",
+        "code": "EGC",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 2,
+        "deleted": null,
+        "name": "Alexandria - الاسكندرية",
+        "code": "EGALX",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 3,
+        "deleted": null,
+        "name": "North Coast - الساحل الشمالي",
+        "code": "EGSHL",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 4,
+        "deleted": null,
+        "name": "Al-Dakahlia - الدقهلية",
+        "code": "EGDK",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 5,
+        "deleted": null,
+        "name": "Qalyubia - القليوبية",
+        "code": "EGKB",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 6,
+        "deleted": null,
+        "name": "Monoufia - المنوفية",
+        "code": "EGMNF",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 7,
+        "deleted": null,
+        "name": "El Gharbia - الغربية",
+        "code": "EGGH",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 8,
+        "deleted": null,
+        "name": "Al-Beheira - البحيرة",
+        "code": "EGBH",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 9,
+        "deleted": null,
+        "name": "Kafr El Sheikh - كفر الشيخ",
+        "code": "EGKFS",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 10,
+        "deleted": null,
+        "name": "Assiut - أسيوط",
+        "code": "EGAST",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 11,
+        "deleted": null,
+        "name": "Fayoum - الفيوم",
+        "code": "EGFYM",
+        "max_order_age": 7,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 12,
+        "deleted": null,
+        "name": "Beni Suef - بني سويف",
+        "code": "EGBNS",
+        "max_order_age": 7,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 13,
+        "deleted": null,
+        "name": "Ismailiya - الاسماعيلية",
+        "code": "EGIS",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 14,
+        "deleted": null,
+        "name": "Suez - السويس",
+        "code": "EGSUZ",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 16,
+        "deleted": null,
+        "name": "Giza - الجيزة",
+        "code": "EGGZ",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 17,
+        "deleted": null,
+        "name": "Damietta - دمياط",
+        "code": "EGDT",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 18,
+        "deleted": null,
+        "name": "Portsaid - بورسعيد",
+        "code": "EGPTS",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 19,
+        "deleted": null,
+        "name": "Sharkia - الشرقية",
+        "code": "EGSHR",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 20,
+        "deleted": null,
+        "name": "NOGOV",
+        "code": null,
+        "max_order_age": 0,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 21,
+        "deleted": null,
+        "name": "Minya - المنيا",
+        "code": "EGMN",
+        "max_order_age": 10,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 22,
+        "deleted": null,
+        "name": "Suhaj - سوهاج",
+        "code": "EGSHG",
+        "max_order_age": 10,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 23,
+        "deleted": null,
+        "name": "Qena - قنا",
+        "code": "EGKN",
+        "max_order_age": 10,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 24,
+        "deleted": null,
+        "name": "Luxor - الأقصر",
+        "code": "EGLX",
+        "max_order_age": 10,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 25,
+        "deleted": null,
+        "name": "Aswan - أسوان",
+        "code": "EGASW",
+        "max_order_age": 10,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 26,
+        "deleted": null,
+        "name": "Hurghada - الغردقة",
+        "code": "EGHGD",
+        "max_order_age": 10,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 27,
+        "deleted": null,
+        "name": "New Valley - الوادي الجديد",
+        "code": "EGNV",
+        "max_order_age": 10,
+        "cod_deposit_delay": 0
+      },
+      {
+        "id": 28,
+        "deleted": null,
+        "name": "Marsa Matruh - مرسي مطروح",
+        "code": "EGMM",
+        "max_order_age": 5,
+        "cod_deposit_delay": 0
+      }
+    ]
+  }
+}

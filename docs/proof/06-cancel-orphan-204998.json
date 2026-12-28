@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://api.staging.shipblu.com/api/v1/tracking/",
+    "body": [
+      {
+        "order": 204998,
+        "status": "cancelled"
+      }
+    ]
+  },
+  "response": {
+    "status": 400,
+    "body": [
+      {
+        "non_field_errors": [
+          "Your zone is currently uncovered. Please, contact support!"
+        ]
+      }
+    ]
+  }
+}
