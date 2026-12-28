@@ -1808,7 +1808,7 @@ INSERT INTO platform_settings (key, value, updated_at, updated_by) VALUES ('secu
 INSERT INTO platform_settings (key, value, updated_at, updated_by) VALUES ('security.mfa_required_platform', 'false', '2026-12-27T00:00:00.000Z', NULL) ON CONFLICT DO NOTHING;
 INSERT INTO platform_settings (key, value, updated_at, updated_by) VALUES ('currency.primary', '"EGP"', '2026-12-27T00:00:00.000Z', NULL) ON CONFLICT DO NOTHING;
 INSERT INTO platform_settings (key, value, updated_at, updated_by) VALUES ('locale.default', '"ar"', '2026-12-27T00:00:00.000Z', NULL) ON CONFLICT DO NOTHING;
-INSERT INTO platform_settings (key, value, updated_at, updated_by) VALUES ('trial.auto_activate', 'true', '2026-12-28T17:44:42.236Z', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO platform_settings (key, value, updated_at, updated_by) VALUES ('trial.auto_activate', 'false', '2026-12-29T00:09:00.000Z', NULL) ON CONFLICT DO NOTHING;
 INSERT INTO platform_settings (key, value, updated_at, updated_by) VALUES ('security.self_serve_password_reset', 'false', '2026-12-27T22:00:00.000Z', NULL) ON CONFLICT DO NOTHING;
 INSERT INTO platform_settings (key, value, updated_at, updated_by) VALUES ('trial_reminder_days', '3', '2026-12-28 15:13:16', NULL) ON CONFLICT DO NOTHING;
 

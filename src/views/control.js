@@ -259,7 +259,7 @@ function registrations(ctx, { rows, total, page: current, pages, status, q, coun
     ],
     rows: rows.map((r) => [
       `<span class="mono">${esc(r.reference)}</span>`,
-      `<strong>${esc(r.company_name)}</strong><br><span class="muted">${esc(r.full_name)} · ${esc(r.email)}</span>`,
+      `<strong>${esc(r.company_name)}</strong>${r.review_note && String(r.review_note).startsWith('بيانات تجريبية') ? ` <span class="badge badge-warn">${esc(bi(locale, 'بيانات تجريبية', 'Demo data'))}</span>` : ''}<br><span class="muted">${esc(r.full_name)} · ${esc(r.email)}</span>`,
       esc(systemLabel(locale, r.requested_system)),
       esc(r.city),
       esc(date(r.created_at, locale)),
@@ -406,7 +406,7 @@ function tenants(ctx, { rows, total, page: current, pages, status, q, filters = 
       { label: '', align: 'end' }
     ],
     rows: rows.map((r) => [
-      `<strong>${esc(r.name)}</strong><br><span class="muted mono">${esc(r.slug)}</span>`,
+      `<strong>${esc(r.name)}</strong>${r.notes === 'demo' ? ` <span class="badge badge-warn">${esc(bi(locale, 'بيانات تجريبية', 'Demo data'))}</span>` : ''}<br><span class="muted mono">${esc(r.slug)}</span>`,
       `${esc(r.owner_name || '—')}<br><span class="muted">${esc(r.owner_email || '')}</span>`,
       `${esc(locale === 'en' ? r.plan_name_en || '—' : r.plan_name_ar || '—')}`,
       `${badge(locale, r.status)} ${r.sub_status ? badge(locale, r.sub_status) : ''}`,
@@ -883,7 +883,7 @@ function settingsPage(ctx, { settings, errors = {} }) {
           { value: 'true', label: bi(locale, 'نعم — الحساب يتفعل فوراً بتجربة', 'Yes — the account activates with a trial') },
           { value: 'false', label: bi(locale, 'لا — كل طلب يتراجع يدوياً', 'No — every request is reviewed manually') }
         ],
-        hint: bi(locale, 'المراجعة اليدوية تبقى للباقات المدفوعة.', 'Manual review then applies to paid packages only.'),
+        hint: bi(locale, 'مقفول: كل طلب جديد يستنى موافقتك في طلبات التسجيل، ومفيش حساب بيتفتح لوحده.', 'Off: every new request waits in the review queue for your approval, and no account opens by itself.'),
         locale
       })}
       ${field({ name: 'trial_default_days', label: bi(locale, 'مدة التجربة الافتراضية (أيام)', 'Default trial length (days)'), type: 'number', value: val('trial.default_days'), locale })}

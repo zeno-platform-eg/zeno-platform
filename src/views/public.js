@@ -326,11 +326,11 @@ function aboutPage({ locale, brand }) {
 <section class="section about-founder">
   <div class="wrap about-founder-inner">
     <div class="founder-frame">
-      <img src="/brand/founder.png" alt="${attr(bi(locale, 'باشمهندس محمد فتحي — مؤسس زينو', 'Eng. Mohamed Fathey — founder of ZENO'))}" width="720" height="960" loading="lazy" decoding="async">
+      <img src="/brand/founder.png" alt="The Developer Mohamed Fathy — founder of ZENO" width="720" height="960" loading="lazy" decoding="async">
     </div>
     <div class="founder-copy">
-      <h2 class="about-h2">${esc(bi(locale, 'قيادة المنصة', 'Leading the platform'))}</h2>
-      <p class="founder-name" dir="${locale === 'en' ? 'ltr' : 'rtl'}">${esc(bi(locale, 'باشمهندس محمد فتحي', 'Eng. Mohamed Fathey'))}</p>
+      <h2 class="about-h2">Platform Leadership</h2>
+      <p class="founder-name" dir="ltr">The Developer Mohamed Fathy</p>
       <p class="founder-role" dir="ltr">Founder &amp; CEO – ZENO</p>
       <p class="about-body">${esc(bi(locale,
         'يقود باشمهندس محمد فتحي رؤية المنصة وتطويرها: تحديد ما يحتاجه السوق فعلاً، وبناء نظام واحد يربط المتجر والبيع والشحن في تجربة واحدة. توجه المنصة يقوم على أدوات عملية يستخدمها صاحب العمل كل يوم، وبيانات تعود إليه هو.',

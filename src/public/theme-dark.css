@@ -1333,15 +1333,15 @@ body.page-landing .sys-row { padding: 20px 0; gap: 16px; }
   box-sizing: border-box;
   background: conic-gradient(
     from var(--zeno-run-angle),
-    rgba(103, 232, 249, 0) 0deg,
-    rgba(103, 232, 249, 0) 232deg,
-    rgba(103, 232, 249, .10) 252deg,
-    rgba(125, 218, 255, .38) 282deg,
-    rgba(150, 235, 255, .72) 312deg,
-    rgba(210, 248, 255, .95) 338deg,
-    rgba(240, 253, 255, 1) 350deg,
-    rgba(103, 232, 249, 0) 356deg,
-    rgba(103, 232, 249, 0) 360deg
+    rgba(56, 189, 248, 0) 0deg,
+    rgba(56, 189, 248, 0) 232deg,
+    rgba(56, 189, 248, .10) 252deg,
+    rgba(56, 189, 248, .42) 282deg,
+    rgba(125, 211, 252, .78) 312deg,
+    rgba(186, 230, 253, .95) 338deg,
+    rgba(224, 242, 254, 1) 350deg,
+    rgba(56, 189, 248, 0) 356deg,
+    rgba(56, 189, 248, 0) 360deg
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -1413,3 +1413,110 @@ body.page-landing .sys-row { padding: 20px 0; gap: 16px; }
 .incoming-form { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 .incoming-carrier { height: 32px; padding-inline: 8px; border-radius: 8px; border: 1px solid rgba(126, 168, 240, .28); background: rgba(255, 255, 255, .04); color: inherit; font: inherit; font-size: 12px; }
 .incoming-form .btn { white-space: nowrap; }
+
+/* ── The light: blue, and it sparkles like a star ──────────────────────────
+ * The travelling light on the buttons that matter was white, which read as a
+ * plain shine. It is blue now — the platform's own blue, with a bright head
+ * that turns a little faster — and a small four-point spark twinkles on the
+ * ring on its own beat, so the light looks alive without ever getting loud.
+ * Only the buttons that carry an action wear it; everything else stays still.
+ */
+@property --zeno-spark-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+
+body.public .btn-primary,
+body.shell .btn-primary,
+.head-nav .btn-primary,
+body.page-landing .hero-cta .btn-primary {
+  position: relative;
+  isolation: isolate;
+}
+
+body.public .btn-primary::before,
+body.shell .btn-primary::before,
+.head-nav .btn-primary::before,
+body.page-landing .hero-cta .btn-primary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--zeno-spark-angle),
+    rgba(56, 189, 248, 0) 0deg,
+    rgba(56, 189, 248, 0) 168deg,
+    rgba(56, 189, 248, .45) 214deg,
+    rgba(125, 211, 252, .90) 238deg,
+    rgba(224, 242, 254, 1) 244deg,
+    rgba(125, 211, 252, .90) 250deg,
+    rgba(56, 189, 248, .42) 288deg,
+    rgba(56, 189, 248, 0) 330deg,
+    rgba(56, 189, 248, 0) 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: zeno-spark-turn 3.2s linear infinite, zeno-spark-breathe 2.4s ease-in-out infinite;
+}
+@keyframes zeno-spark-turn { to { --zeno-spark-angle: 360deg; } }
+@keyframes zeno-spark-breathe { 0%, 100% { opacity: .62; } 50% { opacity: 1; } }
+
+/* One four-point spark sitting on the ring, twinkling on its own faster beat. */
+body.public .btn-primary::after,
+body.shell .btn-primary::after,
+.head-nav .btn-primary::after,
+body.page-landing .hero-cta .btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: 3;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 0, rgba(255, 255, 255, .95) 0 1px, rgba(125, 211, 252, .55) 1.6px, rgba(125, 211, 252, 0) 3.2px),
+    linear-gradient(90deg, rgba(186, 230, 253, 0) 46%, rgba(186, 230, 253, .85) 50%, rgba(186, 230, 253, 0) 54%) 50% 0 / 11px 11px no-repeat,
+    linear-gradient(0deg, rgba(186, 230, 253, 0) 46%, rgba(186, 230, 253, .85) 50%, rgba(186, 230, 253, 0) 54%) 50% 0 / 11px 11px no-repeat;
+  animation: zeno-spark-twinkle 2s ease-in-out infinite;
+}
+@keyframes zeno-spark-twinkle {
+  0%, 100% { opacity: 0; transform: scale(.55); }
+  42% { opacity: 1; transform: scale(1); }
+  62% { opacity: .75; transform: scale(.9); }
+}
+
+/* The bell in the sidebar: a blue spark on the icon, not a white halo. */
+.nav-item[href$="/notifications"] .nav-icon,
+.nav-item[href*="/notifications"] .nav-icon {
+  position: relative;
+  color: #7dd3fc;
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, .45));
+}
+.nav-item[href$="/notifications"] .nav-icon::after,
+.nav-item[href*="/notifications"] .nav-icon::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: -3px;
+  inset-block-start: -3px;
+  width: 6px;
+  height: 6px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, #e0f2fe 0 1px, rgba(56, 189, 248, .5) 1.6px, rgba(56, 189, 248, 0) 3px),
+    linear-gradient(90deg, rgba(186, 230, 253, 0) 44%, rgba(186, 230, 253, .9) 50%, rgba(186, 230, 253, 0) 56%),
+    linear-gradient(0deg, rgba(186, 230, 253, 0) 44%, rgba(186, 230, 253, .9) 50%, rgba(186, 230, 253, 0) 56%);
+  animation: zeno-spark-twinkle 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.public .btn-primary::before,
+  body.shell .btn-primary::before,
+  .head-nav .btn-primary::before,
+  body.page-landing .hero-cta .btn-primary::before,
+  body.public .btn-primary::after,
+  body.shell .btn-primary::after,
+  .head-nav .btn-primary::after,
+  body.page-landing .hero-cta .btn-primary::after,
+  .nav-item[href$="/notifications"] .nav-icon::after { animation: none; }
+}

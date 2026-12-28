@@ -8,14 +8,15 @@
     "node": ">=22.5.0"
   },
   "scripts": {
-    "start": "node scripts/setup-founder.js && (node scripts/seed-demo.js || true) && (node scripts/backfill-modules.js || true) && (node scripts/seed-showcase.js || true) && (node scripts/seed-shipping.js || true) && (node scripts/link-ship-merchants.js || true) && node src/server.js",
+    "start": "node scripts/setup-founder.js && (node scripts/backfill-modules.js || true) && (node scripts/link-ship-merchants.js || true) && node src/server.js",
     "dev": "node --watch src/server.js",
     "migrate": "node src/db/migrate.js",
     "setup:founder": "node scripts/setup-founder.js",
     "jobs:reconcile": "node scripts/reconcile.js",
     "test": "node tests/run.js",
     "seed:demo": "node scripts/seed-demo.js",
-    "seed:store": "node scripts/seed-store.js"
+    "seed:store": "node scripts/seed-store.js",
+    "seed:demo:all": "node scripts/seed-demo.js && node scripts/seed-showcase.js && node scripts/seed-shipping.js"
   },
   "dependencies": {
     "bwip-js": "^4.11.4",

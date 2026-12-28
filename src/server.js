@@ -66,6 +66,14 @@ function createApp({ migrateOnBoot = true } = {}) {
     const file = path.join(__dirname, 'public', clean);
     const gz = `${file}.gz`;
     if (!fs.existsSync(gz)) return next();
+    // A stylesheet edited after its compressed copy was made would be served
+    // stale forever, and a stale stylesheet looks like a change that never
+    // shipped. The plain file wins whenever it is newer.
+    try {
+      if (fs.statSync(file).mtimeMs > fs.statSync(gz).mtimeMs) return next();
+    } catch (_) {
+      return next();
+    }
     res.setHeader('content-encoding', 'gzip');
     res.setHeader('vary', 'Accept-Encoding');
     res.setHeader('content-type', file.endsWith('.css') ? 'text/css; charset=utf-8' : file.endsWith('.js') ? 'application/javascript; charset=utf-8' : file.endsWith('.svg') ? 'image/svg+xml' : 'application/json');

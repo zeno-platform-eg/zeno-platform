@@ -190,15 +190,15 @@ body.hp {
   content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 2px;
   background: conic-gradient(from var(--hp-ring-angle),
     transparent 0deg 186deg,
-    #8fd0ff 250deg,
-    #ffffff 296deg,
-    #8fd0ff 336deg,
+    #38bdf8 250deg,
+    #bae6fd 296deg,
+    #38bdf8 336deg,
     transparent 360deg);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  animation: hp-ring-turn 4.5s linear infinite;
+  animation: hp-ring-turn 3.2s linear infinite;
   pointer-events: none;
 }
 @keyframes hp-ring-turn { to { --hp-ring-angle: 360deg; } }
@@ -215,15 +215,15 @@ body.hp {
   content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 2px;
   background: conic-gradient(from var(--hp-ring-angle),
     transparent 0deg 186deg,
-    #ffffff 250deg,
-    #eaf9ff 296deg,
-    #ffffff 336deg,
+    #38bdf8 250deg,
+    #bae6fd 296deg,
+    #38bdf8 336deg,
     transparent 360deg);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  animation: hp-ring-turn 4.5s linear infinite;
+  animation: hp-ring-turn 3.2s linear infinite;
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) { .hp-btn-accent::before { animation: none; } }

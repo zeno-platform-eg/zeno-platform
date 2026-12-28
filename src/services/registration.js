@@ -124,13 +124,15 @@ async function submit(input, { req, locale = 'ar' } = {}) {
     });
   }
 
-  // Founder decision (27 Dec): a trial activates automatically on registration so
-  // the Founder is not a bottleneck. Manual review is for paid packages only.
-  // `registration.auto_approve` still auto-approves everything when enabled.
-  // Managed activation: nothing switches on by itself. A registration waits in
-  // the review queue until a person decides. The auto-activate switch still
-  // exists for the Founder to turn on deliberately, but it is off unless he
-  // turns it on.
+  // Nothing switches on by itself. A registration waits in طلبات التسجيل until
+  // the Founder approves it, and he approves it from the review screen with the
+  // store's own details.
+  //
+  // The two automatic switches below exist only so he can deliberately turn
+  // automatic activation back on; they are off in the shipped data (migration
+  // 047) and off in the baseline, so an untouched platform never creates an
+  // approved tenant on its own. If he does turn one on, the approval is written
+  // to the audit log as an automatic one, so it is never silent.
   const trialAuto = settings.get('trial.auto_activate', false) && settings.get('trial.enabled', true);
   if (trialAuto || settings.get('registration.auto_approve', false)) {
     await approve({
@@ -138,6 +140,12 @@ async function submit(input, { req, locale = 'ar' } = {}) {
       actor: null,
       req,
       options: trialAuto && !settings.get('registration.auto_approve', false) ? { trial: { mode: 'default' } } : {}
+    });
+    audit.log(req, {
+      action: 'registration.auto_approved',
+      entityType: 'registration_request',
+      entityId: id,
+      meta: { reference: ref, switch: trialAuto ? 'trial.auto_activate' : 'registration.auto_approve' }
     });
     return { ok: true, reference: ref, requestId: id, autoApproved: true, autoTrial: trialAuto };
   }
