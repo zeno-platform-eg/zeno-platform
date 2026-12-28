@@ -106,7 +106,8 @@ function seedShop(tenant, products) {
     const id = `cus_demo_${tenant.slug.replace(/[^a-z0-9]/g, '')}_${index + 1}`;
     db.run(
       `INSERT INTO store_customers (id, tenant_id, email, full_name, phone, orders_count, total_spent, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)
+       ON CONFLICT (tenant_id, email) DO UPDATE SET full_name = excluded.full_name, phone = excluded.phone, updated_at = excluded.updated_at`,
       [id, tenant.id, customer.email, customer.name, customer.phone, iso(14 - index, 10), now]
     );
     customerIds.push(id);
