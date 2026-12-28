@@ -246,4 +246,35 @@ async function describeAndPrice({ name, cost = null, category = '', storeName = 
   return { text: description, description, prices, note: parsed && parsed.note ? plain(String(parsed.note)) : '', model: answer.model };
 }
 
-module.exports = { available, apiKeyPath: KEY_FILE, modelCandidates, resolveModel, generate, describeProduct, suggestReply, summarizeSales, describeAndPrice, plain };
+/** 5) The shipping desk's daily decision summary, from the desk's own numbers. */
+async function shipDecisions({ figures = {}, company = '', locale = 'ar' }) {
+  const lines = [
+    locale === 'en' ? 'Write the shipping desk manager a short morning note on what needs a decision today.' : 'اكتب لمدير مكتب الشحن ملاحظة قصيرة عن اللي محتاج قرار النهاردة.',
+    company ? (locale === 'en' ? `Company: ${company}` : `الشركة: ${company}`) : '',
+    `${locale === 'en' ? 'Today\'s figures' : 'أرقام النهاردة'}: ${JSON.stringify(figures)}`,
+    locale === 'en'
+      ? 'Order it by what costs money if it waits: late parcels, returns waiting on a decision, then cash-on-delivery not yet collected. Name the number in each line. Never invent a figure that is not in the numbers.'
+      : 'رتّبها باللي بيكلّف فلوس لو استنى: الشحنات المتأخرة، بعدها المرتجعات اللي مستنية قرار، بعدها التحصيل النقدي اللي لسه ما اتقبضش. اذكر الرقم في كل سطر. ما تخترعش أي رقم مش موجود في الأرقام.',
+    locale === 'ar' ? ARABIC : ''
+  ].filter(Boolean);
+  const answer = await generate(lines.join('\n'), { system: locale === 'en' ? '' : ARABIC, maxOutputTokens: 700 });
+  return { ...answer, text: plain(answer.text) };
+}
+
+/** 6) A ready reply to a merchant's enquiry, from his own statement. */
+async function merchantReply({ message, merchant = '', facts = {}, locale = 'ar' }) {
+  const lines = [
+    locale === 'en' ? 'Draft a reply the shipping company can send to this merchant.' : 'اكتب رد شركة الشحن تقدر تبعته للتاجر ده.',
+    merchant ? (locale === 'en' ? `Merchant: ${merchant}` : `التاجر: ${merchant}`) : '',
+    locale === 'en' ? `His enquiry: ${message}` : `استفساره: ${message}`,
+    `${locale === 'en' ? 'His account facts' : 'أرقام حسابه'}: ${JSON.stringify(facts)}`,
+    locale === 'en'
+      ? 'Answer with what the facts support, in two or three sentences, and say plainly when a fact is not available yet. Never promise money or a date the facts do not carry.'
+      : 'رد باللي الأرقام بتدعمه، في سطرين أو تلاتة، وقول بصراحة لو فيه رقم لسه مش متاح. ما توعدش بفلوس أو ميعاد مش موجود في الأرقام.',
+    locale === 'ar' ? ARABIC : ''
+  ].filter(Boolean);
+  const answer = await generate(lines.join('\n'), { system: locale === 'en' ? '' : ARABIC });
+  return { ...answer, text: plain(answer.text) };
+}
+
+module.exports = { available, apiKeyPath: KEY_FILE, modelCandidates, resolveModel, generate, describeProduct, suggestReply, summarizeSales, describeAndPrice, shipDecisions, merchantReply, plain };
