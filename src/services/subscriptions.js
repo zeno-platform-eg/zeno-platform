@@ -182,8 +182,7 @@ function reconcile(now = new Date()) {
       tenantId: sub.tenant_id,
       templateKey: 'trial.expired',
       locale: 'ar',
-      vars: { company: tenant ? tenant.name : '' },
-      email: true
+      vars: { company: tenant ? tenant.name : '' }
     });
     results.push({ subscriptionId: sub.id, event: 'trial.expired', tenantId: sub.tenant_id });
   }
@@ -362,6 +361,44 @@ function applyDuePlanChanges(now = new Date()) {
   return due.length;
 }
 
+/**
+ * The owner's own lever: add days to whatever this tenant is running on, and
+ * unlock it on the spot. No payment provider is involved anywhere in this path.
+ */
+function extendDays({ tenantId, days, actorId = null, note = null }) {
+  const add = Math.round(Number(days));
+  if (!isFinite(add) || add === 0) throw new Error('Pick a number of days');
+  const sub = currentForTenant(tenantId);
+  if (!sub) throw new Error('No subscription');
+  const now = Date.now();
+  const onTrial = sub.status !== 'active';
+  const currentEnd = new Date((onTrial ? sub.trial_ends_at : sub.current_period_end) || now).getTime();
+  const base = Math.max(isFinite(currentEnd) ? currentEnd : now, now);
+  const newEnd = new Date(base + add * 86400_000).toISOString();
+  const iso = new Date().toISOString();
+  if (onTrial) {
+    db.run("UPDATE subscriptions SET status = 'trial', trial_ends_at = ?, updated_at = ? WHERE id = ?", [newEnd, iso, sub.id]);
+  } else {
+    db.run('UPDATE subscriptions SET current_period_end = ?, updated_at = ? WHERE id = ?', [newEnd, iso, sub.id]);
+  }
+  // An account that closed itself opens again the moment time is added.
+  const tenant = db.get('SELECT * FROM tenants WHERE id = ?', [tenantId]);
+  if (tenant && tenant.status !== 'active') {
+    db.run("UPDATE tenants SET status = 'active', suspended_at = NULL, updated_at = ? WHERE id = ?", [iso, tenantId]);
+  }
+  recordEvent({
+    subscriptionId: sub.id,
+    tenantId,
+    event: 'subscription.extended',
+    fromStatus: sub.status,
+    toStatus: onTrial ? 'trial' : 'active',
+    actorId,
+    note,
+    meta: { days: add, newEnd }
+  });
+  return { newEnd, status: onTrial ? 'trial' : 'active' };
+}
+
 module.exports = {
   PLAN_MODULES_BY_CODE,
   PLAN_MODULES_BY_SYSTEM,
@@ -371,7 +408,7 @@ module.exports = {
   currentForTenant,
   eventsFor,
   createForTenant,
-  extendTrial,
+  extendTrial, extendDays,
   reconcile,
   daysLeft,
   entitlements,
