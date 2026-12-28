@@ -3,7 +3,7 @@
 /** The founder's name, with his title, from one place. English on every page. */
 const FOUNDER_NAME = require('../config').brand.founderName || 'Programmer Mohamed Fathy';
 /** Public pages: landing, pricing, registration, account setup, sign-in, errors. */
-const { esc, attr, publicPage, logo, lockup, lockupStack, field, money, badge, founderLine } = require('./layout');
+const { esc, attr, publicPage, logo, lockup, lockupStack, field, money, badge, founderLine, tenantIcon, hexOr } = require('./layout');
 const { t, bi, systemLabel } = require('../core/i18n');
 
 function head({ locale, brand }) {
@@ -16,7 +16,7 @@ function head({ locale, brand }) {
       <a href="/about?lang=${locale}">${esc(bi(locale, 'من نحن', 'About'))}</a>
       <a href="/register?lang=${locale}">${esc(bi(locale, 'تسجيل', 'Register'))}</a>
       <a class="btn btn-primary btn-sm" href="/register?lang=${locale}">${esc(bi(locale, 'ابدأ الآن', 'Start now'))}</a>
-      <a class="head-login" href="/app/login?lang=${locale}">${esc(bi(locale, 'دخول', 'Sign in'))}</a>
+      <a class="head-login" href="/app/login?lang=${locale}">${esc(bi(locale, 'دخول العميل', 'Client sign-in'))}</a>
     </nav>
   </div>
 </header>`;
@@ -505,22 +505,81 @@ function setPasswordPage({ locale, brand, token, error = '', done = false, email
   return publicPage({ locale, title: bi(locale, 'تفعيل الحساب', 'Activate account'), brand, body });
 }
 
-function loginPage({ locale, brand, surface = 'app', next = '', error = '', email = '', csrf = '' }) {
+/**
+ * The other two things a visitor can do here, next to signing in: become a
+ * client (a request that waits for the owner's approval), or look up a system
+ * by the link he was given.
+ */
+function clientExtras(locale, lookup) {
+  const statusWord = (status) => {
+    const words = {
+      active: bi(locale, 'شغال', 'Running'),
+      trial: bi(locale, 'تجربة', 'Trial'),
+      past_due: bi(locale, 'متأخر السداد', 'Payment overdue'),
+      suspended: bi(locale, 'موقوف', 'Suspended'),
+      expired: bi(locale, 'منتهي', 'Ended'),
+      cancelled: bi(locale, 'ملغي', 'Cancelled'),
+      none: bi(locale, 'من غير اشتراك', 'No subscription')
+    };
+    return words[status] || status;
+  };
+  let lookupBody = `<form method="get" action="/app/lookup">
+      <label class="field">
+        <span class="field-label">${esc(bi(locale, 'لينك نظامك', 'Your system link'))}</span>
+        <input type="text" name="link" value="${attr(lookup ? lookup.link : '')}" placeholder="https://" dir="ltr" required>
+      </label>
+      <div class="form-actions"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'اعرض النظام', 'Look it up'))}</button></div>
+    </form>`;
+  if (lookup && lookup.found) {
+    lookupBody = `<div class="detail-grid">
+        <div class="detail"><span>${esc(bi(locale, 'النظام', 'System'))}</span><strong>${esc(lookup.name)}</strong></div>
+        <div class="detail"><span>${esc(bi(locale, 'الباقة', 'Plan'))}</span><strong>${esc((locale === 'en' ? lookup.planEn : lookup.planAr) || '—')}</strong></div>
+        <div class="detail"><span>${esc(bi(locale, 'الحالة', 'Status'))}</span><strong>${esc(statusWord(lookup.status))}</strong></div>
+      </div>
+      <p class="muted">${esc(bi(locale, 'ده النظام اللي اللينك بيوصله. الدخول عليه من نفس اللينك.', 'That is the system the link leads to. Sign-in happens on that link itself.'))}</p>`;
+  } else if (lookup) {
+    lookupBody = `<div class="alert alert-warn">${esc(bi(locale, 'اللينك ده مش بيوصل لنظام عندنا. راجع اللينك اللي وصلك.', 'That link does not lead to a system here. Check the link you were given.'))}</div>
+    <form method="get" action="/app/lookup">
+      <label class="field">
+        <span class="field-label">${esc(bi(locale, 'لينك نظامك', 'Your system link'))}</span>
+        <input type="text" name="link" value="${attr(lookup.link || '')}" placeholder="https://" dir="ltr" required>
+      </label>
+      <div class="form-actions"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'اعرض النظام', 'Look it up'))}</button></div>
+    </form>`;
+  }
+  return `<section class="client-doors">
+  <div class="client-door">
+    <h2>${esc(bi(locale, 'عميل جديد؟', 'New client?'))}</h2>
+    <p class="muted">${esc(bi(locale, 'سجّل طلبك، وهيتراجع ويتوافق عليه، وبعدها بتستلم لينك نظامك.', 'Register your request. It is reviewed and approved, then you get your system link.'))}</p>
+    <a class="btn btn-primary" href="/register?lang=${locale}">${esc(bi(locale, 'تسجيل عميل جديد', 'Register as a new client'))}</a>
+  </div>
+  <div class="client-door">
+    <h2>${esc(bi(locale, 'عندك لينك نظام؟', 'Already have a system link?'))}</h2>
+    <p class="muted">${esc(bi(locale, 'الصق اللينك ونقولك ده نظام إيه وباقة إيه وشغال ولا لأ.', 'Paste the link and we show you which system it is, its plan, and whether it is running.'))}</p>
+    ${lookupBody}
+  </div>
+</section>`;
+}
+
+function loginPage({ locale, brand, surface = 'app', next = '', error = '', email = '', csrf = '', lookup = null }) {
   const isControl = surface === 'control';
   const isShip = surface === 'ship';
+  // The platform's identity belongs on the platform's own sign-in (Control) and
+  // nowhere else. A merchant arriving at this front door sees a plain page: no
+  // mark, no founder line, no phone number and no platform footer. It stays a
+  // working sign-in for an account the owner already created and handed over.
+  const intro = isControl
+    ? bi(locale, 'لوحة إدارة المنصة: العملاء، الباقات، الاشتراكات، والإعدادات. الوصول لفريق المنصة فقط.', 'Platform administration: tenants, plans, subscriptions and settings. Platform staff only.')
+    : isShip
+      ? bi(locale, 'دخول نظام الشحن: الشحنات، التحصيل، التسويات والمرتجعات.', 'Sign-in to the shipping system: shipments, cash collection, settlements and returns.')
+      : bi(locale, 'سجّل الدخول تشوف الأنظمة اللي عندك، الباقة وتاريخ الانتهاء، ورابط كل نظام.', 'Sign in to see the systems you hold, your plan and its expiry, and the link to each system.');
   const body = `<div class="auth">
   <div class="auth-brand">
-    <span class="auth-logo plate-run">${lockup({ size: 56 })}</span>
+    ${isControl ? `<span class="auth-logo plate-run">${lockup({ size: 56 })}</span>` : ''}
     <div>
-      <h2>${esc(isControl ? bi(locale, 'ZENO Control', 'ZENO Control') : isShip ? bi(locale, 'ZENO Ship — نظام الشحن', 'ZENO Ship') : bi(locale, 'مساحة عمل شركتك', 'Your company workspace'))}</h2>
-      <p>${esc(
-        isControl
-          ? bi(locale, 'لوحة إدارة المنصة: العملاء، الباقات، الاشتراكات، والإعدادات. الوصول لفريق المنصة فقط.', 'Platform administration: tenants, plans, subscriptions and settings. Platform staff only.')
-          : isShip
-            ? bi(locale, 'دخول نظام الشحن: الشحنات، التحصيل، التسويات والمرتجعات. نظام منفصل عن مساحة عمل المتجر.', 'Sign-in to the shipping system: shipments, cash collection, settlements and returns. A separate system from the merchant workspace.')
-            : bi(locale, 'دخول آمن لحساب شركتك على ZENO. بياناتك معزولة عن أي عميل تاني.', 'Secure sign-in to your company account on ZENO. Your data is isolated from every other customer.')
-      )}</p>
-      <span class="pill">${esc(founderLine(locale))}</span>
+      <h2>${esc(isControl ? bi(locale, 'ZENO Control', 'ZENO Control') : isShip ? bi(locale, 'نظام الشحن', 'Shipping system') : bi(locale, 'دخول العميل', 'Client sign-in'))}</h2>
+      <p>${esc(intro)}</p>
+      ${isControl ? `<span class="pill">${esc(founderLine(locale))}</span>` : ''}
     </div>
     <ul class="auth-steps">
       <li><span class="step-num">01</span><span>${esc(bi(locale, 'قاعدة خاصة بشركتك', 'A database of your own'))}</span></li>
@@ -531,7 +590,7 @@ function loginPage({ locale, brand, surface = 'app', next = '', error = '', emai
   <div class="auth-form">
     <div class="auth-card">
       <h1>${esc(bi(locale, 'تسجيل الدخول', 'Sign in'))}</h1>
-      <p class="sub">${esc(isControl ? bi(locale, 'بريد فريق المنصة وكلمة المرور', 'Platform email and password') : isShip ? bi(locale, 'بريد حساب المتجر وكلمة المرور — الصلاحية لازم تكون شاملة الشحن', 'Store account email and password — the account needs shipping access') : bi(locale, 'بريد صاحب الحساب وكلمة المرور', 'Account email and password'))}</p>
+      <p class="sub">${esc(isControl ? bi(locale, 'بريد فريق المنصة وكلمة المرور', 'Platform email and password') : isShip ? bi(locale, 'بريد حساب المتجر وكلمة المرور — الصلاحية لازم تكون شاملة الشحن', 'Store account email and password — the account needs shipping access') : bi(locale, 'بريد حسابك وكلمة المرور', 'Your account email and password'))}</p>
       ${error ? `<div class="alert alert-danger">${esc(error)}</div>` : ''}
       <form method="post" action="${isControl ? '/control/login' : isShip ? '/ship/login' : '/app/login'}?lang=${locale}">
         <input type="hidden" name="next" value="${attr(next)}">
@@ -545,26 +604,35 @@ function loginPage({ locale, brand, surface = 'app', next = '', error = '', emai
           ? esc(bi(locale, 'مش من فريق المنصة؟', 'Not platform staff?')) + ` <a href="/app/login?lang=${locale}">${esc(bi(locale, 'دخول مساحة العمل', 'Workspace sign-in'))}</a>`
           : esc(bi(locale, 'معندكش حساب؟', 'No account yet?')) + ` <a href="/register?lang=${locale}">${esc(bi(locale, 'اطلب حساب', 'Request access'))}</a>`}
       </p>
-      
     </div>
   </div>
-</div>`;
-  return publicPage({ locale, title: bi(locale, 'تسجيل الدخول', 'Sign in'), brand, body, bodyClass: 'page-auth' });
+</div>
+${isControl ? '' : clientExtras(locale, lookup)}`;
+  return publicPage({ locale, title: bi(locale, isControl ? 'تسجيل الدخول' : 'دخول العميل', isControl ? 'Sign in' : 'Client sign-in'), brand, body, bodyClass: isControl ? 'page-auth' : 'page-auth page-auth-client', chrome: isControl ? 'platform' : 'none' });
 }
 
-function errorPage({ locale, brand, status = 404, titleAr = 'الصفحة مش موجودة', titleEn = 'Page not found', messageAr = '', messageEn = '' }) {
-  const body = `${head({ locale, brand })}
+function errorPage({ locale, brand, status = 404, titleAr = 'الصفحة مش موجودة', titleEn = 'Page not found', messageAr = '', messageEn = '', tenant = null }) {
+  // An error inside a customer's own address stays inside their identity: no
+  // platform header, no platform footer, and a way back to their own sign-in.
+  const body = `${tenant ? '' : head({ locale, brand })}
 <section class="section">
   <div class="wrap u-22">
     <div class="panel u-23">
       <div class="muted u-24">${esc(status)}</div>
       <h2>${esc(bi(locale, titleAr, titleEn))}</h2>
       <p>${esc(bi(locale, messageAr || 'الرابط اللي فتحته مش متاح.', messageEn || 'The link you opened is not available.'))}</p>
-      <a class="btn btn-secondary" href="/?lang=${locale}">${esc(bi(locale, 'الصفحة الرئيسية', 'Home'))}</a>
+      <a class="btn btn-secondary" href="${tenant ? `/${attr(tenant.slug)}/login` : '/'}?lang=${locale}">${esc(tenant ? bi(locale, 'تسجيل الدخول', 'Sign in') : bi(locale, 'الصفحة الرئيسية', 'Home'))}</a>
     </div>
   </div>
 </section>`;
-  return publicPage({ locale, title: bi(locale, titleAr, titleEn), brand, body });
+  return publicPage({
+    locale,
+    title: bi(locale, titleAr, titleEn),
+    brand,
+    body,
+    chrome: tenant ? 'tenant' : 'platform',
+    tenant
+  });
 }
 
 /**
@@ -584,6 +652,7 @@ function tenantLoginPage({ locale, tenant, branding, csrf = '', error = '', emai
   const logo = ownLogo
     ? `<img class="tlogin-logo" src="${attr(ownLogo)}" alt="" width="64" height="64">`
     : `<span class="tlogin-initial">${esc(String(name || 'Z').trim().charAt(0))}</span>`;
+  const contact = [branding && branding.contact_phone, branding && branding.contact_email].filter((v) => v && String(v).trim()).join(' \u00b7 ');
   const body = `<div class="tlogin">
   <div class="tlogin-card">
     <div class="tlogin-brand">
@@ -600,7 +669,7 @@ function tenantLoginPage({ locale, tenant, branding, csrf = '', error = '', emai
       <button class="btn btn-primary btn-block" type="submit">${esc(bi(locale, 'دخول', 'Sign in'))}</button>
     </form>
     <p class="tlogin-note">${esc(bi(locale, 'لو نسيت كلمة المرور، تواصل مع مدير النظام.', 'If you forget your password, contact your system administrator.'))}</p>
-    <p class="tlogin-foot">${esc(bi(locale, 'دخول المالك والموظفين على عنوان الشركة.', 'Owner and staff sign-in, on the company address.'))}</p>
+    <p class="tlogin-foot">${contact ? `<span dir="ltr">${esc(contact)}</span>` : esc(bi(locale, 'دخول المالك والموظفين على عنوان الشركة.', 'Owner and staff sign-in, on the company address.'))}</p>
   </div>
 </div>`;
   return `<!doctype html>
@@ -609,6 +678,8 @@ function tenantLoginPage({ locale, tenant, branding, csrf = '', error = '', emai
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(name)}</title>
+${tenantIcon({ logoUrl: ownLogo, name, color: branding && branding.color_primary })}
+<meta name="theme-color" content="${attr(hexOr(branding && branding.color_primary, '#0F2A47'))}">
 <link rel="stylesheet" href="/assets/styles.css">
 <link rel="stylesheet" href="/assets/theme-dark.css">
 <link rel="stylesheet" href="/assets/brand.css">
