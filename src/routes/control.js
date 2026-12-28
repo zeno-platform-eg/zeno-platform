@@ -126,13 +126,65 @@ router.get('/', async (req, res, next) => {
     if (result.status !== 200) return errorView.send(res, result.status, { titleAr: 'خطأ', titleEn: 'Error', messageAr: 'تعذر تحميل اللوحة', messageEn: 'Could not load the dashboard' });
     const ctx = await page.ctxFor(req);
     ctx.counts = { pending: result.body.registrationsPending };
-    res.type('html').send(views.dashboard(ctx, result.body));
+    // Subscriptions that need his hand today: ending within a week, or already
+    // closed. Each one carries a WhatsApp button with the message ready to send.
+    const db = require('../db');
+    const soon = db.all(
+      `SELECT t.id, t.name, u.phone AS owner_phone, u.full_name AS owner_name,
+              s.status, s.trial_ends_at, s.current_period_end
+         FROM subscriptions s
+         JOIN tenants t ON t.id = s.tenant_id
+         LEFT JOIN users u ON u.id = t.owner_user_id
+        WHERE s.created_at = (SELECT max(s2.created_at) FROM subscriptions s2 WHERE s2.tenant_id = t.id)
+          AND (s.status IN ('expired','suspended','awaiting_payment')
+               OR coalesce(s.trial_ends_at, s.current_period_end) <= ?)
+        ORDER BY coalesce(s.trial_ends_at, s.current_period_end) ASC LIMIT 20`,
+      [new Date(Date.now() + 7 * 86400000).toISOString()]
+    );
+    res.type('html').send(views.dashboard(ctx, Object.assign({}, result.body, { renewals: soon })));
   } catch (err) {
     next(err);
   }
 });
 
 // ── The systems, and who is on each ─────────────────────────────────────────
+router.get('/support', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    const support = require('../services/support');
+    const status = req.query.status === 'answered' ? 'answered' : 'open';
+    res.type('html').send(views.supportList(ctx, { tickets: support.listAll({ status }), status }));
+  } catch (err) { next(err); }
+});
+
+router.get('/support/:id', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    const support = require('../services/support');
+    const db = require('../db');
+    const ticket = db.get('SELECT * FROM support_tickets WHERE id = ?', [req.params.id]);
+    if (!ticket) return errorView.send(res, 404, { titleAr: 'مش موجودة', titleEn: 'Not found', messageAr: 'التذكرة دي مش موجودة.', messageEn: 'That ticket does not exist.' });
+    const thread = support.threadFor(ticket.tenant_id, ticket.id);
+    res.type('html').send(views.supportThread(ctx, { thread, tenant: db.get('SELECT * FROM tenants WHERE id = ?', [ticket.tenant_id]) }));
+  } catch (err) { next(err); }
+});
+
+router.post('/support/:id', async (req, res, next) => {
+  try {
+    const support = require('../services/support');
+    const db = require('../db');
+    const ticket = db.get('SELECT * FROM support_tickets WHERE id = ?', [req.params.id]);
+    if (!ticket) return errorView.send(res, 404, { titleAr: 'مش موجودة', titleEn: 'Not found', messageAr: 'التذكرة دي مش موجودة.', messageEn: 'That ticket does not exist.' });
+    try {
+      support.reply({ tenantId: ticket.tenant_id, ticketId: ticket.id, author: 'owner', authorName: 'ZENO', body: req.body.body });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'الرد اتبعت للتاجر.', 'The reply reached the merchant.') });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    res.redirect(303, `/control/support/${ticket.id}`);
+  } catch (err) { next(err); }
+});
+
 router.get('/systems', async (req, res, next) => {
   try {
     const ctx = await page.ctxFor(req);
@@ -298,22 +350,6 @@ function reviewAction(path, successKey) {
         return res.redirect(303, `/control/registrations/${req.params.id}`);
       }
       if (path === '/approve') {
-        const credentials = result.body && result.body.credentials;
-        if (credentials && credentials.password) {
-          try {
-            const ctx = await page.ctxFor(req);
-            const html = views.approvalCredentials(ctx, {
-              request: { id: req.params.id, reference: '' },
-              credentials,
-              accessUrl: result.body.accessUrl
-            });
-            return res.type('html').send(html);
-          } catch (err) {
-            // The tenant exists; never lose it because the summary screen failed.
-            http.setFlash(res, { type: 'ok', message: t(req.locale, successKey), setupUrl: result.body.setupUrl });
-            return res.redirect(303, `/control/tenants/${result.body.tenantId}`);
-          }
-        }
         http.setFlash(res, { type: 'ok', message: t(req.locale, successKey), setupUrl: result.body.setupUrl });
         return res.redirect(303, `/control/tenants/${result.body.tenantId}`);
       }
@@ -324,24 +360,6 @@ function reviewAction(path, successKey) {
     }
   };
 }
-
-router.get('/registrations/:id/approved', async (req, res, next) => {
-  try {
-    const flash = req.flash;
-    if (!flash || !flash.credentials) return res.redirect(303, `/control/registrations/${req.params.id}`);
-    const request = await callPage(req, res, () => api.get(req, `/api/v1/registrations/${encodeURIComponent(req.params.id)}`));
-    if (!request) return;
-    const body = request.body && request.body.request ? request.body.request : { id: req.params.id, reference: '' };
-    const html = views.approvalCredentials(req, {
-      request: body,
-      credentials: flash.credentials,
-      accessUrl: flash.accessUrl
-    });
-    return res.type('html').send(html);
-  } catch (err) {
-    return next(err);
-  }
-});
 
 router.post('/registrations/:id/approve', reviewAction('/approve', 'flash.approved'));
 router.post('/registrations/:id/reject', reviewAction('/reject', 'flash.rejected'));
@@ -435,6 +453,30 @@ router.get('/tenants/:id', async (req, res, next) => {
         setupLink: flash.setupUrl || null,
         database: dbState.status === 200 ? dbState.body : null, modules: require('../services/modules').listFor(req.params.id) })
     );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/tenants/:id/extend', async (req, res, next) => {
+  try {
+    const subscriptions = require('../services/subscriptions');
+    const days = Number((req.body && req.body.days) || 0);
+    const note = String((req.body && req.body.note) || '').trim() || null;
+    let flash;
+    try {
+      const out = subscriptions.extendDays({ tenantId: req.params.id, days, actorId: req.user ? req.user.id : null, note });
+      flash = {
+        type: 'ok',
+        message: bi(req.locale,
+          `اتمدد ${days} يوم. الحساب فاتح لحد ${out.newEnd.slice(0, 10)}.`,
+          `Extended by ${days} days. The account is open until ${out.newEnd.slice(0, 10)}.`)
+      };
+    } catch (err) {
+      flash = { type: 'error', message: bi(req.locale, `مش قدرت أمدد: ${err.message}`, `Could not extend: ${err.message}`) };
+    }
+    http.setFlash(res, flash);
+    res.redirect(303, `/control/tenants/${req.params.id}`);
   } catch (err) {
     next(err);
   }
