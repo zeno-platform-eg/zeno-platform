@@ -3,7 +3,7 @@
 const { esc, attr, table, field, badge, money, csrfInput, date, dateTime, statCard } = require('./layout');
 const { t, bi } = require('../core/i18n');
 
-function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], carrierLogs = [], webhooks = [], coverage = [], attemptRows = [], openReturns = [], reasons = {}, canConnect = false }) {
+function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], carrierLogs = [], webhooks = [], coverage = [], coverageByCarrier = {}, attemptRows = [], openReturns = [], reasons = {}, canConnect = false }) {
   const locale = ctx.locale;
   const list = table({
     columns: [
@@ -151,6 +151,9 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
 
   const carrierCards = carriers
     .map((carrier) => {
+      // Each card shows its own carrier's coverage: ShipBlu's zones say nothing
+      // about Bosta's districts.
+      const coverage = coverageByCarrier[carrier.carrier] || [];
       const badge = carrier.status === 'connected'
         ? `<span class="badge badge-ok">${esc(bi(locale, 'متصلة', 'connected'))}</span>`
         : carrier.status === 'error'

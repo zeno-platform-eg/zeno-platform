@@ -41,15 +41,23 @@ router.get('/', async (req, res, next) => {
     const webhookStates = carrierRows.map((carrier) => carrierWebhooks.webhookState(req.tenant.id, carrier.carrier));
     const attemptRows = shipments.filter((row) => row.carrier_code).slice(0, 12).map((row) => ({ ...row, attempts: returns.attempts(req.tenant.id, row.id) }));
     const openReturns = returns.list(req.tenant.id).filter((row) => ['requested', 'in_transit', 'received'].includes(row.status));
-    const coverageRows = shipping.coverage(req.tenant.id, 'shipblu');
-    const coverageSummary = coverageRows.reduce((acc, row) => {
-      const key = row.governorate || '—';
-      acc[key] = acc[key] || { governorate: key, cities: new Set(), zones: 0 };
-      acc[key].cities.add(row.city);
-      if (row.zone_id) acc[key].zones += 1;
-      return acc;
-    }, {});
-    const coverage = Object.values(coverageSummary).map((entry) => ({ governorate: entry.governorate, cities: entry.cities.size, zones: entry.zones }));
+    // The coverage panel belongs to the carrier it came from: reading it once for
+    // one carrier and showing it under every card would credit Bosta with
+    // ShipBlu's zones.
+    const summarizeCoverage = (carrierCode) => {
+      const rows = shipping.coverage(req.tenant.id, carrierCode);
+      const summary = rows.reduce((acc, row) => {
+        const key = row.governorate || '—';
+        acc[key] = acc[key] || { governorate: key, cities: new Set(), zones: 0 };
+        acc[key].cities.add(row.city);
+        if (row.zone_id) acc[key].zones += 1;
+        return acc;
+      }, {});
+      return Object.values(summary).map((entry) => ({ governorate: entry.governorate, cities: entry.cities.size, zones: entry.zones }));
+    };
+    const coverageByCarrier = {};
+    for (const carrier of carrierRows) coverageByCarrier[carrier.carrier] = summarizeCoverage(carrier.carrier);
+    const coverage = coverageByCarrier.shipblu || [];
     const canConnect = rbac.can(req, 'app.shipping.carriers');
     const editing = req.query.zone ? zones.find((zone) => zone.id === req.query.zone) || null : null;
     return res.type('html').send(
@@ -57,7 +65,7 @@ router.get('/', async (req, res, next) => {
         title: bi(req.locale, 'الشحن', 'Shipping'),
         active: 'shipping',
         subtitle: bi(req.locale, 'مناطق التوصيل وأسعارها', 'Delivery zones and their prices'),
-        body: views.zonesPage(ctx, { zones, shipments, editing, carriers: carrierRows, carrierLogs, webhooks: webhookStates, coverage, attemptRows, openReturns, reasons: returns.REASONS, canConnect })
+        body: views.zonesPage(ctx, { zones, shipments, editing, carriers: carrierRows, carrierLogs, webhooks: webhookStates, coverage, coverageByCarrier, attemptRows, openReturns, reasons: returns.REASONS, canConnect })
       })
     );
   } catch (err) {
