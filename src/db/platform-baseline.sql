@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS tenants (
   city                 TEXT,
   owner_user_id        TEXT REFERENCES users(id),
   access_url           TEXT,
+  client_link          TEXT,
   notes                TEXT,
   created_at           TEXT NOT NULL,
   activated_at         TEXT,
@@ -85,6 +86,17 @@ CREATE TABLE IF NOT EXISTS tenant_members (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   UNIQUE (tenant_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS client_registrations (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  phone       TEXT NOT NULL,
+  email       TEXT,
+  contact     TEXT,
+  system_link TEXT,
+  status      TEXT NOT NULL DEFAULT 'new',
+  created_at  TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS registration_requests (
