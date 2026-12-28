@@ -163,7 +163,7 @@ function dashboard(ctx, m) {
   // question, each answered across every tenant instead of tenant by tenant.
   const attention = m.attention || { expiring: [], unpaid: [], failedDatabases: [] };
   const tab = ['expiring', 'unpaid', 'failed'].includes(m.tab) ? m.tab : 'expiring';
-  const tiles = `<div class="stats">
+  const tiles = `<div class="stats stats-5">
     ${statCard({ label: bi(locale, 'العملاء', 'Customers'), value: m.tenantsTotal, hint: `${m.tenantsActive} ${bi(locale, 'نشط', 'active')}` })}
     ${statCard({ label: bi(locale, 'اشتراكات نشطة', 'Active subscriptions'), value: m.subscriptionsActive })}
     ${statCard({ label: bi(locale, 'قربت تنتهي', 'Ending soon'), value: attention.expiring.length, hint: bi(locale, 'خلال ٧ أيام', 'within 7 days'), tone: attention.expiring.length ? 'warn' : '' })}

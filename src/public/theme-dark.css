@@ -1553,6 +1553,28 @@ body.page-landing .hero-cta .btn-primary::after {
   .nav-item[href$="/notifications"] .nav-icon::after { animation: none; }
 }
 
+/* ── The dashboard's numbers: five tiles, never a lone tile ────────────────
+ * Five numbers on the four-column grid left «قواعد بيانات فاشلة» alone on a
+ * second row with a hole beside it. Five across while the panel is wide, then a
+ * deliberate 3 + 2 on a six-column track (the last two span three columns
+ * each), then 2 + 2 + one full-width tile on a phone. Every arrangement fills
+ * its row, and none of them leaves an orphan.
+ */
+.stats.stats-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1180px) {
+  .stats.stats-5 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .stats.stats-5 > * { grid-column: span 2; }
+  .stats.stats-5 > *:nth-child(4),
+  .stats.stats-5 > *:nth-child(5) { grid-column: span 3; }
+}
+@media (max-width: 760px) {
+  .stats.stats-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats.stats-5 > *,
+  .stats.stats-5 > *:nth-child(4),
+  .stats.stats-5 > *:nth-child(5) { grid-column: span 1; }
+  .stats.stats-5 > *:last-child { grid-column: span 2; }
+}
+
 /* ── The customer's account home ───────────────────────────────────────────
  * One page that answers "what do I have, what is it doing, what is left".
  * Two panels at the top, one card per system, the catalogue, then invoices.
