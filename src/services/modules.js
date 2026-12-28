@@ -85,7 +85,22 @@ function setModule(tenantId, module, status, planCode = null) {
   );
 }
 
-function sectionAllowed(modules, key) {
+// What a plan shows. The module table says what the tenant bought; the plan says
+// how much of it he should be looking at. A store plan is the simple panel the
+// merchant signed up for: his products, their prices, and his shop's link.
+const SIMPLE_SECTIONS = ['dashboard', 'products', 'categories', 'store-settings', 'notifications', 'subscription', 'company'];
+
+// The workspace addresses the simple panel keeps. Everything else is refused on
+// the server, not merely hidden from the menu.
+const SIMPLE_ROUTES = ['/app/store/products', '/app/store/categories', '/app/store/settings'];
+
+/** A store plan is the simple panel; every other system is a full workspace. */
+function simplePlan(planSystem) {
+  return String(planSystem || '') === 'store';
+}
+
+function sectionAllowed(modules, key, planSystem = null) {
+  if (simplePlan(planSystem) && !SIMPLE_SECTIONS.includes(key)) return false;
   const owner = SECTION_MODULE[key];
   if (owner === undefined) return true;
   if (owner === null) return true;
@@ -93,9 +108,18 @@ function sectionAllowed(modules, key) {
   return held.some((module) => modules.includes(module));
 }
 
+/** Does this plan reach this workspace path at all? */
+function routeAllowedForPlan(path, planSystem) {
+  if (!simplePlan(planSystem)) return true;
+  const p = String(path || '');
+  if (!p.startsWith('/app')) return true;
+  if (p === '/app' || p === '/app/' || p === '/app') return true;
+  return SIMPLE_ROUTES.some((prefix) => p === prefix || p.startsWith(`${prefix}/`));
+}
+
 function routeModule(path) {
   const hit = ROUTE_MODULE.find((entry) => path === entry.prefix || path.startsWith(`${entry.prefix}/`));
   return hit ? hit.module : null;
 }
 
-module.exports = { MODULES, SECTION_MODULE, modulesFor, listFor, setModule, sectionAllowed, routeModule };
+module.exports = { MODULES, SECTION_MODULE, SIMPLE_SECTIONS, modulesFor, listFor, setModule, sectionAllowed, routeModule, simplePlan, routeAllowedForPlan };
