@@ -13,11 +13,34 @@ const registration = require('../src/services/registration');
 const tenantsService = require('../src/services/tenants');
 const notifications = require('../src/services/notifications');
 const settings = require('../src/services/settings');
+const store = require('../src/services/store');
 
 const FOUNDER = { email: process.env.DEMO_FOUNDER_EMAIL || 'mohamed@zeno.dev', password: process.env.DEMO_FOUNDER_PASSWORD || '' };
 // Demo merchant passwords come from the environment only: nothing in this
 // repository is a working credential.
 const DEMO_PASSWORD = String(process.env.DEMO_MERCHANT_PASSWORD || '').trim();
+
+
+// A storefront with nothing in it reads as broken, so the demo merchant gets a
+// small catalogue the first time this runs. Only that demo tenant is touched,
+// and only while it still has no products of its own.
+const DEMO_CATALOG = [
+  { name: 'تيشيرت قطن — أسود', sku: 'NOUR-TS-BLK', price: 249, compare_price: 320, cost: 140, stock: 40, description: 'تيشيرت قطن ١٠٠٪، مقاسات M إلى XXL.' },
+  { name: 'قميص كتان — أزرق', sku: 'NOUR-SH-BLU', price: 399, compare_price: 450, cost: 220, stock: 25, description: 'قميص كتان صيفي بقصة مستقيمة.' },
+  { name: 'بنطلون جينز — كحلي', sku: 'NOUR-JN-NVY', price: 549, compare_price: null, cost: 310, stock: 18, description: 'جينز مستقيم بخامة ثقيلة.' },
+  { name: 'جاكيت خفيف — بيج', sku: 'NOUR-JK-BGE', price: 799, compare_price: 950, cost: 470, stock: 10, description: 'جاكيت خفيف ينفع الربيع والخريف.' },
+  { name: 'كاب قطن بشعار المتجر', sku: 'NOUR-CAP-01', price: 129, compare_price: null, cost: 60, stock: 60, description: 'كاب قطن مقاس واحد.' }
+];
+
+function ensureDemoCatalog(founder) {
+  const tenant = tenantsService.getBySlug('nour-store');
+  if (!tenant) return;
+  const have = db.get('SELECT count(*) AS c FROM products WHERE tenant_id = ?', [tenant.id]).c;
+  if (have > 0) return;
+  const req = { ip: '127.0.0.1', headers: {}, user: founder };
+  for (const item of DEMO_CATALOG) store.saveProduct({ tenantId: tenant.id, data: item, actor: founder, req });
+  console.log(`demo catalogue seeded: ${DEMO_CATALOG.length} products for ${tenant.slug}`);
+}
 
 async function main() {
   migrate({ silent: true });
@@ -89,6 +112,7 @@ async function build() {
       ]);
       console.log('demo merchant password refreshed from DEMO_MERCHANT_PASSWORD');
     }
+    ensureDemoCatalog(founder);
     console.log('tenants already exist — demo seed skipped');
     return;
   }
@@ -224,6 +248,7 @@ async function build() {
     ]);
     console.log('demo merchant can sign in with DEMO_MERCHANT_PASSWORD');
   }
+  ensureDemoCatalog(founder);
 }
 
 main().catch((err) => {
