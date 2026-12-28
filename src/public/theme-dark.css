@@ -1415,11 +1415,12 @@ body.page-landing .sys-row { padding: 20px 0; gap: 16px; }
 .incoming-form .btn { white-space: nowrap; }
 
 /* ── The light: blue, and it travels round the button ──────────────────────
- * The ring of light sits on the button's own edge and spills two pixels past
- * it, onto the page's dark ground, because a blue glow painted inside a blue
- * button is invisible. Two layers share that ring: a comet head with a long
- * tail going one way, and three white star points orbiting the other way on a
- * slower beat, so the sparkles cross the comet instead of riding with it.
+ * The ring of light sits on the button's own edge, two pixels thick, and the
+ * glow it throws spills past the edge onto the page's dark ground — a blue
+ * glow painted inside a blue button is invisible. Two layers share that ring:
+ * a comet head with a long tail going one way, and three white star points
+ * orbiting the other way on a slower beat, so the sparkles cross the comet
+ * instead of riding with it.
  *
  * Each layer is a conic gradient cut down to the ring with a mask, so the light
  * follows the pill's own rounded edge and never draws a rectangle around it.
@@ -1441,14 +1442,14 @@ body.page-landing .hero-cta .btn-primary {
 }
 
 /* The comet: a white head with a long blue tail, going round the border. */
-body.public .btn-primary,
-body.shell .btn-primary,
-body.tlogin-body .btn-primary,
-.head-nav .btn-primary,
+body.public .btn-primary::before,
+body.shell .btn-primary::before,
+body.tlogin-body .btn-primary::before,
+.head-nav .btn-primary::before,
 body.page-landing .hero-cta .btn-primary::before {
   content: "";
   position: absolute;
-  inset: -2px;
+  inset: 0;
   z-index: 2;
   border-radius: inherit;
   padding: 2px;
@@ -1468,7 +1469,7 @@ body.page-landing .hero-cta .btn-primary::before {
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  filter: drop-shadow(0 0 3px rgba(56, 189, 248, .9)) drop-shadow(0 0 11px rgba(56, 189, 248, .45));
+  filter: drop-shadow(0 0 3px rgba(56, 189, 248, .9)) drop-shadow(0 0 10px rgba(56, 189, 248, .5));
   animation: zeno-spark-turn 3.2s linear infinite, zeno-spark-breathe 2.4s ease-in-out infinite;
 }
 @keyframes zeno-spark-turn { to { --zeno-spark-angle: 360deg; } }
@@ -1477,14 +1478,14 @@ body.page-landing .hero-cta .btn-primary::before {
 /* The sparkles: three white star points orbiting the same ring the other way,
  * each a four-degree head with a short cyan tail. The soft shadow is what makes
  * a point of light read as a star and not as a dash. */
-body.public .btn-primary,
-body.shell .btn-primary,
-body.tlogin-body .btn-primary,
-.head-nav .btn-primary,
+body.public .btn-primary::after,
+body.shell .btn-primary::after,
+body.tlogin-body .btn-primary::after,
+.head-nav .btn-primary::after,
 body.page-landing .hero-cta .btn-primary::after {
   content: "";
   position: absolute;
-  inset: -2px;
+  inset: 0;
   z-index: 3;
   border-radius: inherit;
   padding: 2px;
@@ -1511,7 +1512,7 @@ body.page-landing .hero-cta .btn-primary::after {
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  filter: drop-shadow(0 0 2px rgba(255, 255, 255, .95)) drop-shadow(0 0 8px rgba(56, 189, 248, .8));
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, .95)) drop-shadow(0 0 7px rgba(56, 189, 248, .85));
   animation: zeno-spark-orbit 5.2s linear infinite reverse, zeno-spark-glimmer 2.8s ease-in-out infinite;
 }
 @keyframes zeno-spark-orbit { to { --zeno-spark-orbit: 360deg; } }
