@@ -257,6 +257,10 @@ function registrationDetail(ctx, { request, plans, defaults }) {
         <div class="panel-head"><h2>${esc(bi(locale, 'الموافقة وإنشاء الحساب', 'Approve and create the tenant'))}</h2></div>
         <p class="muted">${esc(bi(locale, 'الموافقة بتنشئ العميل وحساب المالك والاشتراك والهوية في خطوة واحدة.', 'Approval creates the tenant, the owner account, the subscription and the branding in one step.'))}</p>
         <div class="form-grid">
+          ${field({ name: 'name', label: bi(locale, 'اسم المتجر', 'Store name'), value: request.company_name, required: true, locale })}
+          ${field({ name: 'slug', label: bi(locale, 'اسم الموقع (الرابط)', 'Site name (slug)'), value: '', hint: bi(locale, 'حروف إنجليزية وأرقام، وهي اللي هتكون الدومين الفرعي بعدين', 'Letters and digits; it becomes the subdomain later'), locale })}
+          ${field({ name: 'username', label: bi(locale, 'اسم المستخدم للتاجر', 'Tenant username'), value: request.email, hint: bi(locale, 'بيانات الدخول اللي هتبعتها له', 'The sign-in he will send to the tenant'), locale })}
+          ${field({ name: 'password', label: bi(locale, 'الباسورد', 'Password'), type: 'text', value: '', hint: bi(locale, 'هيتعرض مرة واحدة بعد الحفظ', 'Shown once after saving'), locale })}
           ${field({ name: 'plan_code', label: t(locale, 'label.plan'), type: 'select', value: defaults.planCode, options: planOptions, locale })}
           ${field({
             name: 'trial_mode',
@@ -933,7 +937,26 @@ function systemsPage(ctx, { systems = [], modules = [], tenants = {} }) {
   return page(ctx, { title: bi(locale, 'الأنظمة', 'Systems'), active: 'systems', body });
 }
 
+
+function approvalCredentials(ctx, { request, credentials, accessUrl }) {
+  const locale = ctx.locale;
+  const copy = (id) => `onclick="(function(){var t=document.getElementById('${id}').innerText;if(navigator.clipboard){navigator.clipboard.writeText(t);}else{var r=document.createRange();r.selectNode(document.getElementById('${id}'));window.getSelection().removeAllRanges();window.getSelection().addRange(r);document.execCommand('copy');}this.innerText='تم النسخ';})()"`;
+  const body = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الحساب جاهز — دي بيانات الدخول', 'The tenant is ready — these are the credentials'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'الباسورد مش هيتعرض تاني. انسخه وابعته للتاجر مع الرابط.', 'The password is not shown again. Copy it and send it to the tenant with the link.'))}</p>
+    <div class="kv"><span>${esc(bi(locale, 'الرابط', 'Link'))}</span><strong class="mono" id="cred-link">${esc(accessUrl || '')}</strong>
+      <button type="button" class="btn btn-ghost btn-sm" ${copy('cred-link')}>${esc(bi(locale, 'نسخ', 'Copy'))}</button></div>
+    <div class="kv"><span>${esc(bi(locale, 'اسم المستخدم', 'Username'))}</span><strong class="mono" id="cred-user">${esc(credentials.username || '')}</strong>
+      <button type="button" class="btn btn-ghost btn-sm" ${copy('cred-user')}>${esc(bi(locale, 'نسخ', 'Copy'))}</button></div>
+    <div class="kv"><span>${esc(bi(locale, 'الباسورد', 'Password'))}</span><strong class="mono" id="cred-pass">${esc(credentials.password || '')}</strong>
+      <button type="button" class="btn btn-ghost btn-sm" ${copy('cred-pass')}>${esc(bi(locale, 'نسخ', 'Copy'))}</button></div>
+    <div class="form-actions"><a class="btn btn-primary" href="/control/tenants">${esc(bi(locale, 'العملاء', 'Tenants'))}</a></div>
+  </div>`;
+  return page(ctx, { title: bi(locale, 'بيانات دخول التاجر', 'Tenant credentials'), active: 'registrations', body });
+}
+
 module.exports = {
+  approvalCredentials,
   systemsPage,
   moneyPage,
   nav,
