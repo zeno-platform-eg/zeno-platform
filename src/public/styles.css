@@ -1209,3 +1209,6 @@ input[name="announce_link"], input[name="custom_domain"], input[name="slug"], in
   .lk-foot.lockup-img { height: 52px; }
   .sidebar-brand .lockup-img { height: 38px; }
 }
+
+.input-xs { width: 56px; padding: 4px 6px; }
+.inline-form { display: inline-flex; gap: 6px; align-items: center; margin-inline-start: 6px; }
