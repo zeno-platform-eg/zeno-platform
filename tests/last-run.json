@@ -1,7 +1,7 @@
 {
-  "ran_at": "2026-12-28T14:32:12.372Z",
-  "total": 296,
-  "passed": 296,
+  "ran_at": "2026-12-28T16:33:38.824Z",
+  "total": 298,
+  "passed": 298,
   "failed": 0,
   "suites": [
     {
@@ -418,6 +418,10 @@
           "ok": true
         },
         {
+          "name": "a plan without coupons refuses one, with the plan named",
+          "ok": true
+        },
+        {
           "name": "a coupon reduces the order total",
           "ok": true
         },
@@ -604,6 +608,10 @@
         },
         {
           "name": "a bad announcement link is refused instead of stored",
+          "ok": true
+        },
+        {
+          "name": "a plan without a custom domain refuses one",
           "ok": true
         },
         {
