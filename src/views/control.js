@@ -444,7 +444,7 @@ function tenants(ctx, { rows, total, page: current, pages, status, q, filters = 
               <input type="hidden" name="status" value="suspended">
               <button class="btn btn-secondary btn-sm" type="submit">${esc(bi(locale, 'اقفل', 'Lock'))}</button>
             </form>`}
-       </div>``
+       </div>`
     ]),
     empty: t(locale, 'empty.tenants')
   });
