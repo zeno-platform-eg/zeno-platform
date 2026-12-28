@@ -1218,7 +1218,10 @@ input[name="announce_link"], input[name="custom_domain"], input[name="slug"], in
 /* The action column stays in view even when the table scrolls sideways, so the
    extend and lock controls are never half outside the panel. */
 .table th:last-child, .table td:last-child { position: sticky; inset-inline-start: 0; background: var(--panel, #101b34); z-index: 2; }
-.table td:last-child { padding-inline-start: 12px; }
+/* A long email or slug must wrap inside its cell instead of widening the table
+   until the action column is pushed past the panel's edge. */
+.table td { overflow-wrap: anywhere; }
+.table td:last-child { padding-inline-start: 12px; overflow-wrap: normal; }
 .row-actions .input-xs { width: 44px; }
 .row-actions .btn { min-width: 0; padding-inline: 6px; font-size: 12px; }
 .row-actions .inline-form { display: flex; gap: 4px; margin-inline-start: 0; }
