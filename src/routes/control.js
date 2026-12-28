@@ -301,7 +301,8 @@ function reviewAction(path, successKey) {
         const credentials = result.body && result.body.credentials;
         if (credentials && credentials.password) {
           try {
-            const html = views.approvalCredentials(req, {
+            const ctx = await page.ctxFor(req);
+            const html = views.approvalCredentials(ctx, {
               request: { id: req.params.id, reference: '' },
               credentials,
               accessUrl: result.body.accessUrl
