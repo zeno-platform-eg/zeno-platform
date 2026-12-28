@@ -82,7 +82,7 @@ async function build() {
     const demoUser = db.get("SELECT * FROM users WHERE email_normalized = 'ahmed@nour.dev'");
     if (demoUser) {
       const demoHash = await security.hashPassword(DEMO_PASSWORD);
-      db.run('UPDATE users SET password_hash = ?, failed_login_count = 0, locked_until = NULL, updated_at = ? WHERE id = ?', [
+      db.run("UPDATE users SET password_hash = ?, status = CASE WHEN status = 'invited' THEN 'active' ELSE status END, failed_login_count = 0, locked_until = NULL, updated_at = ? WHERE id = ?", [
         demoHash,
         now,
         demoUser.id
