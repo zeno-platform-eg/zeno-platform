@@ -210,6 +210,20 @@ async function build() {
     throw new Error(`The pending demo request was rejected: ${JSON.stringify((pending && pending.errors) || {})}`);
   }
   console.log('pending request created: مخبز الحلاوة');
+
+  // A freshly approved tenant starts with a setup link, not a password. The
+  // demo merchant has to be able to sign in straight away, so give the first
+  // demo account the password this environment carries.
+  const demoMerchant = db.get("SELECT * FROM users WHERE email_normalized = 'ahmed@nour.dev'");
+  if (demoMerchant) {
+    const demoHash = await security.hashPassword(DEMO_PASSWORD);
+    db.run('UPDATE users SET password_hash = ?, status = CASE WHEN status = \'invited\' THEN \'active\' ELSE status END, failed_login_count = 0, locked_until = NULL, updated_at = ? WHERE id = ?', [
+      demoHash,
+      now,
+      demoMerchant.id
+    ]);
+    console.log('demo merchant can sign in with DEMO_MERCHANT_PASSWORD');
+  }
 }
 
 main().catch((err) => {
