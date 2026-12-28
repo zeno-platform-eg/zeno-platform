@@ -300,12 +300,18 @@ function reviewAction(path, successKey) {
       if (path === '/approve') {
         const credentials = result.body && result.body.credentials;
         if (credentials && credentials.password) {
-          const html = views.approvalCredentials(req, {
-            request: { id: req.params.id, reference: '' },
-            credentials,
-            accessUrl: result.body.accessUrl
-          });
-          return res.type('html').send(html);
+          try {
+            const html = views.approvalCredentials(req, {
+              request: { id: req.params.id, reference: '' },
+              credentials,
+              accessUrl: result.body.accessUrl
+            });
+            return res.type('html').send(html);
+          } catch (err) {
+            // The tenant exists; never lose it because the summary screen failed.
+            http.setFlash(res, { type: 'ok', message: t(req.locale, successKey), setupUrl: result.body.setupUrl });
+            return res.redirect(303, `/control/tenants/${result.body.tenantId}`);
+          }
         }
         http.setFlash(res, { type: 'ok', message: t(req.locale, successKey), setupUrl: result.body.setupUrl });
         return res.redirect(303, `/control/tenants/${result.body.tenantId}`);
