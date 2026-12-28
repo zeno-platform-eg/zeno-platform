@@ -159,7 +159,93 @@ function dashboard(ctx, m) {
     <div class="kv"><span>${esc(bi(locale, 'بريد المعاملات', 'Transactional email'))}</span><strong>${esc(healthWord(m.systemHealth.emailProvider === 'configured' ? 'configured' : 'none'))}</strong></div>
     <div class="kv"><span>${esc(bi(locale, 'النسخ الاحتياطي', 'Backups'))}</span><strong>${esc(healthWord(m.systemHealth.backups))}</strong></div>`;
 
-  const body = `${stats}
+  // The landing opens on the numbers he checks first, then one flat tab per
+  // question, each answered across every tenant instead of tenant by tenant.
+  const attention = m.attention || { expiring: [], unpaid: [], failedDatabases: [] };
+  const tab = ['expiring', 'unpaid', 'failed'].includes(m.tab) ? m.tab : 'expiring';
+  const tiles = `<div class="stats">
+    ${statCard({ label: bi(locale, 'العملاء', 'Customers'), value: m.tenantsTotal, hint: `${m.tenantsActive} ${bi(locale, 'نشط', 'active')}` })}
+    ${statCard({ label: bi(locale, 'اشتراكات نشطة', 'Active subscriptions'), value: m.subscriptionsActive })}
+    ${statCard({ label: bi(locale, 'قربت تنتهي', 'Ending soon'), value: attention.expiring.length, hint: bi(locale, 'خلال ٧ أيام', 'within 7 days'), tone: attention.expiring.length ? 'warn' : '' })}
+    ${statCard({ label: bi(locale, 'غير مدفوعة', 'Unpaid'), value: attention.unpaid.length, tone: attention.unpaid.length ? 'warn' : '' })}
+    ${statCard({ label: bi(locale, 'قواعد بيانات فاشلة', 'Failed databases'), value: attention.failedDatabases.length, tone: attention.failedDatabases.length ? 'danger' : '' })}
+  </div>`;
+
+  const tabLink = (key, label, count) =>
+    `<a class="${tab === key ? 'is-active' : ''}" href="/control?tab=${key}">${esc(label)}${count ? ` <span class="badge badge-muted">${esc(String(count))}</span>` : ''}</a>`;
+
+  const expiringRows = attention.expiring.map((row) => [
+    `<strong>${esc(row.name)}</strong><br><span class="muted mono">${esc(row.slug)}</span>`,
+    esc(locale === 'en' ? row.name_en || '—' : row.name_ar || '—'),
+    badge(locale, row.status),
+    esc(date(row.trial_ends_at || row.current_period_end, locale)),
+    row.owner_phone
+      ? `<a class="mono" dir="ltr" href="https://wa.me/${attr(String(row.owner_phone).replace(/[^0-9]/g, ''))}" target="_blank" rel="noopener">${esc(row.owner_phone)}</a>`
+      : esc('—'),
+    `<a class="btn btn-secondary btn-sm" href="/control/tenants/${attr(row.id)}">${esc(t(locale, 'btn.view'))}</a>`
+  ]);
+  const unpaidRows = attention.unpaid.map((row) => [
+    `<span class="mono">${esc(row.number)}</span>`,
+    esc(row.tenant_name || ''),
+    esc(date(row.issued_at, locale)),
+    esc(money(row.total, row.currency)),
+    `<span class="badge badge-warn">${esc(row.status)}</span>`,
+    `<a class="btn btn-secondary btn-sm" href="/control/billing/${attr(row.tenant_id)}">${esc(t(locale, 'btn.view'))}</a>`
+  ]);
+  const failedRows = attention.failedDatabases.map((row) => [
+    `<strong>${esc(row.name)}</strong><br><span class="muted mono">${esc(row.slug)}</span>`,
+    `<span class="badge badge-danger">${esc(row.status)}</span>`,
+    esc(row.last_checked_at ? dateTime(row.last_checked_at, locale) : '—'),
+    `<a class="btn btn-secondary btn-sm" href="/control/tenants/${attr(row.id)}">${esc(t(locale, 'btn.view'))}</a>`
+  ]);
+
+  const tabBody = {
+    expiring: table({
+      columns: [
+        { label: bi(locale, 'العميل', 'Customer') },
+        { label: t(locale, 'label.plan') },
+        { label: t(locale, 'label.status') },
+        { label: bi(locale, 'ينتهي', 'Ends') },
+        { label: bi(locale, 'واتساب', 'WhatsApp') },
+        { label: '', align: 'end' }
+      ],
+      rows: expiringRows,
+      empty: bi(locale, 'مفيش اشتراك قريب ينتهي.', 'Nothing is ending soon.')
+    }),
+    unpaid: table({
+      columns: [
+        { label: bi(locale, 'الفاتورة', 'Invoice') },
+        { label: bi(locale, 'العميل', 'Customer') },
+        { label: bi(locale, 'التاريخ', 'Date') },
+        { label: bi(locale, 'الإجمالي', 'Total'), align: 'end' },
+        { label: t(locale, 'label.status') },
+        { label: '', align: 'end' }
+      ],
+      rows: unpaidRows,
+      empty: bi(locale, 'مفيش فواتير غير مدفوعة.', 'No unpaid invoices.')
+    }),
+    failed: table({
+      columns: [
+        { label: bi(locale, 'العميل', 'Customer') },
+        { label: t(locale, 'label.status') },
+        { label: bi(locale, 'آخر تحقق', 'Last check') },
+        { label: '', align: 'end' }
+      ],
+      rows: failedRows,
+      empty: bi(locale, 'كل قواعد البيانات سليمة.', 'Every database checked out.')
+    })
+  }[tab];
+
+  const tabsSection = `<section class="panel">
+    <div class="tabs">
+      ${tabLink('expiring', bi(locale, 'قربت تنتهي', 'Ending soon'), attention.expiring.length)}
+      ${tabLink('unpaid', bi(locale, 'غير مدفوعة', 'Unpaid'), attention.unpaid.length)}
+      ${tabLink('failed', bi(locale, 'قواعد بيانات فاشلة', 'Failed databases'), attention.failedDatabases.length)}
+    </div>
+    ${tabBody}
+  </section>`;
+
+  const body = `${tiles}${tabsSection}${stats}
   ${storeSection}
   <div class="two-col">
     <div>

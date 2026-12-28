@@ -173,7 +173,16 @@ router.get('/', async (req, res, next) => {
         ORDER BY coalesce(s.trial_ends_at, s.current_period_end) ASC LIMIT 20`,
       [new Date(Date.now() + 7 * 86400000).toISOString()]
     );
-    res.type('html').send(views.dashboard(ctx, Object.assign({}, result.body, { renewals: soon })));
+    res.type('html').send(
+      views.dashboard(
+        ctx,
+        Object.assign({}, result.body, {
+          renewals: soon,
+          attention: require('../services/attention').attention(),
+          tab: String(req.query.tab || 'expiring')
+        })
+      )
+    );
   } catch (err) {
     next(err);
   }
