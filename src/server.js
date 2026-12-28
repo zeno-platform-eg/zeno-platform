@@ -96,9 +96,8 @@ function createApp({ migrateOnBoot = true } = {}) {
   // Review-only page: the new enterprise hero, rendered on its own URL.
   app.use('/', require('./routes/preview'));
 
-  // Which build is answering. Railway puts the commit it deployed in the
-  // environment, so this is the one honest way to ask the live site what code it
-  // is running instead of inferring it from behaviour.
+  // Which build is answering. Railway puts the deployed commit in the
+  // environment, so the domain can be asked what code it runs.
   app.get('/version', (req, res) => {
     res.type('json').send(JSON.stringify({
       commit: process.env.RAILWAY_GIT_COMMIT_SHA || null,
