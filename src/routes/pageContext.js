@@ -55,11 +55,13 @@ async function ctxFor(req, { identity = null, branding = null } = {}) {
     user: meBody ? meBody.user : req.user,
     csrf: req.session ? req.session.csrfToken : '',
     flash: req.flash,
-    // The session already resolved the tenant from the database, so the menu and
-    // the plan come from that row: the API's own /me answer does not carry the
-    // tenant for every surface, and an empty module list made the menu collapse.
+    // The session already resolved the tenant from the database. The API's /me
+    // answer does not carry it on every surface, and an empty module list made
+    // the menu collapse to the account sections.
+    tenantId,
     modules: tenantId ? require('../services/modules').modulesFor(tenantId) : [],
-    planSystem: tenantId ? require('../services/plans').systemForTenant(tenantId) : null,
+    // The plan gate reads sections from the tenant's own plan rows.
+    tenantId: (meBody && meBody.tenant && meBody.tenant.id) || (req.tenant && req.tenant.id) || null,
     counts: { pending: 0 },
     branding: branding || (meBody && meBody.tenant ? meBody.tenant.branding : null),
     me: meBody
