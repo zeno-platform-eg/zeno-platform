@@ -1,6 +1,6 @@
 'use strict';
 /** Shipping screens inside the merchant workspace: delivery zones first. */
-const { esc, attr, table, field, badge, money, csrfInput, dateTime } = require('./layout');
+const { esc, attr, table, field, badge, money, csrfInput, date, dateTime, statCard } = require('./layout');
 const { t, bi } = require('../core/i18n');
 
 function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], carrierLogs = [], webhooks = [], coverage = [], attemptRows = [], openReturns = [], reasons = {}, canConnect = false }) {
@@ -364,7 +364,335 @@ function settlementsPage(ctx, { list = [], open = null }) {
   </div>`;
 }
 
+
+/** The shipping company's inbox: merchant orders waiting for a shipment. */
+function incomingPage(ctx, { rows = [], carriers = [] }) {
+  const locale = ctx.locale;
+  const list = table({
+    columns: [
+      { label: bi(locale, 'الطلب', 'Order') },
+      { label: bi(locale, 'العميل', 'Customer') },
+      { label: bi(locale, 'المدينة', 'City') },
+      { label: bi(locale, 'التحصيل', 'Collection') },
+      { label: bi(locale, 'التاريخ', 'Date') },
+      { label: '', align: 'end' }
+    ],
+    rows: rows.map((row) => [
+      `<strong>${esc(row.number)}</strong><br><span class="muted">${esc(({ pending: bi(locale, 'قيد الانتظار', 'Pending'), confirmed: bi(locale, 'مؤكد', 'Confirmed'), shipped: bi(locale, 'تم الشحن', 'Shipped'), delivered: bi(locale, 'اتسلّم', 'Delivered'), cancelled: bi(locale, 'ملغي', 'Cancelled') })[row.status] || bi(locale, 'طلب', 'Order'))}</span>`,
+      `${esc(row.customer_name || '—')}<br><span class="muted" dir="ltr">${esc(row.phone || '')}</span>`,
+      esc(row.city || '—'),
+      esc(money(row.total)),
+      esc(date(row.created_at, locale)),
+      `<form method="post" action="/ship/shipments/from-order" class="incoming-form">
+        <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+        <input type="hidden" name="order_number" value="${attr(row.number)}">
+        <select name="carrier" class="incoming-carrier">${(carriers.length ? carriers : ['shipblu']).map((code) => `<option value="${attr(code)}">${esc(code === 'shipblu' ? 'ShipBlu' : code === 'bosta' ? 'Bosta' : code)}</option>`).join('')}</select>
+        <button class="btn btn-primary btn-sm" type="submit">${esc(bi(locale, 'اعمل شحنة', 'Create shipment'))}</button>
+      </form>`
+    ]),
+    empty: bi(locale, 'مفيش طلبات مستنية شحنة.', 'No orders are waiting for a shipment.')
+  });
+  return `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الطلبات الواردة', 'Incoming orders'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'كل طلب متجر لسه ملهوش شحنة. أول ما تعمل شحنة بيختفي من هنا وبيظهر في الشحنات.', 'Every store order that has no shipment yet. Once a shipment is created it leaves this list and appears under Shipments.'))}</p>
+    ${list}
+  </div>`;
+}
+
+
+/** Shipping reports: delivery, returns and collection, counted from the rows. */
+function reportsPage(ctx, report) {
+  const locale = ctx.locale;
+  const t = report.totals;
+  const STATUS_AR = {
+    pending: bi(locale, 'قيد الانتظار', 'Pending'),
+    out_for_delivery: bi(locale, 'خرج للتسليم', 'Out for delivery'),
+    delivered: bi(locale, 'اتسلّمت', 'Delivered'),
+    refused: bi(locale, 'مرفوضة', 'Refused'),
+    postponed: bi(locale, 'مؤجلة', 'Postponed')
+  };
+  const statusRows = table({
+    columns: [{ label: bi(locale, 'الحالة', 'Status') }, { label: bi(locale, 'العدد', 'Count'), align: 'end' }],
+    rows: report.byStatus.map((row) => [esc(STATUS_AR[row.status] || bi(locale, 'أخرى', 'Other')), esc(String(row.n))]),
+    empty: bi(locale, 'مفيش شحنات لسه.', 'No shipments yet.')
+  });
+  const cityRows = table({
+    columns: [{ label: bi(locale, 'المدينة', 'City') }, { label: bi(locale, 'شحنات', 'Shipments'), align: 'end' }],
+    rows: report.byCity.map((row) => [esc(row.city), esc(String(row.n))]),
+    empty: bi(locale, 'مفيش مدن مسجلة.', 'No cities recorded.')
+  });
+  const reasonRows = table({
+    columns: [{ label: bi(locale, 'سبب الإرجاع', 'Reason') }, { label: bi(locale, 'العدد', 'Count'), align: 'end' }],
+    rows: report.reasons.map((row) => [esc(row.reason), esc(String(row.n))]),
+    empty: bi(locale, 'مفيش مرتجعات.', 'No returns.')
+  });
+  return `<div class="stats">
+    ${statCard({ label: bi(locale, 'شحنات', 'Shipments'), value: t.shipments })}
+    ${statCard({ label: bi(locale, 'اتسلّمت', 'Delivered'), value: t.delivered, tone: 'ok' })}
+    ${statCard({ label: bi(locale, 'نسبة التسليم', 'Delivery rate'), value: `${t.deliveryRate}%` })}
+    ${statCard({ label: bi(locale, 'مرتجعات', 'Returns'), value: t.returned, tone: t.returned ? 'warn' : '' })}
+    ${statCard({ label: bi(locale, 'تكلفة الشحن', 'Shipping cost'), value: money(t.cost) })}
+    ${statCard({ label: bi(locale, 'تحصيل COD', 'COD collected'), value: money(t.collected) })}
+  </div>
+  <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'الشحنات بالحالة', 'Shipments by status'))}</h2></div>${statusRows}</div>
+  <div class="two-col">
+    <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'أعلى المدن', 'Top cities'))}</h2></div>${cityRows}</div>
+    <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'أسباب الإرجاع', 'Return reasons'))}</h2></div>${reasonRows}</div>
+  </div>`;
+}
+
+
+/** Cash on delivery: expected, collected, and what each courier still holds. */
+function codPage(ctx, report) {
+  const locale = ctx.locale;
+  const t = report.totals;
+  const STATUS = {
+    pending: bi(locale, 'قيد الانتظار', 'Pending'),
+    out_for_delivery: bi(locale, 'خرج للتسليم', 'Out for delivery'),
+    delivered: bi(locale, 'اتسلّمت', 'Delivered'),
+    refused: bi(locale, 'مرفوضة', 'Refused'),
+    postponed: bi(locale, 'مؤجلة', 'Postponed')
+  };
+  const rows = table({
+    columns: [
+      { label: bi(locale, 'الشحنة', 'Shipment') },
+      { label: bi(locale, 'العميل', 'Customer') },
+      { label: bi(locale, 'المندوب', 'Courier') },
+      { label: bi(locale, 'المبلغ', 'Amount'), align: 'end' },
+      { label: bi(locale, 'الحالة', 'State') }
+    ],
+    rows: report.rows.map((row) => [
+      `<strong>${esc(row.tracking_number || row.order_number || '—')}</strong><br><span class="muted">${esc(row.city || '')}</span>`,
+      esc(row.customer_name || '—'),
+      esc(row.courier_name || '—'),
+      esc(money(row.cod_amount)),
+      row.cod_collected ? `<span class="badge badge-ok">${esc(bi(locale, 'محصّل', 'Collected'))}</span>` : `<span class="badge badge-warn">${esc(STATUS[row.status] || bi(locale, 'مع المندوب', 'With the courier'))}</span>`
+    ]),
+    empty: bi(locale, 'مفيش شحنات بتحصيل.', 'No COD shipments.')
+  });
+  const couriers = table({
+    columns: [
+      { label: bi(locale, 'المندوب', 'Courier') },
+      { label: bi(locale, 'معاه دلوقتي', 'Holding now'), align: 'end' },
+      { label: bi(locale, 'اتسلّم', 'Settled'), align: 'end' }
+    ],
+    rows: report.byCourier.map((row) => [esc(row.courier), esc(money(row.with_courier)), esc(money(row.settled))]),
+    empty: bi(locale, 'مفيش مناديب عليهم تحصيل.', 'No courier is holding cash.')
+  });
+  return `<div class="stats">
+    ${statCard({ label: bi(locale, 'المتوقع تحصيله', 'Expected'), value: money(t.expected), hint: `${t.parcels} ${bi(locale, 'شحنة', 'parcels')}` })}
+    ${statCard({ label: bi(locale, 'اتحصّل', 'Collected'), value: money(t.collected), tone: 'ok' })}
+    ${statCard({ label: bi(locale, 'مع المناديب', 'With couriers'), value: money(t.inField), tone: t.inField ? 'warn' : '' })}
+  </div>
+  <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'شحنات بتحصيل', 'COD shipments'))}</h2></div>${rows}</div>
+  <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'التحصيل عند كل مندوب', 'Cash by courier'))}</h2></div>${couriers}</div>`;
+}
+
+
+/** Branches: where parcels are handed over, and what each one covers. */
+function branchesPage(ctx, { branches = [] }) {
+  const locale = ctx.locale;
+  const list = table({
+    columns: [
+      { label: bi(locale, 'الفرع', 'Branch') },
+      { label: bi(locale, 'الهاتف', 'Phone') },
+      { label: bi(locale, 'المحافظات', 'Governorates') }
+    ],
+    rows: branches.map((branch) => [
+      `<strong>${esc(branch.name)}</strong>`,
+      `<span dir="ltr">${esc(branch.phone || '—')}</span>`,
+      esc(branch.governorates || '—')
+    ]),
+    empty: bi(locale, 'مفيش فروع مسجلة.', 'No branches yet.')
+  });
+  return `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الفروع والمخازن', 'Branches and stores'))}</h2></div>
+    ${list}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'إضافة فرع', 'Add a branch'))}</h2></div>
+    <form method="post" action="/ship/branches" class="form-grid">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      ${field({ name: 'name', label: bi(locale, 'اسم الفرع', 'Branch name'), value: '', locale })}
+      ${field({ name: 'phone', label: bi(locale, 'الهاتف', 'Phone'), value: '', locale })}
+      <div class="span-2">${field({ name: 'governorates', label: bi(locale, 'المحافظات اللي يغطيها', 'Governorates it covers'), value: '', hint: bi(locale, 'اكتبها مفصولة بفاصلة', 'Separate them with commas'), locale })}</div>
+      <div class="form-actions span-2"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'حفظ الفرع', 'Save the branch'))}</button></div>
+    </form>
+  </div>`;
+}
+
+
+/** Shipping alerts: the parcels that need a decision today. */
+function alertsPage(ctx, data) {
+  const locale = ctx.locale;
+  const block = (title, rows, empty, columns, mapper) => `<div class="panel">
+    <div class="panel-head"><h2>${esc(title)}</h2><span class="badge ${rows.length ? 'badge-warn' : 'badge-muted'}">${esc(String(rows.length))}</span></div>
+    ${table({ columns, rows: rows.map(mapper), empty })}
+  </div>`;
+  return `<div class="stats">
+    ${statCard({ label: bi(locale, 'شحنات متأخرة', 'Late parcels'), value: data.late.length, tone: data.late.length ? 'warn' : '' })}
+    ${statCard({ label: bi(locale, 'مرتجعات جديدة', 'New returns'), value: data.refused.length, tone: data.refused.length ? 'warn' : '' })}
+    ${statCard({ label: bi(locale, 'محاولات متكررة', 'Repeated attempts'), value: data.repeated.length, tone: data.repeated.length ? 'danger' : '' })}
+    ${statCard({ label: bi(locale, 'تسويات مفتوحة', 'Open settlements'), value: data.openSettlements.length })}
+  </div>
+  ${block(bi(locale, 'شحنات متأخرة أكتر من 3 أيام', 'Parcels out more than 3 days'), data.late, bi(locale, 'مفيش شحنات متأخرة.', 'Nothing is late.'),
+    [{ label: bi(locale, 'الشحنة', 'Shipment') }, { label: bi(locale, 'العميل', 'Customer') }, { label: bi(locale, 'المندوب', 'Courier') }, { label: bi(locale, 'من', 'Since') }],
+    (row) => [esc(row.tracking_number || '—'), `${esc(row.customer_name || '—')}<br><span class="muted">${esc(row.city || '')}</span>`, esc(row.courier_name || '—'), esc(date(row.created_at, locale))])}
+  ${block(bi(locale, 'مرتجعات الأسبوع', 'Returns this week'), data.refused, bi(locale, 'مفيش مرتجعات الأسبوع ده.', 'No returns this week.'),
+    [{ label: bi(locale, 'الشحنة', 'Shipment') }, { label: bi(locale, 'العميل', 'Customer') }, { label: bi(locale, 'السبب', 'Reason') }],
+    (row) => [esc(row.tracking_number || '—'), `${esc(row.customer_name || '—')}<br><span class="muted">${esc(row.city || '')}</span>`, esc(row.failure_reason || '—')])}
+  ${block(bi(locale, 'شحنات فشلت 3 مرات أو أكتر', 'Three failed attempts or more'), data.repeated, bi(locale, 'مفيش شحنات بتكرار فشل.', 'No repeated failures.'),
+    [{ label: bi(locale, 'الشحنة', 'Shipment') }, { label: bi(locale, 'العميل', 'Customer') }, { label: bi(locale, 'المحاولات', 'Attempts') }],
+    (row) => [esc(row.tracking_number || '—'), `${esc(row.customer_name || '—')}<br><span class="muted">${esc(row.city || '')}</span>`, esc(String(row.attempt_count))])}`;
+}
+
+
+/** Pickup scheduling: what the desk is collecting, and when. */
+function pickupsPage(ctx, { pickups = [], couriers = [] }) {
+  const locale = ctx.locale;
+  const STATUS = {
+    scheduled: bi(locale, 'مجدول', 'Scheduled'),
+    collected: bi(locale, 'اتجمع', 'Collected'),
+    cancelled: bi(locale, 'ملغي', 'Cancelled')
+  };
+  const list = table({
+    columns: [
+      { label: bi(locale, 'التاجر', 'Merchant') },
+      { label: bi(locale, 'اليوم', 'Date') },
+      { label: bi(locale, 'الميعاد', 'Window') },
+      { label: bi(locale, 'شحنات', 'Parcels'), align: 'end' },
+      { label: bi(locale, 'المندوب', 'Courier') },
+      { label: bi(locale, 'الحالة', 'State') },
+      { label: '', align: 'end' }
+    ],
+    rows: pickups.map((row) => [
+      `<strong>${esc(row.merchant_name)}</strong>`,
+      esc(date(row.pickup_date, locale)),
+      esc([row.window_from, row.window_to].filter(Boolean).join(' - ') || '—'),
+      esc(String(row.parcels)),
+      esc(row.courier_name || '—'),
+      `<span class="badge ${row.status === 'collected' ? 'badge-ok' : row.status === 'cancelled' ? 'badge-muted' : 'badge-warn'}">${esc(STATUS[row.status] || row.status)}</span>`,
+      row.status === 'scheduled'
+        ? `<form method="post" action="/ship/pickups/${attr(row.id)}/status" class="incoming-form"><input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}"><input type="hidden" name="status" value="collected"><button class="btn btn-secondary btn-sm" type="submit">${esc(bi(locale, 'اتجمع', 'Collected'))}</button></form>`
+        : '—'
+    ]),
+    empty: bi(locale, 'مفيش طلبات استلام.', 'No pickups scheduled.')
+  });
+  return `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'جدولة الاستلام', 'Pickup scheduling'))}</h2></div>
+    ${list}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'طلب استلام جديد', 'A new pickup'))}</h2></div>
+    <form method="post" action="/ship/pickups" class="form-grid">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      ${field({ name: 'merchant_name', label: bi(locale, 'التاجر', 'Merchant'), value: '', locale })}
+      ${field({ name: 'pickup_date', label: bi(locale, 'اليوم', 'Date'), type: 'date', value: '', locale })}
+      ${field({ name: 'window_from', label: bi(locale, 'من الساعة', 'From'), type: 'time', value: '', locale })}
+      ${field({ name: 'window_to', label: bi(locale, 'لحد الساعة', 'To'), type: 'time', value: '', locale })}
+      ${field({ name: 'parcels', label: bi(locale, 'عدد الشحنات', 'Parcels'), type: 'number', value: '1', locale })}
+      ${field({ name: 'courier_id', label: bi(locale, 'المندوب', 'Courier'), type: 'select', value: '', options: [{ value: '', label: bi(locale, 'بدون تحديد', 'Unassigned') }].concat(couriers.map((c) => ({ value: c.id, label: c.name }))), locale })}
+      <div class="span-2">${field({ name: 'notes', label: bi(locale, 'ملاحظات', 'Notes'), value: '', locale })}</div>
+      <div class="form-actions span-2"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'احفظ الطلب', 'Save the pickup'))}</button></div>
+    </form>
+  </div>`;
+}
+
+
+/** Shipping invoices: one line per merchant for the month. */
+function invoicesPage(ctx, { month, rows, totals }) {
+  const locale = ctx.locale;
+  const list = table({
+    columns: [
+      { label: bi(locale, 'التاجر', 'Merchant') },
+      { label: bi(locale, 'شحنات', 'Parcels'), align: 'end' },
+      { label: bi(locale, 'تكلفة الشحن', 'Shipping'), align: 'end' },
+      { label: bi(locale, 'تحصيل محصّل', 'COD collected'), align: 'end' },
+      { label: bi(locale, 'تحصيل معلّق', 'COD pending'), align: 'end' }
+    ],
+    rows: rows.map((row) => [
+      `<strong>${esc(row.name)}</strong>`,
+      esc(String(row.parcels)),
+      esc(money(row.shipping_cost)),
+      esc(money(row.cod_collected)),
+      esc(money(row.cod_pending))
+    ]),
+    empty: bi(locale, 'مفيش تجار على الشركة لسه.', 'No merchants yet.')
+  });
+  return `<div class="stats">
+    ${statCard({ label: bi(locale, 'الشهر', 'Month'), value: month })}
+    ${statCard({ label: bi(locale, 'شحنات', 'Parcels'), value: totals.parcels })}
+    ${statCard({ label: bi(locale, 'إجمالي تكلفة الشحن', 'Shipping total'), value: money(totals.shipping), tone: 'ok' })}
+    ${statCard({ label: bi(locale, 'تحصيل محصّل', 'Collected'), value: money(totals.collected) })}
+    ${statCard({ label: bi(locale, 'تحصيل معلّق', 'Pending COD'), value: money(totals.pending), tone: totals.pending ? 'warn' : '' })}
+  </div>
+  <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'فواتير الشهر', "This month's invoices"))}</h2></div>${list}</div>`;
+}
+
+/** Who works at the company, and with what role. */
+function usersPage(ctx, { staff = [], roles = [] }) {
+  const locale = ctx.locale;
+  const ROLE = {
+    owner: bi(locale, 'مالك', 'Owner'),
+    admin: bi(locale, 'مدير', 'Manager'),
+    operator: bi(locale, 'مشغّل', 'Operator'),
+    accountant: bi(locale, 'محاسب', 'Accountant'),
+    courier: bi(locale, 'مندوب', 'Courier')
+  };
+  const list = table({
+    columns: [
+      { label: bi(locale, 'الاسم', 'Name') },
+      { label: bi(locale, 'البريد', 'Email') },
+      { label: bi(locale, 'الدور', 'Role') },
+      { label: bi(locale, 'الحالة', 'State') }
+    ],
+    rows: staff.map((row) => [
+      `<strong>${esc(row.full_name || '—')}</strong>`,
+      `<span dir="ltr">${esc(row.email || '')}</span>`,
+      esc(ROLE[row.role_key] || bi(locale, 'موظف', 'Staff')),
+      `<span class="badge ${row.status === 'active' ? 'badge-ok' : 'badge-muted'}">${esc(row.status === 'active' ? bi(locale, 'نشط', 'Active') : bi(locale, 'موقوف', 'Suspended'))}</span>`
+    ]),
+    empty: bi(locale, 'مفيش موظفين مسجلين.', 'No staff recorded.')
+  });
+  return `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'المستخدمون والصلاحيات', 'Users and permissions'))}</h2></div>
+    ${list}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'إضافة موظف', 'Add a staff member'))}</h2></div>
+    <form method="post" action="/ship/users" class="form-grid">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      ${field({ name: 'full_name', label: bi(locale, 'الاسم', 'Name'), value: '', locale })}
+      ${field({ name: 'email', label: bi(locale, 'البريد', 'Email'), value: '', locale })}
+      ${field({ name: 'role', label: bi(locale, 'الدور', 'Role'), type: 'select', value: 'shipping_staff', options: [
+        { value: 'shipping_manager', label: bi(locale, 'مدير شحن', 'Shipping manager') },
+        { value: 'shipping_staff', label: bi(locale, 'موظف شحن', 'Shipping staff') },
+        { value: 'delivery_agent', label: bi(locale, 'مندوب توصيل', 'Delivery agent') }
+      ], locale })}
+      ${field({ name: 'password', label: bi(locale, 'كلمة مرور مبدئية', 'A starting password'), value: '', hint: bi(locale, '٨ حروف على الأقل — يتغيّر بعد أول دخول.', 'At least 8 characters — changed after first sign-in.'), locale })}
+      <div class="form-actions span-2"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'أضف الموظف', 'Add the staff member'))}</button></div>
+    </form>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الأدوار', 'Roles'))}</h2></div>
+    <ul class="soon-list">
+      <li>${esc(bi(locale, 'مدير: كل الشاشات ما عدا إعدادات الشركة.', 'Manager: every screen except company settings.'))}</li>
+      <li>${esc(bi(locale, 'مشغّل: الطلبات الواردة والشحنات والتتبع والاستلام.', 'Operator: incoming orders, shipments, tracking and pickups.'))}</li>
+      <li>${esc(bi(locale, 'محاسب: التحصيل والتسويات والفواتير والتقارير.', 'Accountant: COD, settlements, invoices and reports.'))}</li>
+      <li>${esc(bi(locale, 'مندوب: يومه وشحناته والفلوس اللي معاه بس.', 'Courier: their day, their parcels, and the cash they hold.'))}</li>
+    </ul>
+  </div>`;
+}
+
 module.exports = {
+  invoicesPage,
+  usersPage,
+  pickupsPage,
+  alertsPage,
+  branchesPage,
+  codPage,
+  reportsPage,
+  incomingPage,
   settlementsPage, zonesPage };
 
 /**
