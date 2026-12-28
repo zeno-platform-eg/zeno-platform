@@ -8,7 +8,7 @@
     "node": ">=22.5.0"
   },
   "scripts": {
-    "start": "node scripts/setup-founder.js && (node scripts/seed-demo.js || true) && node src/server.js",
+    "start": "node scripts/setup-founder.js && (node scripts/seed-demo.js || true) && (node scripts/backfill-modules.js || true) && node src/server.js",
     "dev": "node --watch src/server.js",
     "migrate": "node src/db/migrate.js",
     "setup:founder": "node scripts/setup-founder.js",
