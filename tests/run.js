@@ -540,12 +540,14 @@ async function main() {
     );
     assert(note, 'no expiry notification recorded');
   });
-  await test('an expired subscription makes the workspace read-only', async () => {
-    const page = await tenantOwner.get('/app/company');
-    const csrf = extractCsrf(page.text);
-    const res = await tenantOwner.post('/app/company', { _csrf: csrf, display_name: 'اسم جديد' });
-    equal(res.status, 303);
-    assert(res.location.startsWith('/app'), 'write was not redirected back to the workspace');
+  await test('an expired subscription closes the workspace and says so in Arabic', async () => {
+    const page = await tenantOwner.get('/app');
+    equal(page.status, 402);
+    assert(page.text.includes('الاشتراك انتهى'), 'the closed page does not say the subscription ended');
+    assert(page.text.includes('اطلب تجديد'), 'the closed page does not offer a renewal request');
+    // Every other page of the workspace is closed with it, not just the dashboard.
+    const company = await tenantOwner.get('/app/company');
+    equal(company.status, 402);
     const branding = tenantsService.branding(tenantAId);
     assert(branding.display_name !== 'اسم جديد', 'write succeeded while expired');
   });
@@ -569,6 +571,9 @@ async function main() {
   suite('Roles and permissions');
   await test('a tenant member without permission is refused, and it is audited', async () => {
     const cashierEmail = 'cashier@nour.test';
+    // This test proves the permission rule and its audit entry, so the plan's
+    // staff allowance is raised for it and put back afterwards.
+    db.run("UPDATE plan_features SET limit_value = '20' WHERE plan_id = 'plan_store_starter' AND feature_key = 'users'");
     const csrf = extractCsrf((await tenantOwner.get('/app/users')).text);
     const res = await tenantOwner.post('/app/users', {
       _csrf: csrf,
@@ -579,6 +584,7 @@ async function main() {
     equal(res.status, 303);
     const created = db.get('SELECT * FROM users WHERE email_normalized = ?', [cashierEmail]);
     assert(created, 'staff user not created');
+    db.run("UPDATE plan_features SET limit_value = '1' WHERE plan_id = 'plan_store_starter' AND feature_key = 'users'");
     const token = require('../src/services/tokens').create(created.id, 'account_setup', { ttlHours: 1 });
     const staff = client();
     const page = await staff.get(`/set-password?token=${token.token}`);
@@ -677,8 +683,8 @@ async function main() {
     equal(res.status, 303);
     equal(tenantsService.get(tenantAId).status, 'suspended');
     const page = await tenantOwner.get('/app/company');
-    const write = await tenantOwner.post('/app/company', { _csrf: extractCsrf(page.text), display_name: 'اسم ممنوع' });
-    equal(write.status, 303);
+    equal(page.status, 402);
+    assert(page.text.includes('الاشتراك انتهى'), 'a suspended account does not see the closed page');
     assert(tenantsService.branding(tenantAId).display_name !== 'اسم ممنوع', 'suspended tenant could write');
     const audit = db.get("SELECT * FROM audit_logs WHERE action = 'tenant.suspended'");
     assert(audit, 'suspension not audited');
@@ -1636,8 +1642,12 @@ async function main() {
     const page = await tenantOwner.get('/app');
     equal(page.status, 200);
     assert(page.text.includes('href="/app/store/products"'), 'store sections missing from the sidebar');
-    // Shipping is its own system now: the Seller sidebar links out to it.
-    assert(page.text.includes('href="/ship"'), 'the door to the Ship system is missing from the sidebar');
+    // Shipping is its own system now, and it is also a plan section: the Seller
+    // sidebar links out to it once the plan opens it.
+    db.run("UPDATE plan_features SET enabled = 1 WHERE plan_id = 'plan_store_starter' AND feature_key = 'shipping'");
+    const withShipping = await tenantOwner.get('/app');
+    assert(withShipping.text.includes('href="/ship"'), 'the door to the Ship system is missing from the sidebar');
+    db.run("UPDATE plan_features SET enabled = 0 WHERE plan_id = 'plan_store_starter' AND feature_key = 'shipping'");
   });
 
   await test('a module the tenant does not hold disappears from the menu and is refused on its routes', async () => {
@@ -2013,6 +2023,39 @@ async function main() {
     equal(modulesService.routeModule('/app/store/orders'), 'store');
     assert(!modulesService.sectionAllowed(['seller'], 'orders'), 'a seller-only tenant still sees the orders section');
     assert(!/href="\/app\/store\/orders"/.test(navSource), 'a hard link to the store orders screen is still rendered');
+    // The store panel's own orders button is rendered only for a tenant that
+    // holds the store module, so the seller-only case never reaches it.
+    const routeSource = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'routes', 'app.js'), 'utf8');
+    assert(/holdsStore && planSections\.simplePanel/.test(routeSource), 'the store panel is rendered without checking the store module');
+  });
+
+  await test('a backup restores with the same rows it was taken from', async () => {
+    const backups = require('../scripts/backup');
+    const taken = backups.take();
+    equal(taken.integrity, 'ok');
+    assert(taken.bytes > 0, 'the backup file is empty');
+    const target = taken.file.replace(/\.db$/, '_restore_test.db');
+    const back = backups.restore(taken.file, target);
+    equal(back.integrity, 'ok');
+    equal(back.counts.tenants, db.get('SELECT count(*) AS c FROM tenants').c);
+    equal(back.counts.orders, db.get('SELECT count(*) AS c FROM orders').c);
+    equal(back.counts.migrations, db.get('SELECT count(*) AS c FROM schema_migrations').c);
+    require('node:fs').unlinkSync(target);
+    require('node:fs').unlinkSync(taken.file);
+  });
+
+  await test('a support ticket travels from the merchant to the owner and back', async () => {
+    const support = require('../src/services/support');
+    const id = support.open({ tenantId: tenantAId, userId: null, subject: 'ربط الدومين', body: 'مش عارف أوصل لخطوات التحقق.', authorName: 'التاجر' });
+    const mine = support.listForTenant(tenantAId);
+    assert(mine.some((t) => t.id === id), 'the merchant does not see his own ticket');
+    const forOwner = support.listAll({ status: 'open' });
+    assert(forOwner.some((t) => t.id === id), 'the owner does not see the open ticket');
+    support.reply({ tenantId: tenantAId, ticketId: id, author: 'owner', authorName: 'ZENO', body: 'افتحي إعدادات المتجر وضيفي السجل.' });
+    const thread = support.threadFor(tenantAId, id);
+    equal(thread.messages.length, 2);
+    equal(thread.messages[1].author, 'owner');
+    equal(thread.ticket.status, 'answered');
   });
 
   // ── 25. The counter (POS) ────────────────────────────────────────────────
