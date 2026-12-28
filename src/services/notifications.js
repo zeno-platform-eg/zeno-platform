@@ -1,8 +1,7 @@
 'use strict';
 /**
- * Notification center. In-app notifications are delivered immediately. Email
- * rows are queued and stay `queued` until a transactional email provider is
- * configured (SMTP_URL); nothing pretends an email was sent.
+ * Notification center. Everything here is delivered inside the platform: there is
+ * no email channel and no mail provider anywhere in this build.
  */
 const db = require('../db');
 const security = require('../core/security');
@@ -18,7 +17,7 @@ function render(templateKey, locale, vars) {
   return { title: fill(row.title), body: fill(row.body) };
 }
 
-function notify({ userId = null, tenantId = null, audience = 'user', templateKey, locale = 'ar', vars = {}, email = false }) {
+function notify({ userId = null, tenantId = null, audience = 'user', templateKey, locale = 'ar', vars = {} }) {
   const { title, body } = render(templateKey, locale, vars);
   const now = new Date().toISOString();
   // One event, one message: a repeated call inside the same two seconds for the
@@ -37,33 +36,11 @@ function notify({ userId = null, tenantId = null, audience = 'user', templateKey
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_app', 'sent', ?)`,
     [security.randomId('ntf'), userId, tenantId, audience, templateKey, locale, title, body, now]
   );
-  if (email) {
-    const status = config.smtpUrl ? 'queued' : 'queued';
-    db.run(
-      `INSERT INTO notifications (id, user_id, tenant_id, audience, template_key, locale, title, body, channel, status, error_message, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'email', ?, ?, ?)`,
-      [
-        security.randomId('ntf'),
-        userId,
-        tenantId,
-        audience,
-        templateKey,
-        locale,
-        title,
-        body,
-        status,
-        config.smtpUrl ? null : 'Email provider not configured (SMTP_URL)',
-        now
-      ]
-    );
-  }
   return ids;
 }
 
 function forUser(userId, limit = 20) {
-  // The centre lists in-app messages only. An email row is a delivery attempt
-  // for the same message, not a second notification: listing both is what made
-  // one order appear twice with the same timestamp.
+  // One message, one row: everything is in-app now.
   return db.all(
     "SELECT * FROM notifications WHERE user_id = ? AND channel = 'in_app' ORDER BY created_at DESC LIMIT ?",
     [userId, limit]
