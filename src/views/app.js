@@ -33,6 +33,7 @@ function nav(locale, modules = ['store', 'seller', 'ship'], tenantId = null) {
     { key: 'store-settings', href: '/app/store/settings', label: t(locale, 'nav.storeSettings'), icon: ICONS.settings },
     { key: 'activity', href: '/app/activity', label: t(locale, 'nav.activity'), icon: ICONS.history },
     { key: 'notifications', href: '/app/notifications', label: t(locale, 'nav.notifications'), icon: ICONS.bell },
+    { key: 'support', href: '/app/support', label: bi(locale, 'الدعم', 'Support'), icon: ICONS.bell },
     { key: 'subscription', href: '/app/subscription', label: t(locale, 'nav.subscription'), icon: ICONS.card, group: account },
     { key: 'company', href: '/app/company', label: t(locale, 'nav.company'), icon: ICONS.shield, group: account }
   ];
@@ -225,17 +226,84 @@ const SHOP_ORDERS_PATH = '/app/store/orders';
 const SHOP_PRODUCTS_NEW_PATH = '/app/store/products/new';
 const SHOP_SETTINGS_PATH = '/app/store/settings';
 
-function storeSimplePanel(ctx, { tenant, branding, subscription, store, ai = null }) {
+/**
+ * What a merchant sees when his subscription has ended. Not an error page: it
+ * says what happened, what is still safe, and how to renew — and the workspace
+ * stays closed until the owner adds days.
+ */
+/** Support: the merchant's own tickets and the thread with the reply. */
+function supportPage(ctx, { tickets = [], thread = null }) {
+  const locale = ctx.locale;
+  if (thread) {
+    const { ticket, messages } = thread;
+    const bubbles = messages.map((m) => `<div class="panel"><div class="panel-head"><h2>${esc(m.author === 'owner' ? bi(locale, 'فريق زينو', 'ZENO team') : bi(locale, 'أنت', 'You'))}</h2><span class="muted">${esc(dateTime(m.created_at, locale))}</span></div><p>${esc(m.body)}</p></div>`).join('');
+    return page(ctx, {
+      title: ticket.subject,
+      active: 'support',
+      body: `${bubbles}
+      <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'رد', 'Reply'))}</h2></div>
+        <form method="post" action="/app/support/${attr(ticket.id)}">
+          <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+          <textarea class="input" name="body" rows="3" required></textarea>
+          <button class="btn btn-primary" type="submit">${esc(bi(locale, 'ابعت', 'Send'))}</button>
+        </form>
+      </div>
+      <p><a class="btn btn-secondary" href="/app/support">${esc(bi(locale, 'رجوع للتذاكر', 'Back to tickets'))}</a></p>`
+    });
+  }
+  const rows = tickets.length
+    ? `<div class="table-wrap"><table class="table"><thead><tr>
+        <th>${esc(bi(locale, 'الموضوع', 'Subject'))}</th><th>${esc(bi(locale, 'الحالة', 'State'))}</th><th>${esc(bi(locale, 'آخر تحديث', 'Updated'))}</th>
+      </tr></thead><tbody>${tickets.map((t) => `<tr>
+        <td><a href="/app/support/${attr(t.id)}">${esc(t.subject)}</a></td>
+        <td>${esc(t.status === 'answered' ? bi(locale, 'اترد عليها', 'Answered') : bi(locale, 'مفتوحة', 'Open'))}</td>
+        <td>${esc(dateTime(t.updated_at, locale))}</td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="empty">${esc(bi(locale, 'مفيش تذاكر لسه.', 'No tickets yet.'))}</div>`;
+  return page(ctx, {
+    title: bi(locale, 'الدعم', 'Support'),
+    active: 'support',
+    body: `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'افتح تذكرة', 'Open a ticket'))}</h2></div>
+      <form method="post" action="/app/support">
+        <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+        <label>${esc(bi(locale, 'الموضوع', 'Subject'))}<input class="input" name="subject" required></label>
+        <label>${esc(bi(locale, 'التفاصيل', 'Details'))}<textarea class="input" name="body" rows="3" required></textarea></label>
+        <button class="btn btn-primary" type="submit">${esc(bi(locale, 'ابعت التذكرة', 'Send the ticket'))}</button>
+      </form></div>
+      <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'تذاكرك', 'Your tickets'))}</h2></div>${rows}</div>`
+  });
+}
+
+function subscriptionEndedPage(ctx, { tenant, subscription }) {
+  const locale = ctx.locale;
+  const ended = subscription && (subscription.trial_ends_at || subscription.current_period_end);
+  const body = `
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الاشتراك انتهى', 'Your subscription has ended'))}</h2></div>
+    <p>${esc(bi(locale, 'فترة الاشتراك بتاعتك خلصت' + (ended ? ` في ${date(ended, locale)}` : '') + '. بياناتك ومتجرك وطلباتك كلها محفوظة زي ما هي، ومفيش حاجة اتمسحت.', `Your subscription period ended${ended ? ` on ${date(ended, locale)}` : ''}. Your data, shop and orders are all kept as they are; nothing was deleted.`))}</p>
+    <p class="muted">${esc(bi(locale, 'عشان تفتح مساحة العمل تاني، اطلب تجديد وفريق زينو هيتواصل معاك ويحدد المدة.', 'To reopen the workspace, request a renewal and the ZENO team will get in touch and set the period.'))}</p>
+    <div class="copy-row">
+      <form method="post" action="/app/subscription/renew">
+        <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+        <button class="btn btn-primary" type="submit">${esc(bi(locale, 'اطلب تجديد', 'Request a renewal'))}</button>
+      </form>
+      <a class="btn btn-secondary" href="/app/subscription">${esc(bi(locale, 'شوف الباقات', 'See the plans'))}</a>
+    </div>
+  </div>`;
+  return page(ctx, {
+    title: bi(locale, 'الاشتراك انتهى', 'Subscription ended'),
+    active: 'dashboard',
+    subtitle: esc(tenant ? tenant.name : ''),
+    body
+  });
+}
+
+function storeSimplePanel(ctx, { tenant, branding, subscription, store, ai = null, notifications = [] }) {
   const locale = ctx.locale;
   const stats = (store && store.stats) || {};
   const settings = (store && store.settings) || {};
   const slug = settings.slug || '';
   const base = String(require('../config').publicBaseUrl || '').replace(/\/+$/, '');
   const shopUrl = slug ? `${base}/s/${slug}` : '';
-  const planName = subscription
-    ? (locale === 'en' ? subscription.plan_name_en : subscription.plan_name_ar) || subscription.plan_code || ''
-    : '';
-  const endsAt = subscription && subscription.ends_at ? dateTime(subscription.ends_at, locale) : '';
   const products = Number(stats.activeProducts || 0);
 
   const link = shopUrl
@@ -250,8 +318,8 @@ function storeSimplePanel(ctx, { tenant, branding, subscription, store, ai = nul
   </div>
   <div class="stats stats-4">
     ${statCard({ label: bi(locale, 'المنتجات', 'Products'), value: products })}
-    ${statCard({ label: bi(locale, 'الباقة', 'Plan'), value: planName })}
-    ${statCard({ label: bi(locale, 'تنتهي في', 'Ends'), value: endsAt || bi(locale, 'نشطة', 'Active') })}
+    ${statCard({ label: bi(locale, 'الطلبات', 'Orders'), value: Number(stats.orders || 0) })}
+    ${statCard({ label: bi(locale, 'المبيعات', 'Sales'), value: money(Number(stats.revenue || 0)) })}
   </div>
   <div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'ثلاث خطوات تشغّل المتجر', 'Three steps that run the shop'))}</h2></div>
@@ -314,8 +382,11 @@ function dashboard(ctx, { tenant, branding, subscription, entitlements, members,
     ]),
     empty: bi(locale, 'مفيش مستخدمين.', 'No users.')
   });
-  const notif = notifications.length
-    ? `<ul class="timeline">${notifications
+  // Subscription and trial notices live in «الاشتراك» and the notifications
+  // section, never on the home screen.
+  const homeNotices = (notifications || []).filter((n) => !/^(trial|subscription|renewal)\./.test(String(n.template_key || '')));
+  const notif = homeNotices.length
+    ? `<ul class="timeline">${homeNotices
         .slice(0, 5)
         .map((n) => `<li><strong>${esc(n.title)}</strong><br><span class="muted">${esc(n.body)}</span><time>${esc(dateTime(n.created_at, locale))}</time></li>`)
         .join('')}</ul>`
@@ -360,7 +431,8 @@ function dashboard(ctx, { tenant, branding, subscription, entitlements, members,
         </div>`;
       })()
     : '';
-  const body = `${entitlements.readOnly ? `<div class="alert alert-warn">${esc(bi(locale, 'الاشتراك مش نشط. البيانات محفوظة بالكامل، والتعديل مقفول لحد التجديد.', 'The subscription is not active. All data is preserved and editing is locked until renewal.'))}</div>` : ''}
+  // Nothing about the subscription belongs on the home screen: it lives in «الاشتراك».
+  const body = `
   ${merchant}${sellerPanel}
   <div class="two-col">
     <div>
@@ -659,6 +731,23 @@ function subscription(ctx, { subscription, entitlements, events, plans }) {
         `<div class="kv"><span>${esc(bi(locale, 'حد الباقة', 'Plan limit'))}: ${esc(locale === 'en' ? f.nameEn : f.nameAr)}</span><strong>${esc(limitValue(locale, f, !!f.enabled))}</strong></div>`
     )
     .join('');
+  // Everything about the subscription lives here: plan, start, expiry, days left,
+  // and the renew path. The home screen shows the business, not the contract.
+  const startAt = subscription ? subscription.started_at || subscription.trial_started_at || subscription.created_at : null;
+  const endAt = subscription ? subscription.trial_ends_at || subscription.current_period_end : null;
+  const daysLeft = endAt ? Math.ceil((new Date(endAt).getTime() - Date.now()) / 86400000) : null;
+  const terms = subscription
+    ? `<div class="panel">
+        <div class="panel-head"><h2>${esc(bi(locale, 'مدة الاشتراك', 'Subscription term'))}</h2>${badge(locale, subscription.status)}</div>
+        <div class="kv"><span>${esc(bi(locale, 'الباقة', 'Plan'))}</span><strong>${esc(locale === 'en' ? subscription.plan_name_en : subscription.plan_name_ar)}</strong></div>
+        <div class="kv"><span>${esc(bi(locale, 'البداية', 'Start'))}</span><strong>${esc(startAt ? date(startAt, locale) : '—')}</strong></div>
+        <div class="kv"><span>${esc(bi(locale, 'الانتهاء', 'Expiry'))}</span><strong>${esc(endAt ? date(endAt, locale) : '—')}</strong></div>
+        <div class="kv"><span>${esc(bi(locale, 'الأيام المتبقية', 'Days remaining'))}</span><strong>${esc(daysLeft === null ? '—' : String(Math.max(0, daysLeft)))}</strong></div>
+        <form method="post" action="/app/subscription/renew"><input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+          <button class="btn btn-primary" type="submit">${esc(bi(locale, 'اطلب تجديد', 'Request a renewal'))}</button>
+        </form>
+      </div>`
+    : '';
   const history = events.length
     ? `<ul class="timeline">${events
         .map((e) => `<li><strong>${esc(eventLabel(locale, e.event))}</strong><time>${esc(dateTime(e.created_at, locale))}${e.to_status ? ` · ${esc(statusLabel(locale, e.to_status))}` : ''}</time></li>`)
@@ -682,7 +771,7 @@ function subscription(ctx, { subscription, entitlements, events, plans }) {
       ${field({ name: 'note', label: t(locale, 'label.note'), type: 'textarea', locale })}
       <div class="form-actions"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'اطلب اتفاق مخصص', 'Ask for a custom arrangement'))}</button></div>
     </form>`;
-  const body = `<div class="two-col">
+  const body = `${terms}<div class="two-col">
     <div>${subscriptionCard(ctx, { subscription, entitlements })}
       ${packagesPanel(ctx, { subscription, plans })}
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المزايا والحدود', 'Features and limits'))}</h2></div>${ent || `<div class="empty">—</div>`}</div>
@@ -758,6 +847,8 @@ function threadPage(ctx, { thread, draft = '', error = '' }) {
 }
 
 module.exports = {
+  supportPage,
+  subscriptionEndedPage,
   storeSimplePanel,
   inboxPage,
   threadPage,
