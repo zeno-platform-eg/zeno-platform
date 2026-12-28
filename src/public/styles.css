@@ -1212,6 +1212,11 @@ input[name="announce_link"], input[name="custom_domain"], input[name="slug"], in
 
 .input-xs { width: 56px; padding: 4px 6px; }
 .inline-form { display: inline-flex; gap: 6px; align-items: center; margin-inline-start: 6px; }
+/* The tenant row's three actions live in one narrow column: view, extend, lock,
+   stacked, so nothing is pushed past the table's edge and cut off. */
+.row-actions { display: flex; flex-direction: column; gap: 4px; align-items: stretch; min-width: 132px; }
+.row-actions .inline-form { display: flex; gap: 4px; margin-inline-start: 0; }
+.row-actions .btn { width: 100%; justify-content: center; }
 
 /* A waybill's barcode prints at its own size and never breaks across pages. */
 .print-barcode { margin-top: 6px; max-width: 260px; }
