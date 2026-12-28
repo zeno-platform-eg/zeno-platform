@@ -720,7 +720,7 @@ function storefrontProduct(store, productId) {
   product.related = db.all(
     `SELECT p.id, p.name, p.price, p.image_url, p.compare_price FROM products p
       WHERE p.tenant_id = ? AND p.is_active = 1 AND p.id <> ?
-        AND (? IS NULL OR p.category_id = ?)
+        AND (?::text IS NULL OR p.category_id = ?)
       ORDER BY p.created_at DESC LIMIT 4`,
     [store.tenant_id, productId, product.category_id || null, product.category_id || null]
   );

@@ -12,8 +12,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 
-const TMP_DB = path.join(os.tmpdir(), `zeno-test-${Date.now()}.db`);
-process.env.DATABASE_PATH = TMP_DB;
+// The suite runs against PostgreSQL. The database named here is emptied and
+// rebuilt at the start of the run by scripts/pg-reset.js, so a test run never
+// touches the live data.
+const TEST_DATABASE_URL = process.env.ZENO_TEST_DATABASE_URL || process.env.DATABASE_URL || '';
+if (!TEST_DATABASE_URL) {
+  console.error('ZENO_TEST_DATABASE_URL (or DATABASE_URL) is required: the suite runs on PostgreSQL');
+  process.exit(1);
+}
+process.env.DATABASE_URL = TEST_DATABASE_URL;
 process.env.NODE_ENV = 'test';
 process.env.PUBLIC_BASE_URL = 'http://127.0.0.1:0';
 process.env.SESSION_SECRET = 'test-secret-'.padEnd(48, 'x');
@@ -1704,8 +1711,8 @@ async function main() {
     // store package created is removed, a seller-only grant is left alone.
     const sql = fs.readFileSync(path.join(__dirname, '..', 'src', 'db', 'migrations', '017_store_starter_has_no_seller.sql'), 'utf8');
     const now = new Date().toISOString();
-    db.run("INSERT OR REPLACE INTO tenant_modules (tenant_id, module, status, plan_code, activated_at) VALUES (?, 'seller', 'active', 'store_starter', ?)", [tenantAId, now]);
-    db.run("INSERT OR REPLACE INTO tenant_modules (tenant_id, module, status, plan_code, activated_at) VALUES (?, 'seller', 'active', 'seller_starter', ?)", [tenantBId, now]);
+    db.run("INSERT INTO tenant_modules (tenant_id, module, status, plan_code, activated_at) VALUES (?, 'seller', 'active', 'store_starter', ?) ON CONFLICT (tenant_id, module) DO UPDATE SET status = excluded.status, plan_code = excluded.plan_code, activated_at = excluded.activated_at", [tenantAId, now]);
+    db.run("INSERT INTO tenant_modules (tenant_id, module, status, plan_code, activated_at) VALUES (?, 'seller', 'active', 'seller_starter', ?) ON CONFLICT (tenant_id, module) DO UPDATE SET status = excluded.status, plan_code = excluded.plan_code, activated_at = excluded.activated_at", [tenantBId, now]);
     db.exec(sql);
     assert(!db.get("SELECT 1 AS x FROM tenant_modules WHERE tenant_id = ? AND module = 'seller'", [tenantAId]), 'the migration left the seller grant on the entry store package');
     assert(db.get("SELECT 1 AS x FROM tenant_modules WHERE tenant_id = ? AND module = 'seller'", [tenantBId]), 'the migration removed a seller package grant it should have kept');
@@ -2031,16 +2038,16 @@ async function main() {
 
   await test('a backup restores with the same rows it was taken from', async () => {
     const backups = require('../scripts/backup');
-    const taken = backups.take();
+    const taken = await backups.take({ dir: os.tmpdir(), keep: 0 });
     equal(taken.integrity, 'ok');
     assert(taken.bytes > 0, 'the backup file is empty');
-    const target = taken.file.replace(/\.db$/, '_restore_test.db');
-    const back = backups.restore(taken.file, target);
+    // The restore builds a scratch database, loads the file into it, counts what
+    // landed and drops it again.
+    const back = await backups.restore(taken.file, { database: 'zeno_restore_test' });
     equal(back.integrity, 'ok');
     equal(back.counts.tenants, db.get('SELECT count(*) AS c FROM tenants').c);
     equal(back.counts.orders, db.get('SELECT count(*) AS c FROM orders').c);
     equal(back.counts.migrations, db.get('SELECT count(*) AS c FROM schema_migrations').c);
-    require('node:fs').unlinkSync(target);
     require('node:fs').unlinkSync(taken.file);
   });
 
@@ -2878,8 +2885,9 @@ async function main() {
     const order = db.get("SELECT * FROM orders WHERE tenant_id = ? LIMIT 1", [tenantAId]);
     const now2 = new Date().toISOString();
     db.run(
-      `INSERT OR REPLACE INTO shipments (id, tenant_id, order_id, carrier_name, tracking_number, status, cost, cod_amount, created_at, updated_at)
-       VALUES ('shp_suite_webhook', ?, ?, 'ShipBlu', 'TEST-TRACK-1', 'pending', 0, 0, ?, ?)`,
+      `INSERT INTO shipments (id, tenant_id, order_id, carrier_name, tracking_number, status, cost, cod_amount, created_at, updated_at)
+       VALUES ('shp_suite_webhook', ?, ?, 'ShipBlu', 'TEST-TRACK-1', 'pending', 0, 0, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET tracking_number = excluded.tracking_number, status = excluded.status, carrier_name = excluded.carrier_name`,
       [tenantAId, order.id, now2, now2]
     );
     const bad = await anon.request('POST', `/webhooks/carriers/shipblu/${tenantAId}`, {
@@ -3392,12 +3400,13 @@ async function main() {
     const at = new Date().toISOString();
     const order = db.get("SELECT * FROM orders WHERE tenant_id = ? LIMIT 1", [tenantAId]);
     db.run(
-      `INSERT OR REPLACE INTO shipments (id, tenant_id, order_id, carrier_code, carrier_name, tracking_number, status, cost, cod_amount, created_at, updated_at)
-       VALUES ('shp_bosta_suite', ?, ?, 'bosta', 'Bosta', '48089608', 'pending', 0, 300, ?, ?)`,
+      `INSERT INTO shipments (id, tenant_id, order_id, carrier_code, carrier_name, tracking_number, status, cost, cod_amount, created_at, updated_at)
+       VALUES ('shp_bosta_suite', ?, ?, 'bosta', 'Bosta', '48089608', 'pending', 0, 300, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET tracking_number = excluded.tracking_number, status = excluded.status, carrier_code = excluded.carrier_code`,
       [tenantAId, order.id, at, at]
     );
     db.run(
-      `INSERT OR REPLACE INTO carrier_webhooks (id, tenant_id, carrier, endpoint_url, secret_cipher, remote_id, subscribed_to, status, created_at, updated_at)
+      `INSERT INTO carrier_webhooks (id, tenant_id, carrier, endpoint_url, secret_cipher, remote_id, subscribed_to, status, created_at, updated_at)
        VALUES ('cwh_bosta_suite', ?, 'bosta', 'https://example.test/webhooks/bosta', ?, null, '[]', 'active', ?, ?)`,
       [tenantAId, carrierCrypto.encrypt('bosta-secret'), at, at]
     );
@@ -4470,7 +4479,9 @@ async function main() {
 
   await test('every table belongs to one side, and no trading table sits on the platform side', async () => {
     const scope = require('../src/db/table-scope');
-    const tables = db.all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").map((row) => row.name);
+    const tables = db
+      .all("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")
+      .map((row) => row.name);
     const unclassified = tables.filter((name) => !scope.scopeOf(name));
     equal(unclassified.length, 0, `tables with no side: ${unclassified.join(', ')}`);
     const counts = tables.reduce((acc, name) => {
@@ -4869,9 +4880,6 @@ async function main() {
 
   server.close();
   db.close();
-  fs.rmSync(TMP_DB, { force: true });
-  fs.rmSync(`${TMP_DB}-wal`, { force: true });
-  fs.rmSync(`${TMP_DB}-shm`, { force: true });
   if (failed > 0) process.exitCode = 1;
 }
 

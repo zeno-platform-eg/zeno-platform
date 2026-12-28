@@ -189,28 +189,31 @@ if (require.main === module) {
   // Backups run on the server's own clock: one at boot if the newest is older
   // than six hours, then every six hours, into the volume next to the database.
   const backups = require('../scripts/backup');
-  const backupDir = process.env.ZENO_BACKUP_DIR || require('node:path').join(require('node:path').dirname(process.env.DATABASE_PATH || require('node:path').join(__dirname, '..', 'data', 'zeno.db')), 'backups');
+  const backupDir = process.env.ZENO_BACKUP_DIR || '/data/backups';
   const newest = () => {
     try {
-      const files = require('node:fs').readdirSync(backupDir).filter((f) => f.endsWith('.db')).sort();
+      const files = require('node:fs').readdirSync(backupDir).filter((f) => f.endsWith('.json.gz')).sort();
       return files.length ? require('node:path').join(backupDir, files[files.length - 1]) : null;
     } catch (err) {
       return null;
     }
   };
-  const runBackup = (why) => {
+  const runBackup = async (why) => {
     try {
       const last = newest();
       const ageHours = last ? (Date.now() - require('node:fs').statSync(last).mtimeMs) / 3600000 : Infinity;
       if (why === 'boot' && ageHours < 6) return;
-      const out = backups.take();
-      console.log(`[zeno] backup ${out.file} (${out.integrity}, ${out.counts.tenants} tenants)${out.removed.length ? `, removed ${out.removed.length}` : ''}`);
+      const out = await backups.take({ dir: backupDir });
+      console.log(`[zeno] backup ${out.file} (${out.integrity}, ${out.counts.tenants} tenants, ${out.tables} tables)${out.removed.length ? `, removed ${out.removed.length}` : ''}`);
+      if (out.integrity !== 'ok') console.error('[zeno] backup did not read back clean:', (out.problems || []).join('; '));
     } catch (err) {
       console.error('[zeno] backup failed:', err.message);
     }
   };
   runBackup('boot');
-  const backupTimer = setInterval(() => runBackup('schedule'), 6 * 3600_000);
+  const backupTimer = setInterval(() => {
+    runBackup('schedule');
+  }, 6 * 3600_000);
   if (backupTimer.unref) backupTimer.unref();
 
   internalApi.setBaseUrl(`http://127.0.0.1:${config.port}`);

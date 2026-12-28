@@ -2,19 +2,24 @@
 /**
  * Database access layer.
  *
- * This environment runs SQLite (node:sqlite) so the platform boots with zero
- * external services. Every query in the application goes through this module,
- * and every tenant-owned query goes through a repository function that takes an
- * explicit tenant id taken from the authenticated session, never from the
- * request body. docs/database.md describes the PostgreSQL + Row Level Security
- * target for production, including the policy text.
+ * The platform runs on PostgreSQL. Every query in the application goes through
+ * this module, and every tenant-owned query goes through a repository function
+ * that takes an explicit tenant id taken from the authenticated session, never
+ * from the request body.
+ *
+ * The shape of this module is unchanged from the SQLite build on purpose: the
+ * repositories call db.get / db.all / db.run / db.exec / db.tx synchronously, so
+ * the PostgreSQL implementation sits behind the same five functions (a worker
+ * thread holds the connection; see pg.js) and statements are translated from the
+ * SQLite dialect on their way out (see sql-translate.js). docs/database.md
+ * describes the PostgreSQL target, including the row-level-security policies.
  */
-const { DatabaseSync } = require('node:sqlite');
-const fs = require('node:fs');
-const path = require('node:path');
 const config = require('../config');
+const { PgBridge } = require('./pg');
+const { translate } = require('./sql-translate');
 
-let db = null;
+let bridge = null;
+let depth = 0;
 
 function normalize(value) {
   if (value === undefined || value === null) return null;
@@ -26,29 +31,43 @@ function normalize(value) {
 }
 
 function connect() {
-  if (db) return db;
-  const dir = path.dirname(config.dbPath);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  db = new DatabaseSync(config.dbPath);
-  // WAL is preferred on a local disk. Some network filesystems cannot provide
-  // the shared-memory mapping WAL needs, so fall back to a rollback journal
-  // instead of failing to boot.
-  try {
-    db.exec('PRAGMA journal_mode = WAL');
-  } catch (err) {
-    console.warn('[zeno] WAL unavailable, using a rollback journal:', err.message);
-    db.exec('PRAGMA journal_mode = DELETE');
+  if (bridge) return bridge;
+  if (!config.databaseUrl) {
+    throw new Error('DATABASE_URL is required: ZENO runs on PostgreSQL');
   }
-  db.exec('PRAGMA foreign_keys = ON');
-  db.exec('PRAGMA busy_timeout = 5000');
-  db.exec('PRAGMA synchronous = NORMAL');
-  return db;
+  bridge = new PgBridge({ connectionString: config.databaseUrl, ssl: config.databaseSsl });
+  return bridge;
+}
+
+function execute(sql, params = []) {
+  const plan = translate(sql);
+  if (plan.skip) return { rows: [], rowCount: 0 };
+  const conn = connect();
+  const values = params.map(normalize);
+  if (depth > 0 && !plan.transactionControl) {
+    // SQLite lets a failed statement leave the surrounding transaction usable.
+    // PostgreSQL aborts the whole transaction instead, so each statement inside
+    // a transaction runs under its own savepoint and the two behave the same.
+    conn.query('SAVEPOINT zeno_stmt', []);
+    try {
+      const result = conn.query(plan.text, values);
+      conn.query('RELEASE SAVEPOINT zeno_stmt', []);
+      return result;
+    } catch (err) {
+      try {
+        conn.query('ROLLBACK TO SAVEPOINT zeno_stmt', []);
+        conn.query('RELEASE SAVEPOINT zeno_stmt', []);
+      } catch (_) {
+        /* the transaction is already gone; the caller's rollback decides */
+      }
+      throw err;
+    }
+  }
+  return conn.query(plan.text, values);
 }
 
 function all(sql, params = []) {
-  const conn = connect();
-  const stmt = conn.prepare(sql);
-  return stmt.all(...params.map(normalize));
+  return execute(sql, params).rows;
 }
 
 function get(sql, params = []) {
@@ -57,32 +76,30 @@ function get(sql, params = []) {
 }
 
 function run(sql, params = []) {
-  const conn = connect();
-  const stmt = conn.prepare(sql);
-  return stmt.run(...params.map(normalize));
+  const result = execute(sql, params);
+  return { changes: result.rowCount, lastInsertRowid: 0 };
 }
 
 function exec(sql) {
-  connect().exec(sql);
+  execute(sql, []);
 }
 
 /**
  * Run fn inside a single write transaction. Rolls back on any throw.
  * Nested calls reuse the outer transaction.
  */
-let depth = 0;
 function tx(fn) {
-  const conn = connect();
   if (depth > 0) return fn();
-  conn.exec('BEGIN IMMEDIATE');
+  const conn = connect();
+  conn.query('BEGIN', []);
   depth += 1;
   try {
     const result = fn();
-    conn.exec('COMMIT');
+    conn.query('COMMIT', []);
     return result;
   } catch (err) {
     try {
-      conn.exec('ROLLBACK');
+      conn.query('ROLLBACK', []);
     } catch (_) {
       /* ignore rollback failure */
     }
@@ -93,9 +110,9 @@ function tx(fn) {
 }
 
 function close() {
-  if (db) {
-    db.close();
-    db = null;
+  if (bridge) {
+    bridge.close();
+    bridge = null;
   }
 }
 

@@ -368,7 +368,7 @@ async function importCoverage({ tenantId, carrier, req, governorateId = null }) 
     db.run('DELETE FROM carrier_coverage WHERE tenant_id = ? AND carrier = ? AND governorate_id = ?', [tenantId, carrier, wanted]);
     for (const row of rows) {
       db.run(
-        `INSERT OR REPLACE INTO carrier_coverage (id, tenant_id, carrier, governorate_id, governorate, city_id, city, zone_id, zone_name, imported_at)
+        `INSERT INTO carrier_coverage (id, tenant_id, carrier, governorate_id, governorate, city_id, city, zone_id, zone_name, imported_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [security.randomId('cov'), tenantId, carrier, String(row.governorate_id), row.governorate, String(row.city_id), row.city,
           row.zone_id === null ? null : String(row.zone_id), row.zone_name, now]

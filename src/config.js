@@ -42,7 +42,12 @@ const config = {
   isProd,
   port: Number(env.PORT || 3000),
   publicBaseUrl: (env.PUBLIC_BASE_URL || `http://localhost:${env.PORT || 3000}`).replace(/\/$/, ''),
-  dbPath: env.DATABASE_PATH || path.join(ROOT, 'data', 'zeno.db'),
+  // The platform runs on PostgreSQL. DATABASE_PATH is kept only so an old
+  // deployment's environment still boots with a readable error instead of a
+  // crash: it names the SQLite file the data was migrated from.
+  databaseUrl: env.DATABASE_URL || '',
+  databaseSsl: String(env.DATABASE_SSL || '').toLowerCase() === 'on',
+  legacyDbPath: env.DATABASE_PATH || path.join(ROOT, 'data', 'zeno.db'),
   sessionSecret: env.SESSION_SECRET || '',
   cookieSecure: String(env.COOKIE_SECURE || '').toLowerCase() === 'true',
   // Serving a merchant's own domain needs hosting and SSL work that is not

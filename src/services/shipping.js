@@ -179,7 +179,7 @@ function replaceCoverage({ tenantId, carrier, rows }) {
     db.run('DELETE FROM carrier_coverage WHERE tenant_id = ? AND carrier = ?', [tenantId, carrier]);
     for (const row of rows) {
       db.run(
-        `INSERT OR REPLACE INTO carrier_coverage (id, tenant_id, carrier, governorate_id, governorate, city_id, city, zone_id, zone_name, imported_at)
+        `INSERT INTO carrier_coverage (id, tenant_id, carrier, governorate_id, governorate, city_id, city, zone_id, zone_name, imported_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           security.randomId('cov'),
