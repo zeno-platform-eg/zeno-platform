@@ -1,7 +1,7 @@
 {
-  "ran_at": "2026-12-28T17:05:54.822Z",
-  "total": 300,
-  "passed": 300,
+  "ran_at": "2026-12-28T17:11:10.366Z",
+  "total": 301,
+  "passed": 301,
   "failed": 0,
   "suites": [
     {
@@ -665,6 +665,10 @@
         },
         {
           "name": "a support ticket travels from the merchant to the owner and back",
+          "ok": true
+        },
+        {
+          "name": "a printed barcode decodes back to the value that was encoded",
           "ok": true
         }
       ]
