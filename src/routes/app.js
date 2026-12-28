@@ -120,6 +120,17 @@ router.use(page.pageCsrf);
 
 router.use((req, res, next) => {
   if (!req.user || !req.tenant || !req.membership) return res.redirect('/app/login');
+  // An account whose subscription has ended stays closed: the merchant sees what
+  // happened and how to renew, and the workspace itself is not rendered.
+  const subsService = require('../services/subscriptions');
+  const sub = subsService.currentForTenant(req.tenant.id);
+  const ended = sub && (sub.status === 'expired' || sub.status === 'suspended');
+  const stillOpen = ['/app/subscription', '/app/logout', '/app/login'];
+  if (ended && !stillOpen.some((p) => req.path === p || req.path.startsWith(`${p}/`))) {
+    return page.ctxFor(req).then((ctx) => {
+      res.status(402).type('html').send(views.subscriptionEndedPage(ctx, { tenant: req.tenant, subscription: sub }));
+    }).catch(next);
+  }
   // Module entitlement, enforced where the data is: a route belonging to a
   // module this tenant does not hold is refused, not merely missing from a menu.
   const modulesService = require('../services/modules');
@@ -590,7 +601,8 @@ router.get('/', async (req, res, next) => {
           store: storeResult && storeResult.status === 200 ? storeResult.body : null,
           tenant: result.body.tenant,
           branding: result.body.branding,
-          subscription: result.body.subscription
+          subscription: result.body.subscription,
+          notifications: result.body.notifications
         })
       );
     }
@@ -608,6 +620,80 @@ router.get('/', async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+router.post('/subscription/renew', async (req, res, next) => {
+  try {
+    const notifications = require('../services/notifications');
+    const db = require('../db');
+    const founder = db.get("SELECT id FROM users WHERE is_platform = 1 AND platform_role = 'super_admin'");
+    if (founder) {
+      notifications.notify({
+        userId: founder.id,
+        tenantId: req.tenant.id,
+        templateKey: 'renewal.requested',
+        locale: 'ar',
+        vars: { company: req.tenant.name, owner: (req.user && req.user.full_name) || '' }
+      });
+    }
+    http.setFlash(res, {
+      type: 'ok',
+      message: bi(req.locale, 'طلب التجديد وصل لفريق زينو. هيتواصلوا معاك على رقمك.', 'Your renewal request reached the ZENO team. They will contact you on your number.')
+    });
+    res.redirect(303, '/app/subscription');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/support', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    const support = require('../services/support');
+    res.type('html').send(views.supportPage(ctx, { tickets: support.listForTenant(req.tenant.id) }));
+  } catch (err) { next(err); }
+});
+
+router.post('/support', async (req, res, next) => {
+  try {
+    const support = require('../services/support');
+    try {
+      const id = support.open({
+        tenantId: req.tenant.id,
+        userId: req.user ? req.user.id : null,
+        subject: req.body.subject,
+        body: req.body.body,
+        authorName: (req.user && req.user.full_name) || ''
+      });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'التذكرة وصلت لفريق زينو.', 'Your ticket reached the ZENO team.') });
+      return res.redirect(303, `/app/support/${id}`);
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+      return res.redirect(303, '/app/support');
+    }
+  } catch (err) { next(err); }
+});
+
+router.get('/support/:id', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    const support = require('../services/support');
+    const thread = support.threadFor(req.tenant.id, req.params.id);
+    if (!thread) return errorView.send(res, 404, { titleAr: 'مش موجودة', titleEn: 'Not found', messageAr: 'التذكرة دي مش موجودة.', messageEn: 'That ticket does not exist.' });
+    res.type('html').send(views.supportPage(ctx, { thread }));
+  } catch (err) { next(err); }
+});
+
+router.post('/support/:id', async (req, res, next) => {
+  try {
+    const support = require('../services/support');
+    try {
+      support.reply({ tenantId: req.tenant.id, ticketId: req.params.id, author: 'merchant', authorName: (req.user && req.user.full_name) || '', body: req.body.body });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    res.redirect(303, `/app/support/${req.params.id}`);
+  } catch (err) { next(err); }
 });
 
 router.get('/about', async (req, res, next) => {
