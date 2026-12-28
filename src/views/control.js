@@ -1224,7 +1224,7 @@ function profilePage(ctx, { founder, errors = {} }) {
       <div class="panel-head"><h2>${esc(bi(locale, 'ملف المؤسس', 'Founder profile'))}</h2></div>
       <div class="form-grid">
         ${field({ name: 'full_name', label: bi(locale, 'الاسم', 'Name'), value: founder.full_name, error: err('full_name'), required: true, locale })}
-        ${field({ name: 'title', label: bi(locale, 'الصفة', 'Title'), value: founder.title || 'Founder & Owner', locale })}
+        ${field({ name: 'title', label: bi(locale, 'الصفة', 'Title'), value: founder.title || 'Founder & Programmer', locale })}
         ${field({ name: 'phone', label: bi(locale, 'التليفون', 'Phone'), value: founder.phone, locale })}
         ${field({ name: 'email', label: bi(locale, 'البريد', 'Email'), value: founder.email, locale, hint: bi(locale, 'تغيير البريد محتاج تأكيد منفصل.', 'Changing the email needs a separate confirmation.') })}
       </div>
@@ -1235,7 +1235,7 @@ function profilePage(ctx, { founder, errors = {} }) {
         <div class="panel-head"><h2>${esc(bi(locale, 'زي ما بيظهر للعملاء', 'As customers see it'))}</h2></div>
         <div class="brand-strip">
           <strong>${esc(founder.full_name)}</strong><br>
-          <span class="muted">${esc(founder.title || 'Founder & Owner')} · ${esc(founder.phone || '')}</span>
+          <span class="muted">${esc(founder.title || 'Founder & Programmer')} · ${esc(founder.phone || '')}</span>
         </div>
         <p class="muted">${esc(bi(locale, 'بيظهر على صفحة التسجيل العامة وملف المؤسس فقط. أدوات الإدارة مش ظاهرة لأي عميل.', 'Shown on the public registration page and the founder profile only. Admin controls are never exposed to customers.'))}</p>
       </div>

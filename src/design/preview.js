@@ -224,7 +224,7 @@ function doc({ locale, plans, demoStats }) {
       <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><ellipse cx="12" cy="6" rx="7" ry="3" fill="none" stroke="currentColor" stroke-width="1.8"></ellipse><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6" fill="none" stroke="currentColor" stroke-width="1.8"></path><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" fill="none" stroke="currentColor" stroke-width="1.8"></path></svg>${esc(bi(locale, 'قاعدة بيانات مستقلة لكل تاجر', 'A database of your own'))}</li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 13a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path><rect x="3" y="13" width="4" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"></rect><rect x="17" y="13" width="4" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"></rect></svg>${esc(bi(locale, 'دعم فني بالعربي', 'Support in Arabic'))}</li>
     </ul>
-    <p class="hp-founder-line">${esc(bi(locale, 'تواصل مباشر مع المؤسس:', 'Speak to the founder:'))} <span class="hp-ltr">Mohamed Fathey</span> <a class="hp-ltr" href="tel:+201229815132">+20 122 981 5132</a></p>
+    <p class="hp-founder-line">${esc(bi(locale, 'تواصل مباشر مع المؤسس:', 'Speak to the founder:'))} <span class="hp-ltr">Programmer Mohamed Fathy</span> <a class="hp-ltr" href="tel:+201229815132">+20 122 981 5132</a></p>
   </section>
 
   <section class="hp-wrap hp-section" id="systems">
@@ -253,7 +253,7 @@ function doc({ locale, plans, demoStats }) {
       <aside class="hp-about" data-hp-reveal>
         <span class="hp-about-label">${esc(bi(locale, 'من نحن', 'About us'))}</span>
         <p>${esc(bi(locale, 'ZENO منصة عربية لإدارة وتشغيل الشركات.', 'ZENO is an Arabic platform for running companies.'))}</p>
-        <p class="hp-about-founder">${esc(bi(locale, 'المؤسس:', 'Founder:'))} <span class="hp-ltr">Mohamed Fathey</span></p>
+        <p class="hp-about-founder"><span class="hp-ltr">Founder &amp; Programmer Mohamed Fathy</span></p>
       </aside>
     </div>
   </section>

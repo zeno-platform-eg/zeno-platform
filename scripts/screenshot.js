@@ -37,7 +37,7 @@ async function seed() {
   db.run(
     `INSERT INTO users (id, email, email_normalized, phone, full_name, password_hash, status, is_platform, platform_role, locale, title, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, 'active', 1, 'super_admin', 'ar', 'Founder & Owner', ?, ?)`,
-    ['usr_demo_founder', 'mohamed@zeno.dev', 'mohamed@zeno.dev', '+201215397276', 'Mohamed Fathey', founderHash, now, now]
+    ['usr_demo_founder', 'mohamed@zeno.dev', 'mohamed@zeno.dev', '+201215397276', 'Programmer Mohamed Fathy', founderHash, now, now]
   );
 
   const requests = [

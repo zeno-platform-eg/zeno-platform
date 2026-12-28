@@ -1,9 +1,9 @@
 'use strict';
 
-/** The founder's name, in English in every language, from one place. */
-const FOUNDER_NAME = require('../config').brand.founderName || 'Mohamed Fathey';
+/** The founder's name, with his title, from one place. English on every page. */
+const FOUNDER_NAME = require('../config').brand.founderName || 'Programmer Mohamed Fathy';
 /** Public pages: landing, pricing, registration, account setup, sign-in, errors. */
-const { esc, attr, publicPage, logo, lockup, lockupStack, field, money, badge } = require('./layout');
+const { esc, attr, publicPage, logo, lockup, lockupStack, field, money, badge, founderLine } = require('./layout');
 const { t, bi, systemLabel } = require('../core/i18n');
 
 function head({ locale, brand }) {
@@ -58,7 +58,7 @@ function landing({ locale, brand, plans }) {
         <a class="btn btn-primary" href="/register?lang=${locale}">${esc(bi(locale, 'ابدأ الآن', 'Start now'))}</a>
         <a class="btn btn-secondary" href="/app/login?lang=${locale}">${esc(bi(locale, 'دخول', 'Sign in'))}</a>
       </div>
-      <p class="hero-note">${esc(`${bi(locale, 'المؤسس', 'Founder')}: ${FOUNDER_NAME}`)}</p>
+      <p class="hero-note">${esc(founderLine(locale))}</p>
     </div>
     <div class="hero-card">
       <h3>${esc(bi(locale, 'الأنظمة المتاحة', 'Available systems'))}</h3>
@@ -326,15 +326,15 @@ function aboutPage({ locale, brand }) {
 <section class="section about-founder">
   <div class="wrap about-founder-inner">
     <div class="founder-frame">
-      <img src="/brand/founder.png" alt="The Developer Mohamed Fathy — founder of ZENO" width="720" height="960" loading="lazy" decoding="async">
+      <img src="/brand/founder.png" alt="${attr(`${FOUNDER_NAME} — founder of ZENO`)}" width="720" height="960" loading="lazy" decoding="async">
     </div>
     <div class="founder-copy">
       <h2 class="about-h2">Platform Leadership</h2>
-      <p class="founder-name" dir="ltr">The Developer Mohamed Fathy</p>
-      <p class="founder-role" dir="ltr">Founder &amp; CEO – ZENO</p>
+      <p class="founder-name" dir="ltr">Programmer Mohamed Fathy</p>
+      <p class="founder-role" dir="ltr">Founder &amp; Programmer – ZENO</p>
       <p class="about-body">${esc(bi(locale,
-        'يقود باشمهندس محمد فتحي رؤية المنصة وتطويرها: تحديد ما يحتاجه السوق فعلاً، وبناء نظام واحد يربط المتجر والبيع والشحن في تجربة واحدة. توجه المنصة يقوم على أدوات عملية يستخدمها صاحب العمل كل يوم، وبيانات تعود إليه هو.',
-        'Eng. Mohamed Fathey leads the platform\'s vision and its development: deciding what the market actually needs, and building one system that connects the store, the selling and the shipping into a single experience. The direction is practical tools a business owner uses every day, and data that belongs to him.'))}</p>
+        `يقود ${FOUNDER_NAME} رؤية المنصة وتطويرها: تحديد ما يحتاجه السوق فعلاً، وبناء نظام واحد يربط المتجر والبيع والشحن في تجربة واحدة. توجه المنصة يقوم على أدوات عملية يستخدمها صاحب العمل كل يوم، وبيانات تعود إليه هو.`,
+        'Programmer Mohamed Fathy leads the platform\'s vision and its development: deciding what the market actually needs, and building one system that connects the store, the selling and the shipping into a single experience. The direction is practical tools a business owner uses every day, and data that belongs to him.'))}</p>
       <a class="founder-call" href="tel:+201215397276"><span aria-hidden="true">☎</span> 01215397276</a>
     </div>
   </div>
@@ -398,8 +398,6 @@ function aboutPage({ locale, brand }) {
     brand,
     body,
     bodyClass: 'page-about',
-    // The owner's own form of his name, with the title, everywhere on this page.
-    founderName: bi(locale, 'باشمهندس محمد فتحي', 'Eng. Mohamed Fathey'),
     description: bi(locale, 'زينو: منصة واحدة لإدارة المتاجر والتجار والشحن والعمليات.', 'ZENO: one platform for stores, merchants, shipping and operations.'),
     extraCss: ['/assets/about.css']
   });
@@ -453,7 +451,7 @@ function registerPage({ locale, brand, errors = {}, values = {}, notice = '', cs
         <button class="btn btn-primary" type="submit">${esc(bi(locale, 'إرسال الطلب', 'Submit request'))}</button>
         <a class="btn btn-ghost" href="/?lang=${locale}">${esc(bi(locale, 'رجوع', 'Back'))}</a>
       </div>
-      <p class="muted u-3">${esc(`${bi(locale, 'المؤسس', 'Founder')}: ${FOUNDER_NAME}`)}</p>
+      <p class="muted u-3">${esc(founderLine(locale))}</p>
     </form>
   </div>
 </section>`;
@@ -522,7 +520,7 @@ function loginPage({ locale, brand, surface = 'app', next = '', error = '', emai
             ? bi(locale, 'دخول نظام الشحن: الشحنات، التحصيل، التسويات والمرتجعات. نظام منفصل عن مساحة عمل المتجر.', 'Sign-in to the shipping system: shipments, cash collection, settlements and returns. A separate system from the merchant workspace.')
             : bi(locale, 'دخول آمن لحساب شركتك على ZENO. بياناتك معزولة عن أي عميل تاني.', 'Secure sign-in to your company account on ZENO. Your data is isolated from every other customer.')
       )}</p>
-      <span class="pill">${esc(`${bi(locale, 'المؤسس', 'Founder')}: ${FOUNDER_NAME}`)}</span>
+      <span class="pill">${esc(founderLine(locale))}</span>
     </div>
     <ul class="auth-steps">
       <li><span class="step-num">01</span><span>${esc(bi(locale, 'قاعدة خاصة بشركتك', 'A database of your own'))}</span></li>

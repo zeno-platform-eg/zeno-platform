@@ -334,7 +334,7 @@ router.get('/preview/hero', async (req, res, next) => {
       </ul>
       <a class="pv-contact" href="tel:+201229815132">
         <span class="pv-contact-label">${ar ? 'تواصل مباشر مع المؤسس' : 'Talk to the founder'}</span>
-        <span class="pv-contact-name">Mohamed Fathey</span>
+        <span class="pv-contact-name">Programmer Mohamed Fathy</span>
         <span class="pv-contact-num" dir="ltr">+20 122 981 5132</span>
       </a>
     </div>
@@ -398,7 +398,7 @@ router.get('/preview/hero', async (req, res, next) => {
       </div>
       <div class="pv-note" id="about">
         <h3>${ar ? 'من نحن' : 'About us'}</h3>
-        <p>${ar ? 'ZENO منصة عربية لبناء أنظمة تشغيل الشركات. المؤسس: Mohamed Fathey.' : 'ZENO builds business systems in Arabic. Founded by Mohamed Fathey.'}</p>
+        <p>${ar ? 'ZENO منصة عربية لبناء أنظمة تشغيل الشركات. Founder &amp; Programmer Mohamed Fathy.' : 'ZENO builds business systems in Arabic. Founded by Programmer Mohamed Fathy.'}</p>
       </div>
     </section>
 

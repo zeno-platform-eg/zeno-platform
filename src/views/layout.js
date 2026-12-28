@@ -1,7 +1,15 @@
 'use strict';
 
-/** The founder's name, in English in every language, from one place. */
-const FOUNDER_NAME = require('../config').brand.founderName || 'Mohamed Fathey';
+/** The founder's name, with his title, from one place. English on every surface. */
+const FOUNDER_NAME = require('../config').brand.founderName || 'Programmer Mohamed Fathy';
+/**
+ * The founder line: title and name together, English in every language. He
+ * asked for this one line to stay English even on the Arabic pages, so it is
+ * not routed through the bilingual helper at all.
+ */
+function founderLine() {
+  return `Founder & ${FOUNDER_NAME}`;
+}
 
 // The platform's business timezone. All dates and times render in it.
 const BUSINESS_TIMEZONE = 'Africa/Cairo';
@@ -276,7 +284,7 @@ ${impersonating
 }
 
 /** Auth / public page frame. */
-function publicPage({ locale = 'ar', title, brand, body, bodyClass = '', description = '', extraCss = [], founderName = FOUNDER_NAME }) {
+function publicPage({ locale = 'ar', title, brand, body, bodyClass = '', description = '', extraCss = [] }) {
   const dir = locale === 'en' ? 'ltr' : 'rtl';
   const otherLocale = locale === 'en' ? 'ar' : 'en';
   return `<!doctype html>
@@ -303,7 +311,7 @@ ${body}
 <footer class="site-foot">
   <div class="wrap foot-inner">
     <div class="foot-brand">${lockupStack({ size: 'foot' })}</div>
-    <div class="muted">${esc(`${bi(locale, 'المؤسس', 'Founder')}: ${founderName}`)}</div>
+    <div class="muted">${esc(founderLine(locale))}</div>
     <div class="foot-links">
       <a href="/pricing?lang=${locale}">${esc(bi(locale, 'الباقات', 'Pricing'))}</a>
       <a href="/register?lang=${locale}">${esc(bi(locale, 'اطلب حساب', 'Request access'))}</a>
@@ -387,6 +395,7 @@ function csrfInput(token) {
 }
 
 module.exports = { swatch, lockupStack,
+  founderLine,
   statCard,
   esc,
   attr,

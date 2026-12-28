@@ -514,7 +514,7 @@ function aboutSystem(ctx) {
     <p class="muted">${esc(bi(locale, 'ده اللي بيدير النظام بتاعك ويقدر يساعدك في كلمة المرور أو أي مشكلة. الصفحة دي للمالك بس.', 'This is who runs your system and who can help with a password or a problem. This page is for the owner only.'))}</p>
     <div class="detail-grid">
       <div class="detail"><span>${esc(bi(locale, 'النظام', 'System'))}</span><strong>ZENO</strong></div>
-      <div class="detail"><span>${esc(bi(locale, 'المسؤول', 'Contact person'))}</span><strong>Mohamed Fathey</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'المسؤول', 'Contact person'))}</span><strong>Programmer Mohamed Fathy</strong></div>
       <div class="detail"><span>${esc(bi(locale, 'للتواصل', 'Support'))}</span><strong><a href="tel:+201215397276" dir="ltr" class="mono">01215397276</a></strong></div>
       ${supportEmail ? `<div class="detail"><span>${esc(bi(locale, 'البريد', 'Email'))}</span><strong class="mono" dir="ltr">${esc(supportEmail)}</strong></div>` : ''}
       <div class="detail"><span>${esc(bi(locale, 'إصدار النظام', 'Version'))}</span><strong class="mono" dir="ltr">${esc(version ? `v${version}` : '—')}</strong></div>

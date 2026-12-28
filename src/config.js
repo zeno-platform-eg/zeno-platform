@@ -57,7 +57,7 @@ const config = {
   trustProxy: String(env.TRUST_PROXY || '').toLowerCase() === 'true',
   founder: {
     email: env.FOUNDER_EMAIL || '',
-    name: env.FOUNDER_NAME || 'Mohamed Fathey',
+    name: env.FOUNDER_NAME || 'Programmer Mohamed Fathy',
     phone: env.FOUNDER_PHONE || '01215397276',
     password: env.FOUNDER_PASSWORD || ''
   },
@@ -66,11 +66,13 @@ const config = {
     nameAr: 'زينو للبرمجة',
     tagline: 'POWER YOUR BUSINESS.',
     taglineAr: 'POWER YOUR BUSINESS.',
-    // The founder's name is written in English everywhere, in every language.
-    // It is one constant so it cannot drift back to Arabic.
-    founderName: 'Mohamed Fathey',
-    founderTitle: 'Founder & Owner',
-    founderTitleAr: 'المؤسس والمالك',
+    // His name carries his own title, and both are English on every surface in
+    // every language: «Programmer Mohamed Fathy», with the founder line reading
+    // «Founder & Programmer Mohamed Fathy». There is no Arabic variant — his
+    // instruction — so this is the only string his name is built from.
+    founderName: 'Programmer Mohamed Fathy',
+    founderTitle: 'Founder & Programmer',
+    founderTitleAr: 'Founder & Programmer',
     founderPhone: '01215397276',
     colors: {
       navy: '#061426',

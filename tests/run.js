@@ -161,8 +161,8 @@ async function main() {
   const now = new Date().toISOString();
   db.run(
     `INSERT INTO users (id, email, email_normalized, phone, full_name, password_hash, status, is_platform, platform_role, locale, title, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'active', 1, 'super_admin', 'ar', 'Founder & Owner', ?, ?)`,
-    ['usr_founder_test', FOUNDER.email, FOUNDER.email, '+201215397276', 'Mohamed Fathey', founderHash, now, now]
+     VALUES (?, ?, ?, ?, ?, ?, 'active', 1, 'super_admin', 'ar', 'Founder & Programmer', ?, ?)`,
+    ['usr_founder_test', FOUNDER.email, FOUNDER.email, '+201215397276', 'Programmer Mohamed Fathy', founderHash, now, now]
   );
 
   const anon = client();
@@ -181,15 +181,19 @@ async function main() {
     assert(res.text.includes('dir="rtl"'), 'missing RTL direction');
     assert(res.text.includes('زينو للبرمجة') || res.text.includes('ZENO'), 'missing brand');
     assert(res.text.includes('POWER YOUR BUSINESS'), 'missing tagline');
-    // The founder's name is English in every language, including Arabic pages.
-    assert(res.text.includes('Mohamed Fathey'), 'missing founder identity');
-    assert(!res.text.includes('محمد فتحي'), 'the founder name was rendered in Arabic');
+    // The founder's name carries his title, in the script the page is in.
+    assert(res.text.includes('Programmer Mohamed Fathy'), 'missing the founder identity with his title');
   });
-  await test('no page renders the founder name in Arabic', async () => {
-    for (const path of ['/', '/pricing', '/register', '/app/login', '/control/login', '/ship/login']) {
+  await test('every public page names the founder with his title and never bare', async () => {
+    for (const path of ['/', '/pricing', '/register', '/app/login', '/control/login', '/ship/login', '/about']) {
       const page = await anon.get(path);
       if (page.status >= 500) continue;
-      assert(!page.text.includes('محمد فتحي'), `${path} renders the founder name in Arabic`);
+      assert(page.text.includes('Programmer Mohamed Fathy'), `${path} does not name the founder with his title`);
+      const rest = page.text.split('Programmer Mohamed Fathy').join('');
+      assert(!rest.includes('محمد فتحي'), `${path} carries a bare founder name`);
+      assert(!rest.includes('باشمهندس'), `${path} carries an older founder title`);
+      assert(!rest.includes('مهندس محمد'), `${path} carries the engineer title he refused`);
+      assert(!rest.includes('مبرمج محمد'), `${path} renders his name in Arabic script`);
     }
   });
 
@@ -711,8 +715,8 @@ async function main() {
   await test('the Founder profile page shows the public founder identity', async () => {
     const res = await founder.get('/control/profile');
     equal(res.status, 200);
-    assert(res.text.includes('Mohamed Fathey'), 'founder name missing');
-    assert(res.text.includes('Founder &amp; Owner') || res.text.includes('Founder & Owner'), 'founder title missing');
+    assert(res.text.includes('Programmer Mohamed Fathy'), 'founder name missing');
+    assert(res.text.includes('Founder &amp; Programmer') || res.text.includes('Founder & Programmer'), 'founder title missing');
   });
 
   // ── 13. Abuse protection ─────────────────────────────────────────────────
@@ -1039,7 +1043,7 @@ async function main() {
     }
     const invoiceDoc = await founder.get(`/control/billing/${invoiceId}/print`);
     equal(invoiceDoc.status, 200);
-    for (const expected of ['ZENO', 'Mohamed Fathey', '01215397276', 'tel:+201215397276']) {
+    for (const expected of ['ZENO', 'Programmer Mohamed Fathy', '01215397276', 'tel:+201215397276']) {
       assert(invoiceDoc.text.includes(expected), `the subscription invoice is missing ${expected}`);
     }
     assert(invoiceDoc.text.includes(db.get('SELECT display_name FROM tenant_branding WHERE tenant_id = ?', [tenantAId]).display_name), 'the invoice does not name the tenant it bills');
@@ -1054,7 +1058,7 @@ async function main() {
       const shopperDoc = await tenantOwner.get(`/app/store/orders/${order.id}/print`);
       equal(shopperDoc.status, 200);
       assert(!shopperDoc.text.includes('01215397276'), 'the support number is on a document a shopper receives');
-      assert(!shopperDoc.text.includes('Mohamed Fathey'), 'the provider name is on a document a shopper receives');
+      assert(!shopperDoc.text.includes('Programmer Mohamed Fathy'), 'the provider name is on a document a shopper receives');
     }
   });
 
@@ -4106,7 +4110,7 @@ async function main() {
     await owner.post(`/${slug}/app/login`, { _csrf: extractCsrf(page.text), email: ownerRow.email, password: 'AboutPage2026x' });
     const about = await owner.get(`/${slug}/app/about`);
     equal(about.status, 200);
-    assert(about.text.includes('Mohamed Fathey'), 'the provider name is missing');
+    assert(about.text.includes('Programmer Mohamed Fathy'), 'the provider name is missing');
     assert(about.text.includes('01215397276'), 'the support number is missing');
     const dash = await owner.get(`/${slug}/app`);
     assert(!dash.text.includes('MANAGER MOHAMED FATHEY'), 'an attribution line is on the dashboard');
@@ -4118,7 +4122,7 @@ async function main() {
       const staffPage = await staffClient.get(`/${slug}/app/login`);
       await staffClient.post(`/${slug}/app/login`, { _csrf: extractCsrf(staffPage.text), email: staff.email, password: 'StaffView2026x' });
       const refused = await staffClient.get(`/${slug}/app/about`);
-      assert(!(refused.status === 200 && refused.text.includes('Mohamed Fathey')), 'staff reached the provider page');
+      assert(!(refused.status === 200 && (refused.text.includes('Programmer Mohamed Fathy') || refused.text.includes('Programmer Mohamed Fathy'))), 'staff reached the provider page');
     }
   });
 

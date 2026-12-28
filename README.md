@@ -15,7 +15,7 @@ systems they bought; anything they did not buy does not exist for them, and that
 is enforced on the server, not just hidden in the interface.
 
 Arabic first, right to left, with English on every page at `?lang=en`.
-Founded by Mohamed Fathey.
+Founded by Programmer Mohamed Fathy.
 
 ---
 

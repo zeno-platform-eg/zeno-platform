@@ -48,7 +48,7 @@ async function build() {
     if (explicit) {
       db.run('UPDATE users SET password_hash = ?, full_name = ?, title = ?, updated_at = ? WHERE id = ?', [
         hash,
-        'Mohamed Fathey',
+        'Programmer Mohamed Fathy',
         'Founder & Owner',
         now,
         founder.id
@@ -61,7 +61,7 @@ async function build() {
     db.run(
       `INSERT INTO users (id, email, email_normalized, phone, full_name, password_hash, status, is_platform, platform_role, locale, title, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, 'active', 1, 'super_admin', 'ar', 'Founder & Owner', ?, ?)`,
-      ['usr_demo_founder', FOUNDER.email, FOUNDER.email.toLowerCase(), '+201215397276', 'Mohamed Fathey', hash, now, now]
+      ['usr_demo_founder', FOUNDER.email, FOUNDER.email.toLowerCase(), '+201215397276', 'Programmer Mohamed Fathy', hash, now, now]
     );
     founder = db.get('SELECT * FROM users WHERE id = ?', ['usr_demo_founder']);
   }

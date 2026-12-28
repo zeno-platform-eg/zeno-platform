@@ -200,7 +200,7 @@ function waybill({ locale, store, branding, tenantId, order, shipment }) {
  * Nothing of ours ever appears on an invoice, a receipt or a waybill that a
  * shopper, a cashier or a courier holds.
  */
-const PROVIDER = { name: 'ZENO', person: 'Mohamed Fathey', phone: '01215397276', tel: '+201215397276' };
+const PROVIDER = { name: 'ZENO', person: 'Programmer Mohamed Fathy', phone: '01215397276', tel: '+201215397276' };
 
 function providerBlock(locale) {
   return `<div class="print-provider">
