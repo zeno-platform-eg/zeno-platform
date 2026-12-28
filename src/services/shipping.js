@@ -341,7 +341,304 @@ function setShipmentStatus({ tenantId, shipmentId, status, note, req }) {
   return db.get('SELECT * FROM shipments WHERE id = ?', [shipmentId]);
 }
 
+
+/**
+ * Orders from the merchant's store that have no shipment yet: the shipping
+ * company's inbox. Nothing here is invented; an order leaves the list the
+ * moment a shipment is created for it.
+ */
+function incomingOrders(tenantId, limit = 100) {
+  return db.all(
+    `SELECT o.id, o.number, o.customer_name, o.phone, o.city, o.total, o.payment_method, o.status, o.created_at
+       FROM orders o
+       LEFT JOIN shipments s ON s.order_id = o.id
+      WHERE o.tenant_id = ? AND s.id IS NULL
+      ORDER BY o.created_at DESC
+      LIMIT ?`,
+    [tenantId, limit]
+  );
+}
+
+
+/**
+ * What the shipping desk actually did, counted from the shipments themselves:
+ * how many were created, delivered, returned or still moving, and the money
+ * collected on delivery. No estimate, no typed number.
+ */
+function report(tenantId) {
+  const byStatus = db.all(
+    'SELECT status, COUNT(*) AS n FROM shipments WHERE tenant_id = ? GROUP BY status ORDER BY n DESC',
+    [tenantId]
+  );
+  const totals = db.get(
+    `SELECT COUNT(*) AS shipments,
+            COALESCE(SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END), 0) AS delivered,
+            COALESCE(SUM(CASE WHEN status IN ('refused', 'returning') THEN 1 ELSE 0 END), 0) AS returned,
+            COALESCE(SUM(cost), 0) AS cost,
+            COALESCE(SUM(CASE WHEN cod_collected = 1 THEN cod_amount ELSE 0 END), 0) AS collected
+       FROM shipments WHERE tenant_id = ?`,
+    [tenantId]
+  );
+  const byCity = db.all(
+    `SELECT o.city AS city, COUNT(*) AS n
+       FROM shipments s JOIN orders o ON o.id = s.order_id
+      WHERE s.tenant_id = ? AND o.city IS NOT NULL
+      GROUP BY o.city ORDER BY n DESC LIMIT 10`,
+    [tenantId]
+  );
+  const reasons = db.all(
+    `SELECT COALESCE(failure_reason, '—') AS reason, COUNT(*) AS n
+       FROM shipments WHERE tenant_id = ? AND status IN ('refused', 'returning', 'failed')
+      GROUP BY reason ORDER BY n DESC LIMIT 10`,
+    [tenantId]
+  );
+  const shipped = Number((totals && totals.shipments) || 0);
+  const delivered = Number((totals && totals.delivered) || 0);
+  return {
+    totals: {
+      shipments: shipped,
+      delivered,
+      returned: Number((totals && totals.returned) || 0),
+      cost: Number((totals && totals.cost) || 0),
+      collected: Number((totals && totals.collected) || 0),
+      deliveryRate: shipped ? Math.round((delivered / shipped) * 100) : 0
+    },
+    byStatus,
+    byCity,
+    reasons
+  };
+}
+
+
+/**
+ * Cash on delivery: what the desk expects to collect, what came back, and what
+ * is still with the couriers. Every figure is a sum over the shipments' own
+ * cod_amount / cod_collected columns.
+ */
+function codReport(tenantId) {
+  const totals = db.get(
+    `SELECT COALESCE(SUM(cod_amount), 0) AS expected,
+            COALESCE(SUM(CASE WHEN cod_collected = 1 THEN cod_amount ELSE 0 END), 0) AS collected,
+            COALESCE(SUM(CASE WHEN cod_collected = 0 THEN cod_amount ELSE 0 END), 0) AS in_field,
+            COUNT(*) AS parcels
+       FROM shipments WHERE tenant_id = ? AND cod_amount > 0`,
+    [tenantId]
+  );
+  const rows = db.all(
+    `SELECT s.id, s.tracking_number, s.status, s.cod_amount, s.cod_collected, s.created_at,
+            o.number AS order_number, o.customer_name, o.city,
+            c.name AS courier_name
+       FROM shipments s
+       LEFT JOIN orders o ON o.id = s.order_id
+       LEFT JOIN couriers c ON c.id = s.courier_id
+      WHERE s.tenant_id = ? AND s.cod_amount > 0
+      ORDER BY s.cod_collected ASC, s.created_at DESC
+      LIMIT 200`,
+    [tenantId]
+  );
+  const byCourier = db.all(
+    `SELECT COALESCE(c.name, '—') AS courier,
+            COALESCE(SUM(CASE WHEN s.cod_collected = 0 THEN s.cod_amount ELSE 0 END), 0) AS with_courier,
+            COALESCE(SUM(CASE WHEN s.cod_collected = 1 THEN s.cod_amount ELSE 0 END), 0) AS settled
+       FROM shipments s LEFT JOIN couriers c ON c.id = s.courier_id
+      WHERE s.tenant_id = ? AND s.cod_amount > 0
+      GROUP BY courier ORDER BY with_courier DESC`,
+    [tenantId]
+  );
+  const expected = Number((totals && totals.expected) || 0);
+  const collected = Number((totals && totals.collected) || 0);
+  return {
+    totals: {
+      expected,
+      collected,
+      // Whatever is expected but not yet collected is still out there; the two
+      // figures are computed from the same rows so they can never disagree.
+      inField: Math.max(0, expected - collected),
+      parcels: Number((totals && totals.parcels) || 0)
+    },
+    rows,
+    byCourier
+  };
+}
+
+
+/** The company's branches: the places a parcel is handed over. */
+function listBranches(tenantId) {
+  return db.all('SELECT * FROM shipping_branches WHERE tenant_id = ? ORDER BY name', [tenantId]);
+}
+
+function saveBranch({ tenantId, name, phone = null, governorates = '' }) {
+  const now = new Date().toISOString();
+  const existing = db.get('SELECT id FROM shipping_branches WHERE tenant_id = ? AND name = ?', [tenantId, name]);
+  if (existing) {
+    db.run('UPDATE shipping_branches SET phone = ?, governorates = ?, is_active = 1, updated_at = ? WHERE id = ?', [phone, governorates, now, existing.id]);
+    return existing.id;
+  }
+  const branchId = `brn_${require('node:crypto').randomBytes(8).toString('hex')}`;
+  db.run(
+    'INSERT INTO shipping_branches (id, tenant_id, name, phone, governorates, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
+    [branchId, tenantId, name, phone, governorates, now, now]
+  );
+  return branchId;
+}
+
+
+/**
+ * What needs attention on the desk today, derived from the shipments: parcels
+ * that have been out too long, refused parcels waiting to come back, parcels
+ * that failed delivery more than twice, and settlements still open.
+ */
+function alerts(tenantId, now = new Date()) {
+  const iso = now.toISOString();
+  const threeDaysAgo = new Date(now.getTime() - 3 * 86400000).toISOString();
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 86400000).toISOString();
+  const late = db.all(
+    `SELECT s.id, s.tracking_number, s.status, s.created_at, o.customer_name, o.city, c.name AS courier_name
+       FROM shipments s
+       LEFT JOIN orders o ON o.id = s.order_id
+       LEFT JOIN couriers c ON c.id = s.courier_id
+      WHERE s.tenant_id = ? AND s.status IN ('pending', 'out_for_delivery') AND s.created_at < ?
+      ORDER BY s.created_at ASC LIMIT 50`,
+    [tenantId, threeDaysAgo]
+  );
+  const refused = db.all(
+    `SELECT s.id, s.tracking_number, s.failure_reason, s.updated_at, o.customer_name, o.city
+       FROM shipments s LEFT JOIN orders o ON o.id = s.order_id
+      WHERE s.tenant_id = ? AND s.status = 'refused' AND s.updated_at >= ?
+      ORDER BY s.updated_at DESC LIMIT 50`,
+    [tenantId, sevenDaysAgo]
+  );
+  const repeated = db.all(
+    `SELECT s.id, s.tracking_number, s.attempt_count, o.customer_name, o.city
+       FROM shipments s LEFT JOIN orders o ON o.id = s.order_id
+      WHERE s.tenant_id = ? AND s.attempt_count >= 3 AND s.status IN ('pending', 'out_for_delivery')
+      ORDER BY s.attempt_count DESC LIMIT 50`,
+    [tenantId]
+  );
+  let openSettlements = [];
+  try {
+    openSettlements = db.all(
+      "SELECT id, status, total, created_at FROM carrier_settlements WHERE tenant_id = ? AND status NOT IN ('settled', 'paid', 'closed') ORDER BY created_at DESC LIMIT 50",
+      [tenantId]
+    );
+  } catch (err) {
+    openSettlements = [];
+  }
+  return { late, refused, repeated, openSettlements, asOf: iso };
+}
+
+
+/** Pickup requests the desk has to collect, soonest first. */
+function listPickups(tenantId) {
+  return db.all(
+    `SELECT p.*, c.name AS courier_name
+       FROM shipping_pickups p LEFT JOIN couriers c ON c.id = p.courier_id
+      WHERE p.tenant_id = ?
+      ORDER BY p.pickup_date ASC, p.window_from ASC`,
+    [tenantId]
+  );
+}
+
+function createPickup({ tenantId, merchantName, pickupDate, windowFrom = null, windowTo = null, parcels = 1, courierId = null, notes = null }) {
+  const now = new Date().toISOString();
+  const pickupId = `pck_${require('node:crypto').randomBytes(8).toString('hex')}`;
+  db.run(
+    `INSERT INTO shipping_pickups (id, tenant_id, merchant_name, pickup_date, window_from, window_to, parcels, courier_id, status, notes, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)`,
+    [pickupId, tenantId, merchantName, pickupDate, windowFrom, windowTo, Number(parcels) || 1, courierId, notes, now, now]
+  );
+  return pickupId;
+}
+
+function setPickupStatus({ tenantId, pickupId, status }) {
+  const allowed = ['scheduled', 'collected', 'cancelled'];
+  if (!allowed.includes(status)) throw new Error('unknown pickup status');
+  db.run('UPDATE shipping_pickups SET status = ?, updated_at = ? WHERE tenant_id = ? AND id = ?', [status, new Date().toISOString(), tenantId, pickupId]);
+}
+
+
+/**
+ * A month's invoice for every merchant the company ships for: how many parcels,
+ * what the shipping cost, and how much cash was collected on their behalf.
+ * Every figure is a sum over that merchant's own shipments.
+ */
+function merchantInvoices(tenantId, month = new Date().toISOString().slice(0, 7)) {
+  const rows = db.all(
+    `SELECT m.id, m.name, m.shipping_rate,
+            COUNT(s.id) AS parcels,
+            COALESCE(SUM(s.cost), 0) AS shipping_cost,
+            COALESCE(SUM(CASE WHEN s.cod_collected = 1 THEN s.cod_amount ELSE 0 END), 0) AS cod_collected,
+            COALESCE(SUM(CASE WHEN s.cod_collected = 0 AND s.status <> 'refused' THEN s.cod_amount ELSE 0 END), 0) AS cod_pending
+       FROM ship_merchants m
+       LEFT JOIN shipments s ON s.merchant_id = m.id AND substr(s.created_at, 1, 7) = ?
+      WHERE m.tenant_id = ?
+      GROUP BY m.id
+      ORDER BY parcels DESC, m.name`,
+    [month, tenantId]
+  );
+  const totals = rows.reduce((acc, row) => ({
+    parcels: acc.parcels + Number(row.parcels || 0),
+    shipping: acc.shipping + Number(row.shipping_cost || 0),
+    collected: acc.collected + Number(row.cod_collected || 0),
+    pending: acc.pending + Number(row.cod_pending || 0)
+  }), { parcels: 0, shipping: 0, collected: 0, pending: 0 });
+  return { month, rows, totals };
+}
+
+/** The company's staff, with the role each one holds. */
+function staff(tenantId) {
+  return db.all(
+    `SELECT u.id, u.full_name, u.email, u.status, tm.role_key, tm.created_at
+       FROM tenant_members tm JOIN users u ON u.id = tm.user_id
+      WHERE tm.tenant_id = ?
+      ORDER BY tm.created_at ASC`,
+    [tenantId]
+  );
+}
+
+
+/**
+ * Adds a staff member to the company. The plan's user allowance is checked by
+ * the caller through entitlements; this only writes the rows.
+ */
+function addStaff({ tenantId, fullName, email, roleKey = 'shipping_staff', passwordHash }) {
+  const crypto = require('node:crypto');
+  const now = new Date().toISOString();
+  const normalized = String(email || '').trim().toLowerCase();
+  if (!normalized) throw new Error('البريد مطلوب');
+  const existing = db.get('SELECT id FROM users WHERE email_normalized = ?', [normalized]);
+  let userId = existing && existing.id;
+  if (!userId) {
+    userId = `usr_${crypto.randomBytes(10).toString('hex')}`;
+    db.run(
+      `INSERT INTO users (id, email, email_normalized, phone, full_name, password_hash, status, is_platform, locale, created_at, updated_at)
+       VALUES (?, ?, ?, NULL, ?, ?, 'active', 0, 'ar', ?, ?)`,
+      [userId, normalized, normalized, fullName || normalized, passwordHash, now, now]
+    );
+  }
+  const member = db.get('SELECT id FROM tenant_members WHERE tenant_id = ? AND user_id = ?', [tenantId, userId]);
+  if (!member) {
+    db.run(
+      'INSERT INTO tenant_members (id, tenant_id, user_id, role_key, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [`mem_${crypto.randomBytes(8).toString('hex')}`, tenantId, userId, roleKey, 'active', now, now]
+    );
+  }
+  return userId;
+}
+
 module.exports = {
+  incomingOrders,
+  addStaff,
+  merchantInvoices,
+  staff,
+  listPickups,
+  createPickup,
+  setPickupStatus,
+  alerts,
+  listBranches,
+  saveBranch,
+  codReport,
+  report,
   quote,
   replaceCoverage,
   coverage,
