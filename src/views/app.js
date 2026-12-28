@@ -7,9 +7,9 @@
  */
 const L = require('./layout');
 const { esc, attr, shell, table, field, badge, money, cycleLabel, date, dateTime, statCard, csrfInput, ICONS } = L;
-const { t, bi, systemLabel, modulesLabel } = require('../core/i18n');
+const { t, bi, systemKind, modulesLabel } = require('../core/i18n');
 
-function nav(locale, modules = ['store', 'seller', 'ship'], tenantId = null) {
+function nav(locale, modules = ['store', 'seller', 'ship'], tenantId = null, only = null) {
   const account = bi(locale, 'الحساب', 'Account');
   // The merchant's sixteen sections, in his own order. Every entry opens a real
   // page: the ones that exist open their screen, and the ones that do not open a
@@ -43,7 +43,10 @@ function nav(locale, modules = ['store', 'seller', 'ship'], tenantId = null) {
   const modulesService = require('../services/modules');
   const planSections = require('../services/plan-sections');
   // Two gates: the system the tenant bought, then the sections its plan opens.
-  const held = all.filter((item) => modulesService.sectionAllowed(modules, item.key) && planSections.sectionAllowed(tenantId, item.key));
+  let held = all.filter((item) => modulesService.sectionAllowed(modules, item.key) && planSections.sectionAllowed(tenantId, item.key));
+  // A page that is only about the account (the platform front door) asks for
+  // the account sections and nothing else.
+  if (Array.isArray(only) && only.length) held = held.filter((item) => only.includes(item.key));
   // The store plans run the simple panel: four sections and the account pair.
   if (planSections.simplePanel(tenantId)) {
     return held.filter((item) => planSections.simplePanelAllows(tenantId, item.key));
@@ -57,7 +60,7 @@ function page(ctx, { title, active, body, subtitle = '', actions = '', extraCss 
     title,
     brand: ctx.brand,
     user: ctx.user,
-    nav: nav(ctx.locale, ctx.modules, ctx.tenantId || (ctx.me && ctx.me.tenant && ctx.me.tenant.id) || null),
+    nav: nav(ctx.locale, ctx.modules, ctx.tenantId || (ctx.me && ctx.me.tenant && ctx.me.tenant.id) || null, ctx.navOnly || null),
     active,
     csrf: ctx.csrf,
     flash: ctx.flash,
@@ -87,7 +90,7 @@ function subscriptionCard(ctx, { subscription, entitlements }) {
   return `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'اشتراكك', 'Your subscription'))}</h2>${badge(locale, subscription.status)}</div>
     <div class="kv"><span>${esc(t(locale, 'label.plan'))}</span><strong>${esc(locale === 'en' ? subscription.plan_name_en : subscription.plan_name_ar)}</strong></div>
-    <div class="kv"><span>${esc(bi(locale, 'النظام', 'System'))}</span><strong>${esc(systemLabel(locale, subscription.plan_system))}</strong></div>
+    <div class="kv"><span>${esc(bi(locale, 'النظام', 'System'))}</span><strong>${esc(systemKind(locale, subscription.plan_system))}</strong></div>
     <div class="kv"><span>${esc(bi(locale, 'السعر', 'Price'))}</span><strong>${esc(money(subscription.price_amount, subscription.currency))}${cycleLabel(locale, subscription.billing_cycle) ? ` · ${esc(cycleLabel(locale, subscription.billing_cycle))}` : ''}</strong></div>
     ${subscription.status === 'trial' ? `<div class="kv"><span>${esc(bi(locale, 'التجربة تنتهي', 'Trial ends'))}</span><strong>${esc(dateTime(subscription.trial_ends_at, locale))}</strong></div>` : ''}
     ${entitlements.daysLeft !== null && entitlements.daysLeft !== undefined ? `<div class="kv"><span>${esc(bi(locale, 'أيام متبقية', 'Days left'))}</span><strong>${entitlements.daysLeft}</strong></div>` : ''}
@@ -238,7 +241,7 @@ function supportPage(ctx, { tickets = [], thread = null }) {
   const locale = ctx.locale;
   if (thread) {
     const { ticket, messages } = thread;
-    const bubbles = messages.map((m) => `<div class="panel"><div class="panel-head"><h2>${esc(m.author === 'owner' ? bi(locale, 'فريق زينو', 'ZENO team') : bi(locale, 'أنت', 'You'))}</h2><span class="muted">${esc(dateTime(m.created_at, locale))}</span></div><p>${esc(m.body)}</p></div>`).join('');
+    const bubbles = messages.map((m) => `<div class="panel"><div class="panel-head"><h2>${esc(m.author === 'owner' ? bi(locale, 'فريق الدعم', 'Support team') : bi(locale, 'أنت', 'You'))}</h2><span class="muted">${esc(dateTime(m.created_at, locale))}</span></div><p>${esc(m.body)}</p></div>`).join('');
     return page(ctx, {
       title: ticket.subject,
       active: 'support',
@@ -282,7 +285,7 @@ function subscriptionEndedPage(ctx, { tenant, subscription }) {
   <div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'الاشتراك انتهى', 'Your subscription has ended'))}</h2></div>
     <p>${esc(bi(locale, 'فترة الاشتراك بتاعتك خلصت' + (ended ? ` في ${date(ended, locale)}` : '') + '. بياناتك ومتجرك وطلباتك كلها محفوظة زي ما هي، ومفيش حاجة اتمسحت.', `Your subscription period ended${ended ? ` on ${date(ended, locale)}` : ''}. Your data, shop and orders are all kept as they are; nothing was deleted.`))}</p>
-    <p class="muted">${esc(bi(locale, 'عشان تفتح مساحة العمل تاني، اطلب تجديد وفريق زينو هيتواصل معاك ويحدد المدة.', 'To reopen the workspace, request a renewal and the ZENO team will get in touch and set the period.'))}</p>
+    <p class="muted">${esc(bi(locale, 'عشان تفتح مساحة العمل تاني، اطلب تجديد وفريق الدعم هيتواصل معاك ويحدد المدة.', 'To reopen the workspace, request a renewal and the support team will get in touch and set the period.'))}</p>
     <div class="copy-row">
       <form method="post" action="/app/subscription/renew">
         <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
@@ -509,15 +512,17 @@ function aboutSystem(ctx) {
   // rather than shown as if they were real.
   const stored = String(settings.get('brand.support_email', '') || '').trim();
   const supportEmail = stored && !/\.example$/i.test(stored) ? stored : '';
+  // The customer's own page, so it names the customer's own system: no provider
+  // name, no person's name, no phone number. A problem goes through Support,
+  // which is the route that actually reaches whoever runs it.
   const body = `<div class="panel">
-    <div class="panel-head"><h2>${esc(bi(locale, 'مزوّد النظام', 'Your system provider'))}</h2></div>
-    <p class="muted">${esc(bi(locale, 'ده اللي بيدير النظام بتاعك ويقدر يساعدك في كلمة المرور أو أي مشكلة. الصفحة دي للمالك بس.', 'This is who runs your system and who can help with a password or a problem. This page is for the owner only.'))}</p>
+    <div class="panel-head"><h2>${esc(bi(locale, 'معلومات النظام', 'System information'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'أي مشكلة في الدخول أو كلمة المرور، افتح تذكرة من قسم الدعم وهيترد عليك هناك. الصفحة دي للمالك بس.', 'For anything about signing in or a password, open a ticket in Support and you will get a reply there. This page is for the owner only.'))}</p>
     <div class="detail-grid">
-      <div class="detail"><span>${esc(bi(locale, 'النظام', 'System'))}</span><strong>ZENO</strong></div>
-      <div class="detail"><span>${esc(bi(locale, 'المسؤول', 'Contact person'))}</span><strong>Programmer Mohamed Fathy</strong></div>
-      <div class="detail"><span>${esc(bi(locale, 'للتواصل', 'Support'))}</span><strong><a href="tel:+201215397276" dir="ltr" class="mono">01215397276</a></strong></div>
-      ${supportEmail ? `<div class="detail"><span>${esc(bi(locale, 'البريد', 'Email'))}</span><strong class="mono" dir="ltr">${esc(supportEmail)}</strong></div>` : ''}
+      <div class="detail"><span>${esc(bi(locale, 'اسم النظام', 'System name'))}</span><strong>${esc((ctx.branding && ctx.branding.display_name) || (ctx.tenant && ctx.tenant.name) || '')}</strong></div>
       <div class="detail"><span>${esc(bi(locale, 'إصدار النظام', 'Version'))}</span><strong class="mono" dir="ltr">${esc(version ? `v${version}` : '—')}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'الدعم', 'Support'))}</span><strong><a href="/app/support">${esc(bi(locale, 'تذاكر الدعم', 'Support tickets'))}</a></strong></div>
+      ${supportEmail ? `<div class="detail"><span>${esc(bi(locale, 'البريد', 'Email'))}</span><strong class="mono" dir="ltr">${esc(supportEmail)}</strong></div>` : ''}
     </div>
   </div>`;
   return page(ctx, { title: bi(locale, 'عن النظام', 'About the system'), active: 'about', body });
@@ -809,7 +814,7 @@ function notifications(ctx, { rows, notices = [] }) {
       (notice) => `<li class="notice-item">
         <span class="notice-mark" aria-hidden="true">✉</span>
         <div>
-          <strong>${esc(bi(locale, 'من فريق ZENO', 'From the ZENO team'))}</strong>
+          <strong>${esc(bi(locale, 'من فريق الدعم', 'From the support team'))}</strong>
           <p>${esc(notice.body)}</p>
           <time>${esc(dateTime(notice.created_at, locale))} · ${esc(notice.read_at ? bi(locale, 'اتقري', 'Read') : bi(locale, 'جديد', 'New'))}</time>
         </div>
@@ -817,7 +822,7 @@ function notifications(ctx, { rows, notices = [] }) {
     )
     .join('');
   const noticesSection = notices && notices.length
-    ? `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'رسائل من فريق المنصة', 'Messages from the platform'))}</h2>
+    ? `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'رسائل من فريق الدعم', 'Messages from support'))}</h2>
         <span class="badge badge-ok">${esc(String(notices.length))}</span></div>
         <ul class="notice-list">${noticeList}</ul></div>`
     : '';
@@ -871,6 +876,7 @@ const accountView = require('./account');
 
 module.exports = {
   accountHome: (ctx, data) => accountView.accountHome(page, ctx, data),
+  clientAccount: (ctx, data) => accountView.clientAccount(page, ctx, data),
   supportPage,
   subscriptionEndedPage,
   paymentLockPage,
