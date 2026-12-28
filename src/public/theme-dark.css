@@ -1378,3 +1378,38 @@ body.page-landing .sys-row { padding: 20px 0; gap: 16px; }
 .auth-logo::after { z-index: 3; }
 @media (prefers-reduced-motion: reduce) {
 }
+
+/* ── The customer inbox ───────────────────────────────────────────────────── */
+.inbox-list { display: flex; flex-direction: column; gap: 8px; }
+.inbox-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(126, 168, 240, .16);
+  background: rgba(255, 255, 255, .02);
+  text-decoration: none;
+  color: inherit;
+}
+.inbox-row.is-unread { border-color: rgba(103, 232, 249, .45); background: rgba(37, 99, 235, .08); }
+.inbox-who { display: flex; flex-direction: column; gap: 2px; }
+.inbox-last { color: #b9c9e4; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-meta { display: flex; align-items: center; gap: 8px; color: #8fa3c2; font-size: 12px; }
+.thread { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; max-height: 52vh; overflow-y: auto; }
+.bubble { max-width: 76%; padding: 10px 14px; border-radius: 16px; }
+.bubble p { margin: 0; line-height: 1.8; }
+.bubble time { display: block; margin-top: 6px; font-size: 11px; color: #8fa3c2; }
+.bubble-in { align-self: flex-start; background: rgba(255, 255, 255, .06); border: 1px solid rgba(126, 168, 240, .18); }
+.bubble-out { align-self: flex-end; background: rgba(37, 99, 235, .22); border: 1px solid rgba(103, 232, 249, .35); }
+@media (max-width: 700px) {
+  .inbox-row { grid-template-columns: 1fr auto; }
+  .inbox-last { grid-column: 1 / -1; }
+  .bubble { max-width: 92%; }
+}
+
+/* The incoming-orders action cell: carrier and button on one line. */
+.incoming-form { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.incoming-carrier { height: 32px; padding-inline: 8px; border-radius: 8px; border: 1px solid rgba(126, 168, 240, .28); background: rgba(255, 255, 255, .04); color: inherit; font: inherit; font-size: 12px; }
+.incoming-form .btn { white-space: nowrap; }
