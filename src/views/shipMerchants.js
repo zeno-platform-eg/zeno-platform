@@ -62,7 +62,7 @@ function merchantsPage(ctx, { merchants = [], rows = [] }) {
   return `${form}${table}`;
 }
 
-function merchantPage(ctx, { statement, unassigned = [] }) {
+function merchantPage(ctx, { statement, unassigned = [], draft = null, enquiry = '' }) {
   const locale = ctx.locale;
   const csrf = ctx.csrf;
   const m = statement.merchant;
@@ -125,6 +125,17 @@ function merchantPage(ctx, { statement, unassigned = [] }) {
     ${assign}
   </div>
   <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'كشف حساب التاجر', 'Merchant statement'))}</h2></div>${table}</div>
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'رد على استفسار التاجر', 'Reply to his enquiry'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'الصق استفساره، والمساعد يكتب رد من أرقام كشفه.', 'Paste his enquiry and the assistant drafts a reply from his own statement.'))}</p>
+    ${draft && draft.notice ? `<div class="alert ${draft.text ? 'alert-ok' : 'alert-warn'}">${esc(draft.notice)}</div>` : ''}
+    <form method="post" action="/ship/merchants/${attr(m.id)}/ai-reply">
+      <input type="hidden" name="_csrf" value="${attr(csrf)}">
+      <label>${esc(bi(locale, 'استفسار التاجر', 'His enquiry'))}<textarea class="input" name="enquiry" rows="3" required>${esc(enquiry || '')}</textarea></label>
+      <button class="btn btn-primary" type="submit">${esc(bi(locale, 'اكتب الرد', 'Draft the reply'))}</button>
+    </form>
+    ${draft && draft.text ? `<h3>${esc(bi(locale, 'الرد المقترح', 'Suggested reply'))}</h3><p>${esc(draft.text)}</p>` : ''}
+  </div>
   <p><a class="btn btn-secondary" href="/ship/merchants">${esc(bi(locale, 'رجوع للتجار', 'Back to merchants'))}</a></p>`;
 }
 
