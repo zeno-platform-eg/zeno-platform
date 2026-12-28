@@ -326,11 +326,12 @@ router.get('/registrations/:id/approved', async (req, res, next) => {
     const request = await callPage(req, res, () => api.get(req, `/api/v1/registrations/${encodeURIComponent(req.params.id)}`));
     if (!request) return;
     const body = request.body && request.body.request ? request.body.request : { id: req.params.id, reference: '' };
-    return views.approvalCredentials(req, {
+    const html = views.approvalCredentials(req, {
       request: body,
       credentials: flash.credentials,
       accessUrl: flash.accessUrl
-    }).then((html) => res.type('html').send(html)).catch(next);
+    });
+    return res.type('html').send(html);
   } catch (err) {
     return next(err);
   }
