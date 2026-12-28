@@ -200,8 +200,7 @@ function confirmPayment({ paymentId, actorId, actorLabel, note = null }) {
     tenantId: payment.tenant_id,
     templateKey: 'payment.received',
     locale: 'ar',
-    vars: { total: payment.amount },
-    email: true
+    vars: { total: payment.amount }
   });
   return { payment: db.get('SELECT * FROM payments WHERE id = ?', [paymentId]), invoice: getInvoice(invoice.id) };
 }
@@ -251,8 +250,7 @@ function rejectPayment({ paymentId, actorId, reason }) {
     tenantId: payment.tenant_id,
     templateKey: 'payment.rejected',
     locale: 'ar',
-    vars: { total: payment.amount, reason: reason || '' },
-    email: true
+    vars: { total: payment.amount, reason: reason || '' }
   });
   return db.get('SELECT * FROM payments WHERE id = ?', [paymentId]);
 }
@@ -294,8 +292,7 @@ function requestPlanChange({ tenantId, toPlanCode, actorId = null, note = null, 
       tenantId,
       templateKey: 'plan_change.scheduled',
       locale: 'ar',
-      vars: {},
-      email: true
+      vars: {}
     });
     return { change: db.get('SELECT * FROM plan_changes WHERE id = ?', [id]), quote, invoice: null };
   }
@@ -327,8 +324,7 @@ function requestPlanChange({ tenantId, toPlanCode, actorId = null, note = null, 
     tenantId,
     templateKey: 'invoice.issued',
     locale: 'ar',
-    vars: { total: invoice.total, number: invoice.number, company: '' },
-    email: true
+    vars: { total: invoice.total, number: invoice.number, company: '' }
   });
   return { change: db.get('SELECT * FROM plan_changes WHERE id = ?', [id]), quote, invoice };
 }
