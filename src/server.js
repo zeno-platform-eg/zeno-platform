@@ -165,14 +165,53 @@ if (require.main === module) {
   } catch (err) {
     console.error('[zeno] reconciliation failed on boot:', err.message);
   }
+  // The three-day notice is written by the server itself, not only when someone
+  // happens to open the notifications page.
+  const remind = () => {
+    try {
+      const out = require('./services/trialReminders').run();
+      if (out.written.length) console.log(`[zeno] wrote ${out.written.length} subscription reminder(s)`);
+    } catch (err) {
+      console.error('[zeno] reminders failed:', err.message);
+    }
+  };
+  remind();
   const timer = setInterval(() => {
     try {
       subscriptions.reconcile();
+      remind();
     } catch (err) {
       console.error('[zeno] reconciliation failed:', err.message);
     }
   }, 60_000);
   if (timer.unref) timer.unref();
+
+  // Backups run on the server's own clock: one at boot if the newest is older
+  // than six hours, then every six hours, into the volume next to the database.
+  const backups = require('../scripts/backup');
+  const backupDir = process.env.ZENO_BACKUP_DIR || require('node:path').join(require('node:path').dirname(process.env.DATABASE_PATH || require('node:path').join(__dirname, '..', 'data', 'zeno.db')), 'backups');
+  const newest = () => {
+    try {
+      const files = require('node:fs').readdirSync(backupDir).filter((f) => f.endsWith('.db')).sort();
+      return files.length ? require('node:path').join(backupDir, files[files.length - 1]) : null;
+    } catch (err) {
+      return null;
+    }
+  };
+  const runBackup = (why) => {
+    try {
+      const last = newest();
+      const ageHours = last ? (Date.now() - require('node:fs').statSync(last).mtimeMs) / 3600000 : Infinity;
+      if (why === 'boot' && ageHours < 6) return;
+      const out = backups.take();
+      console.log(`[zeno] backup ${out.file} (${out.integrity}, ${out.counts.tenants} tenants)${out.removed.length ? `, removed ${out.removed.length}` : ''}`);
+    } catch (err) {
+      console.error('[zeno] backup failed:', err.message);
+    }
+  };
+  runBackup('boot');
+  const backupTimer = setInterval(() => runBackup('schedule'), 6 * 3600_000);
+  if (backupTimer.unref) backupTimer.unref();
 
   internalApi.setBaseUrl(`http://127.0.0.1:${config.port}`);
   const server = app.listen(config.port, () => {
