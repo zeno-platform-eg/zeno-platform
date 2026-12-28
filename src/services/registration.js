@@ -372,6 +372,13 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
     meta: { tenantId, userId, plan: plan.code, trial: mode === 'trial' ? trialDays : mode, trialOverride: trialBlocked && trialBlocked.overridden }
   });
 
+  // The plan decides which systems the tenant holds. Without this the menu has
+  // nothing to open and every module screen refuses him, so it is written at the
+  // moment the account is created, not later.
+  const modulesService = require('./modules');
+  for (const module of modulesService.modulesForSystem(plan.system)) {
+    modulesService.setModule(tenantId, module, 'active', plan.code);
+  }
   return { tenantId, userId, slug, setupUrl, accessUrl: `${config.publicBaseUrl}/${slug}/app`, credentials: { username: loginEmail, password: options.password ? String(options.password) : null }, plan: plan.code, trial: mode === 'trial' ? trialDays : null, trialBlocked: trialBlocked ? trialBlocked.reason : null };
 }
 
