@@ -11,6 +11,29 @@ function founderLine() {
   return `Founder & ${FOUNDER_NAME}`;
 }
 
+/** A hex colour or the fallback: a value from the database never goes in raw. */
+function hexOr(value, fallback) {
+  return /^#[0-9a-fA-F]{3,8}$/.test(String(value || '')) ? String(value) : fallback;
+}
+
+/**
+ * The tab icon of a page that is not the platform's.
+ *
+ * A customer's page must not carry the platform's mark in the browser tab, so
+ * the customer's own logo is the icon when they have one. When they have not,
+ * the icon is drawn from their own initial and their own colour, inline, so
+ * nothing on their page is fetched from the platform's /brand folder.
+ */
+function tenantIcon({ logoUrl = '', name = '', color = '' } = {}) {
+  const own = logoUrl && !String(logoUrl).startsWith('/brand/') ? String(logoUrl) : '';
+  if (own) return `<link rel="icon" href="${attr(own)}">
+<link rel="apple-touch-icon" href="${attr(own)}">`;
+  const fill = hexOr(color, '#0F2A47');
+  const letter = esc(String(name || '').trim().charAt(0).toUpperCase());
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${fill}"/>${letter ? `<text x="32" y="44" font-family="system-ui,-apple-system,sans-serif" font-size="34" font-weight="700" fill="#ffffff" text-anchor="middle">${letter}</text>` : ''}</svg>`;
+  return `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(svg)}">`;
+}
+
 // The platform's business timezone. All dates and times render in it.
 const BUSINESS_TIMEZONE = 'Africa/Cairo';
 const APP_VERSION = (() => {
@@ -201,13 +224,15 @@ function shell(opts) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · ${esc(brandName)}</title>
-<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
+${tenantBrand
+  ? tenantIcon({ logoUrl: tenantBrand.logo_url, name: brandName, color: tenantBrand.color_primary })
+  : `<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="/brand/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="manifest" href="/brand/manifest.webmanifest">
-<meta name="theme-color" content="#0B1B2C">
 <link rel="preload" href="/fonts/zeno-word.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="preload" href="/fonts/zeno-arabic.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="/fonts/zeno-arabic.ttf" as="font" type="font/ttf" crossorigin>`}
+<meta name="theme-color" content="${attr(hexOr(tenantBrand && tenantBrand.color_primary, '#0B1B2C'))}">
 <link rel="stylesheet" href="/assets/styles.css">
 <link rel="stylesheet" href="/assets/theme-dark.css">
 <link rel="stylesheet" href="/assets/brand.css">
@@ -283,32 +308,48 @@ ${impersonating
 </html>`;
 }
 
-/** Auth / public page frame. */
-function publicPage({ locale = 'ar', title, brand, body, bodyClass = '', description = '', extraCss = [] }) {
+/**
+ * Auth / public page frame.
+ *
+ * `chrome` decides whose page this is:
+ *   'platform' - the founder's own site: his mark, his footer, his links;
+ *   'tenant'   - a customer's page: their name, their mark, their colours, and
+ *                nothing of the platform's anywhere on it;
+ *   'none'     - a plain page with no brand of its own (the platform's front
+ *                door for merchants): no mark, no name, no footer.
+ */
+function publicPage({ locale = 'ar', title, brand, body, bodyClass = '', description = '', extraCss = [], chrome = 'platform', tenant = null }) {
   const dir = locale === 'en' ? 'ltr' : 'rtl';
   const otherLocale = locale === 'en' ? 'ar' : 'en';
-  return `<!doctype html>
-<html lang="${locale}" dir="${dir}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} · ${esc(brand.name)}</title>
-<meta name="description" content="${attr(description || brand.tagline)}">
-<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
+  const tenantMode = chrome === 'tenant' && !!tenant;
+  const plain = chrome === 'none';
+  const tenantName = tenantMode ? String(tenant.name || '') : '';
+  const pageTitle = tenantMode
+    ? (tenantName ? `${title} \u00b7 ${tenantName}` : String(title))
+    : plain
+      ? String(title)
+      : `${title} \u00b7 ${brand.name}`;
+  const icons = tenantMode
+    ? tenantIcon({ logoUrl: tenant.logo_url, name: tenantName, color: tenant.color })
+    : plain
+      ? tenantIcon({})
+      : `<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="/brand/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
-<link rel="manifest" href="/brand/manifest.webmanifest">
-<meta name="theme-color" content="#0B1B2C">
-<link rel="preload" href="/fonts/zeno-word.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="preload" href="/fonts/zeno-arabic.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="/assets/styles.css">
-<link rel="stylesheet" href="/theme.css">
-<link rel="stylesheet" href="/assets/theme-dark.css">
-${extraCss.map((href) => `<link rel="stylesheet" href="${attr(href)}">`).join('')}
-</head>
-<body class="public ${bodyClass}">
-${body}
-<footer class="site-foot">
+<link rel="manifest" href="/brand/manifest.webmanifest">`;
+  const themeColor = tenantMode ? attr(hexOr(tenant.color, '#0F2A47')) : '#0B1B2C';
+  // Where the platform's footer used to be, a customer's page shows the
+  // customer's own contact details, or nothing at all when they have none.
+  const tenantContact = tenantMode
+    ? [tenant.phone, tenant.email, tenant.address].filter((v) => v && String(v).trim()).join(' \u00b7 ')
+    : '';
+  const foot = tenantMode
+    ? (tenantContact
+      ? `<footer class="site-foot"><div class="wrap foot-inner"><div class="muted" dir="ltr">${esc(tenantContact)}</div></div></footer>`
+      : '')
+    : plain
+      ? ''
+      : `<footer class="site-foot">
   <div class="wrap foot-inner">
     <div class="foot-brand">${lockupStack({ size: 'foot' })}</div>
     <div class="muted">${esc(founderLine(locale))}</div>
@@ -319,7 +360,26 @@ ${body}
       <a href="?lang=${otherLocale}">${locale === 'en' ? 'العربية' : 'English'}</a>
     </div>
   </div>
-</footer>
+</footer>`;
+  return `<!doctype html>
+<html lang="${locale}" dir="${dir}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(pageTitle)}</title>
+<meta name="description" content="${attr(description || (tenantMode ? tenantName : brand.tagline))}">
+${icons}
+<meta name="theme-color" content="${themeColor}">
+${tenantMode || plain ? '' : `<link rel="preload" href="/fonts/zeno-word.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="/fonts/zeno-arabic.ttf" as="font" type="font/ttf" crossorigin>`}
+<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/assets/theme-dark.css">
+${extraCss.map((href) => `<link rel="stylesheet" href="${attr(href)}">`).join('\n')}
+</head>
+<body class="public ${bodyClass}">
+${body}
+${foot}
 <script src="/assets/app.js" defer></script>
 <script src="/assets/motion.js" defer></script>
 </body>
@@ -395,7 +455,7 @@ function csrfInput(token) {
 }
 
 module.exports = { swatch, lockupStack,
-  founderLine,
+  founderLine, tenantIcon, hexOr,
   statCard,
   esc,
   attr,
