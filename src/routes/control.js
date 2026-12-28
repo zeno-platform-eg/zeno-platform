@@ -217,7 +217,7 @@ router.post('/support/:id', async (req, res, next) => {
     const ticket = db.get('SELECT * FROM support_tickets WHERE id = ?', [req.params.id]);
     if (!ticket) return errorView.send(res, 404, { titleAr: 'مش موجودة', titleEn: 'Not found', messageAr: 'التذكرة دي مش موجودة.', messageEn: 'That ticket does not exist.' });
     try {
-      support.reply({ tenantId: ticket.tenant_id, ticketId: ticket.id, author: 'owner', authorName: 'ZENO', body: req.body.body });
+      support.reply({ tenantId: ticket.tenant_id, ticketId: ticket.id, author: 'owner', authorName: 'Support team', body: req.body.body });
       http.setFlash(res, { type: 'ok', message: bi(req.locale, 'الرد اتبعت للتاجر.', 'The reply reached the merchant.') });
     } catch (err) {
       http.setFlash(res, { type: 'error', message: err.message });

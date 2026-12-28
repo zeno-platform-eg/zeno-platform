@@ -27,10 +27,12 @@ function salesRows(sales) {
   ];
 }
 
-async function workbook({ locale = 'ar', sales, stock }) {
+async function workbook({ locale = 'ar', sales, stock, author = '' }) {
   const t = HEAD[locale === 'en' ? 'en' : 'ar'];
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'ZENO';
+  // The workbook belongs to the customer who downloaded it, so it is authored
+  // by them and not by the platform.
+  wb.creator = author || '';
   wb.created = new Date();
 
   const summary = wb.addWorksheet(locale === 'en' ? 'Summary' : 'الملخص');

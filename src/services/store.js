@@ -132,7 +132,7 @@ function storeBySlug(slug) {
 
 /** Fonts a merchant can pick for the shop. The default keeps the platform font. */
 const SHOP_FONTS = [
-  { key: 'default', nameAr: 'خط ZENO الأساسي', nameEn: 'ZENO default', stack: null },
+  { key: 'default', nameAr: 'الخط الأساسي', nameEn: 'Default', stack: null },
   { key: 'cairo', nameAr: 'القاهرة', nameEn: 'Cairo', stack: "'Cairo', system-ui, sans-serif" },
   { key: 'tajawal', nameAr: 'تجوال', nameEn: 'Tajawal', stack: "'Tajawal', system-ui, sans-serif" },
   { key: 'almarai', nameAr: 'المراعي', nameEn: 'Almarai', stack: "'Almarai', system-ui, sans-serif" },

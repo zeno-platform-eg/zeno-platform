@@ -3,7 +3,7 @@
  * Public storefront pages. The shop carries the tenant's own name and colours —
  * no ZENO chrome — because a store is the merchant's business, not ours.
  */
-const { esc, attr, money } = require('./layout');
+const { esc, attr, money, tenantIcon, hexOr } = require('./layout');
 const { bi } = require('../core/i18n');
 
 function deliveryLine(locale, store) {
@@ -33,11 +33,8 @@ function shopShell({ locale, store, cart, body, title, toast = '' }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title ? `${title} · ${storeName}` : storeName)}</title>
 <meta name="description" content="${attr(store.tagline || storeName)}">
-<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
-<link rel="icon" href="/brand/icon-192.png" sizes="192x192" type="image/png">
-<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
-<link rel="manifest" href="/brand/manifest.webmanifest">
-<meta name="theme-color" content="#0B1B2C">
+${tenantIcon({ logoUrl: store.logo_url, name: storeName, color: store.theme_primary })}
+<meta name="theme-color" content="${attr(hexOr(store.theme_primary, '#0B1B2C'))}">
 <link rel="stylesheet" href="/assets/styles.css">
 <link rel="stylesheet" href="/theme.css?t=${encodeURIComponent(store.tenant_id || store.slug || '')}">
 ${font !== 'default' ? '<link rel="stylesheet" href="/assets/shop-fonts.css">' : ''}

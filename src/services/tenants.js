@@ -319,6 +319,8 @@ module.exports = {
   createManual,
   updateBranding,
   forUser,
+  setClientLink,
+  resolveLink,
   invoicesForUser
 };
 
@@ -329,9 +331,71 @@ module.exports = {
  * place that sees them together. The rows are scoped to the person's own active
  * memberships, so this can never reach a tenant they do not belong to.
  */
+/**
+ * The client files away his own system link.
+ *
+ * The platform does not hand the address over from the account page: the client
+ * pastes the link he was given and it is stored against his own system, so he
+ * can always find it. Only a member of that system can set it, and only an
+ * http(s) address is kept.
+ */
+function setClientLink({ tenantId, userId, url }) {
+  const tenant = get(tenantId);
+  if (!tenant) return { ok: false, reason: 'not_found' };
+  const owns = tenant.owner_user_id && String(tenant.owner_user_id) === String(userId);
+  const member = owns
+    ? null
+    : db.get("SELECT 1 AS ok FROM tenant_members WHERE tenant_id = ? AND user_id = ? AND status = 'active'", [tenant.id, String(userId)]);
+  if (!owns && !member) return { ok: false, reason: 'forbidden' };
+  const clean = String(url || '').trim();
+  if (clean && !/^https?:\/\/[^\s]{4,}$/i.test(clean)) return { ok: false, reason: 'invalid' };
+  db.run('UPDATE tenants SET client_link = ?, updated_at = ? WHERE id = ?', [clean || null, new Date().toISOString(), tenant.id]);
+  return { ok: true, link: clean };
+}
+
+/**
+ * What a link the client was given actually is.
+ *
+ * The address decides which system it names: /<slug>/... or /s/<slug> is one
+ * system and nothing else. Only what the link already tells the person holding
+ * it comes back — the system's name, its plan and whether it is running — and
+ * never anything about its data.
+ */
+function resolveLink(link) {
+  const raw = String(link || '').trim();
+  if (!raw) return { found: false, link: raw };
+  let path;
+  try {
+    path = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`).pathname;
+  } catch (err) {
+    return { found: false, link: raw };
+  }
+  const parts = path.split('/').filter(Boolean);
+  const slug = (parts[0] === 's' ? parts[1] : parts[0]) || '';
+  const tenant = slug ? getBySlug(String(slug).toLowerCase()) : null;
+  if (!tenant) return { found: false, link: raw };
+  const b = branding(tenant.id) || {};
+  const row = db.get(
+    `SELECT s.status AS sub_status, s.trial_ends_at, s.current_period_end,
+            p.name_ar AS plan_name_ar, p.name_en AS plan_name_en
+       FROM subscriptions s LEFT JOIN plans p ON p.id = s.plan_id
+      WHERE s.tenant_id = ? ORDER BY s.created_at DESC LIMIT 1`,
+    [tenant.id]
+  );
+  return {
+    found: true,
+    link: raw,
+    slug: tenant.slug,
+    name: b.display_name || tenant.name || tenant.slug,
+    status: (row && row.sub_status) || 'none',
+    planAr: (row && row.plan_name_ar) || '',
+    planEn: (row && row.plan_name_en) || ''
+  };
+}
+
 function forUser(userId) {
   return db.all(
-    `SELECT t.id, t.name, t.slug, t.status, t.access_url, t.created_at,
+    `SELECT t.id, t.name, t.slug, t.status, t.access_url, t.client_link, t.created_at,
             tm.role_key, b.logo_url, b.display_name,
             s.status AS sub_status, s.trial_ends_at, s.current_period_end,
             p.code AS plan_code, p.name_ar AS plan_name_ar, p.name_en AS plan_name_en, p.system AS plan_system
