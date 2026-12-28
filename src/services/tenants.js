@@ -238,6 +238,8 @@ async function createManual(input, { actor, req }) {
         now
       ]
     );
+    // The plan's staff allowance, enforced where the member is created.
+    require('./entitlements').assertWithin(tenantId, 'users', 'مستخدم');
     db.run(
       `INSERT INTO tenant_members (id, tenant_id, user_id, role_key, status, created_at, updated_at)
        VALUES (?, ?, ?, 'owner', 'active', ?, ?)`,
