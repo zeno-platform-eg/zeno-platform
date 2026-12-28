@@ -208,8 +208,41 @@ function soonPage(ctx, { title, intro, planned }) {
   </div>`;
 }
 
+/**
+ * The store plan's own home: the shop's link, its products and their prices.
+ * Sales charts, stock alerts, customers and the team belong to the full
+ * workspace, so a simple-plan merchant is not shown numbers he cannot act on.
+ */
+function simpleStorePanel(ctx, { tenant, branding, subscription, store }) {
+  const locale = ctx.locale;
+  const slug = (tenant && tenant.slug) || (ctx.me && ctx.me.tenant ? ctx.me.tenant.slug : '');
+  const base = String(require('../config').publicBaseUrl || '').replace(/\/$/, '');
+  const shopUrl = slug ? `${base}/s/${slug}` : '';
+  const name = (branding && branding.display_name) || (tenant && tenant.name) || '';
+  const stats = (store && store.stats) || {};
+  const products = Number(stats.activeProducts || 0);
+  const planName = subscription ? (locale === 'en' ? subscription.plan_name_en : subscription.plan_name_ar) || subscription.plan_code || '' : '';
+  const body = `<section class="panel">
+      <div class="panel-head"><h2>${esc(bi(locale, 'متجرك', 'Your shop'))}</h2></div>
+      <p class="muted">${esc(bi(locale, 'ده رابط متجرك. ابعته لأي حد عايز يشتري منك.', 'This is your shop link. Send it to anyone who wants to buy from you.'))}</p>
+      ${shopUrl ? `<div class="kv"><span>${esc(bi(locale, 'رابط المتجر', 'Shop link'))}</span><strong class="mono"><a href="${attr(shopUrl)}" target="_blank" rel="noopener">${esc(shopUrl)}</a></strong></div>` : ''}
+      <div class="kv"><span>${esc(bi(locale, 'منتجات معروضة', 'Products on sale'))}</span><strong class="mono">${esc(String(products))}</strong></div>
+      ${planName ? `<div class="kv"><span>${esc(bi(locale, 'الباقة', 'Plan'))}</span><strong>${esc(planName)}</strong></div>` : ''}
+      <div class="form-actions">
+        <a class="btn btn-primary" href="/app/store/products/new">${esc(bi(locale, 'أضف منتج', 'Add a product'))}</a>
+        <a class="btn" href="/app/store/products">${esc(bi(locale, 'منتجاتي وأسعارها', 'My products and prices'))}</a>
+        <a class="btn" href="/app/store/settings">${esc(bi(locale, 'إعدادات المتجر', 'Shop settings'))}</a>
+      </div>
+      ${name ? `<p class="muted">${esc(bi(locale, `المتجر باسم «${name}».`, `This shop trades as "${name}".`))}</p>` : ''}
+    </section>`;
+  return page(ctx, { title: bi(locale, 'متجرك', 'Your shop'), active: 'dashboard', body });
+}
+
 function dashboard(ctx, { tenant, branding, subscription, entitlements, members, notifications, store }) {
   const locale = ctx.locale;
+  // A store plan is the simple panel: the shop's link, its products and their
+  // prices. Everything else in this dashboard belongs to the full workspace.
+  if (ctx.planSystem === 'store') return simpleStorePanel(ctx, { tenant, branding, subscription, store });
   // The dashboard is the shop's own numbers. Subscription, trial days and plan
   // limits live on their own page: a merchant opening the dashboard wants to
   // know how the shop is doing, not what they owe us.
