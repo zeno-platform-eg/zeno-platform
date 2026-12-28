@@ -47,12 +47,15 @@ function notifyOnce({ subscription, templateKey, vars, dayKey }) {
 /** Run the check for every trial. Returns what it wrote, so a caller can log it. */
 function run({ now = new Date() } = {}) {
   const days = reminderDays();
+  // A trial and a paid period both end on a date, and both are worth a warning.
   const rows = db.all(
-    "SELECT id, tenant_id, status, trial_ends_at FROM subscriptions WHERE status = 'trial' AND trial_ends_at IS NOT NULL"
+    `SELECT id, tenant_id, status, trial_ends_at, current_period_end FROM subscriptions
+      WHERE ((status = 'trial' AND trial_ends_at IS NOT NULL)
+          OR (status = 'active' AND current_period_end IS NOT NULL))`
   );
   const written = [];
   for (const subscription of rows) {
-    const ends = new Date(subscription.trial_ends_at).getTime();
+    const ends = new Date(subscription.trial_ends_at || subscription.current_period_end).getTime();
     if (!isFinite(ends)) continue;
     const left = ends - now.getTime();
     const dayStart = new Date(now.getTime() - (now.getTime() % DAY)).toISOString();
