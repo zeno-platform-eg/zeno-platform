@@ -48,14 +48,18 @@ function pageCsrf(req, res, next) {
 /** Build the view context shared by every authenticated page. */
 async function ctxFor(req, { identity = null, branding = null } = {}) {
   const meBody = identity || (await me(req));
+  const tenantId = (req.tenant && req.tenant.id) || (meBody && meBody.tenant ? meBody.tenant.id : null);
   return {
     locale: req.locale,
     brand: await brand(req),
     user: meBody ? meBody.user : req.user,
     csrf: req.session ? req.session.csrfToken : '',
     flash: req.flash,
-    modules: meBody && meBody.tenant ? require('../services/modules').modulesFor(meBody.tenant.id) : [],
-    planSystem: meBody && meBody.tenant ? require('../services/plans').systemForTenant(meBody.tenant.id) : null,
+    // The session already resolved the tenant from the database, so the menu and
+    // the plan come from that row: the API's own /me answer does not carry the
+    // tenant for every surface, and an empty module list made the menu collapse.
+    modules: tenantId ? require('../services/modules').modulesFor(tenantId) : [],
+    planSystem: tenantId ? require('../services/plans').systemForTenant(tenantId) : null,
     counts: { pending: 0 },
     branding: branding || (meBody && meBody.tenant ? meBody.tenant.branding : null),
     me: meBody
