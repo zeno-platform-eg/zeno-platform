@@ -1018,8 +1018,7 @@ function checkout(store, { token, customer, couponCode }) {
     tenantId: store.tenant_id,
     templateKey: 'store.order_new',
     locale: 'ar',
-    vars: { number, total },
-    email: true
+    vars: { number, total }
   });
   return getOrder(store.tenant_id, orderId);
 }
