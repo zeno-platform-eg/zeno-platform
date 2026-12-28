@@ -460,4 +460,44 @@ function requestInfo({ requestId, actor, req, note }) {
   return true;
 }
 
-module.exports = { submit, list, get, approve, reject, requestInfo, statusCounts, uniqueSlug };
+/**
+ * A signed-in client asks for a system from his own account page.
+ *
+ * It is a registration request like any other - it waits in the registrations
+ * queue for the owner and nothing is created or approved here - but it is not
+ * a new person: the request carries the details of the account that asked.
+ */
+function requestSystemForUser({ user, system = '', plan = '', link = '', note = '' } = {}) {
+  if (!user || !user.id) return { ok: false, reason: 'no_user' };
+  const row = db.get('SELECT id, email, email_normalized, phone, full_name, password_hash FROM users WHERE id = ?', [user.id]);
+  if (!row) return { ok: false, reason: 'no_user' };
+  const systemKey = String(system || '').trim();
+  if (!systemKey) return { ok: false, reason: 'no_system' };
+  const emailNorm = String(row.email_normalized || row.email || '').toLowerCase();
+  const pending = db.get(
+    "SELECT reference FROM registration_requests WHERE email_normalized = ? AND status IN ('pending','info_requested') ORDER BY created_at DESC LIMIT 1",
+    [emailNorm]
+  );
+  if (pending) return { ok: false, reason: 'pending', reference: pending.reference };
+  const id = security.randomId('reg');
+  const ref = reference();
+  const now = new Date().toISOString();
+  const description = [
+    plan ? 'الباقة المطلوبة: ' + plan : '',
+    link ? 'لينك نظام عند العميل: ' + link : '',
+    note ? String(note).slice(0, 500) : '',
+    'الطلب اتبعت من حساب عميل قائم.'
+  ].filter(Boolean).join(' · ');
+  db.run(
+    `INSERT INTO registration_requests (id, reference, full_name, company_name, email, email_normalized, phone, password_hash,
+        business_activity, requested_system, country, city, business_description, terms_accepted_at, status, source_ip, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+    [
+      id, ref, row.full_name || '', row.full_name || '', row.email || '', emailNorm, row.phone || '', row.password_hash || '',
+      systemKey, systemKey, '', '', description, now, null, now, now
+    ]
+  );
+  return { ok: true, reference: ref, requestId: id };
+}
+
+module.exports = { submit, list, get, approve, reject, requestInfo, statusCounts, uniqueSlug, requestSystemForUser };

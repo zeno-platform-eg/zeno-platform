@@ -310,6 +310,17 @@ router.get('/money.csv', async (req, res, next) => {
 });
 
 // ── Registrations ──────────────────────────────────────────────────────────
+router.get('/clients', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    const clientsService = require('../services/clients');
+    ctx.counts = { ...(ctx.counts || {}), clients: clientsService.count() };
+    return res.type('html').send(views.clientsPage(ctx, { rows: clientsService.list() }));
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/registrations', async (req, res, next) => {
   try {
     const status = String(req.query.status || 'all');

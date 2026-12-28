@@ -93,6 +93,69 @@ router.post('/register', async (req, res, next) => {
   }
 });
 
+// A client account is a person, not a system: his name, his number, his email
+// and how to reach him. It is registered here and read in Control under
+// "clients"; asking for a system is a different door, on the landing page and
+// inside the client's own account.
+router.get('/client/register', async (req, res, next) => {
+  try {
+    const brandRes = await api.get(req, '/api/v1/public/brand');
+    const csrf = http.publicCsrf(req, res);
+    return res.type('html').send(
+      views.clientRegisterPage({ locale: req.locale, brand: brandRes.body.brand, csrf })
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/client/register', async (req, res, next) => {
+  try {
+    if (!http.verifyPublicCsrf(req)) {
+      return errorView.send(res, 403, {
+        titleAr: 'طلب غير صالح',
+        titleEn: 'Invalid request',
+        messageAr: 'الصفحة انتهت صلاحيتها. أعد تحميلها وحاول تاني.',
+        messageEn: 'The page expired. Reload it and try again.'
+      });
+    }
+    const clientsService = require('../services/clients');
+    const name = String(req.body.name || '').trim();
+    const phone = String(req.body.phone || '').trim();
+    const email = String(req.body.email || '').trim();
+    const errors = {};
+    if (name.length < 2) errors.name = { ar: 'اكتب اسمك', en: 'Write your name' };
+    if (!/^[0-9+\-\s()]{7,20}$/.test(phone)) errors.phone = { ar: 'اكتب رقم موبايل صحيح', en: 'Write a valid mobile number' };
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errors.email = { ar: 'اكتب بريد صحيح', en: 'Write a valid email' };
+    if (Object.keys(errors).length) {
+      const brandRes = await api.get(req, '/api/v1/public/brand');
+      const csrf = http.publicCsrf(req, res);
+      return res.status(422).type('html').send(
+        views.clientRegisterPage({ locale: req.locale, brand: brandRes.body.brand, csrf, errors, values: req.body })
+      );
+    }
+    const id = clientsService.create({ name, phone, email, contact: req.body.contact });
+    return res.redirect(303, `/client/register/success?ref=${encodeURIComponent(id)}&lang=${req.locale}`);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/client/register/success', async (req, res, next) => {
+  try {
+    const brandRes = await api.get(req, '/api/v1/public/brand');
+    return res.type('html').send(
+      views.clientRegisterSuccess({
+        locale: req.locale,
+        brand: brandRes.body.brand,
+        reference: String(req.query.ref || '')
+      })
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/register/success', async (req, res, next) => {
   try {
     const brandRes = await api.get(req, '/api/v1/public/brand');

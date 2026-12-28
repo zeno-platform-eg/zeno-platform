@@ -611,6 +611,27 @@ router.post('/stop-impersonation', async (req, res, next) => {
   }
 });
 
+router.post('/request-system', async (req, res, next) => {
+  try {
+    const registration = require('../services/registration');
+    const result = registration.requestSystemForUser({
+      user: req.user,
+      system: req.body.system,
+      plan: req.body.plan,
+      link: req.body.link,
+      note: req.body.note
+    });
+    http.setFlash(res, result.ok
+      ? { type: 'ok', message: bi(req.locale, 'طلب السيستم وصل. رقمه ' + result.reference + '، وفريق زينو هيراجعه.', 'Your system request is in. Its reference is ' + result.reference + ', and the ZENO team will review it.') }
+      : result.reason === 'pending'
+        ? { type: 'error', message: bi(req.locale, 'فيه طلب مفتوح بالفعل برقم ' + (result.reference || '') + '.', 'There is already an open request' + (result.reference ? ', ' + result.reference : '') + '.') }
+        : { type: 'error', message: bi(req.locale, 'اختار النظام المطلوب الأول.', 'Choose the system you want first.') });
+    return res.redirect(303, '/app/account#request-system');
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/account', async (req, res, next) => {
   try {
     const ctx = await page.ctxFor(req);

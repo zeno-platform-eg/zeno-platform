@@ -14,8 +14,8 @@ function head({ locale, brand }) {
         <nav class="head-nav">
       <a href="/pricing?lang=${locale}">${esc(bi(locale, 'السيستمات', 'Systems'))}</a>
       <a href="/about?lang=${locale}">${esc(bi(locale, 'من نحن', 'About'))}</a>
-      <a href="/register?lang=${locale}">${esc(bi(locale, 'تسجيل', 'Register'))}</a>
-      <a class="btn btn-primary btn-sm" href="/register?lang=${locale}">${esc(bi(locale, 'ابدأ الآن', 'Start now'))}</a>
+      <a class="btn btn-primary btn-sm" href="/register?lang=${locale}">${esc(bi(locale, 'سجل طلب سيستمك الآن', 'Request your system now'))}</a>
+      <a class="btn btn-ghost btn-sm head-client" href="/client/register?lang=${locale}">${esc(bi(locale, 'تسجيل عميل', 'Register as a client'))}</a>
       <a class="head-login" href="/app/login?lang=${locale}">${esc(bi(locale, 'دخول العميل', 'Client sign-in'))}</a>
     </nav>
   </div>
@@ -55,8 +55,9 @@ function landing({ locale, brand, plans }) {
         )
       )}</p>
       <div class="hero-cta">
-        <a class="btn btn-primary" href="/register?lang=${locale}">${esc(bi(locale, 'ابدأ الآن', 'Start now'))}</a>
-        <a class="btn btn-secondary" href="/app/login?lang=${locale}">${esc(bi(locale, 'دخول', 'Sign in'))}</a>
+        <a class="btn btn-primary" href="/register?lang=${locale}">${esc(bi(locale, 'سجل طلب سيستمك الآن', 'Request your system now'))}</a>
+        <a class="btn btn-secondary" href="/client/register?lang=${locale}">${esc(bi(locale, 'تسجيل عميل', 'Register as a client'))}</a>
+        <a class="btn btn-ghost" href="/app/login?lang=${locale}">${esc(bi(locale, 'دخول العميل', 'Client sign-in'))}</a>
       </div>
       <p class="hero-note">${esc(founderLine(locale))}</p>
     </div>
@@ -506,57 +507,19 @@ function setPasswordPage({ locale, brand, token, error = '', done = false, email
 }
 
 /**
- * The other two things a visitor can do here, next to signing in: become a
- * client (a request that waits for the owner's approval), or look up a system
- * by the link he was given.
+ * The one door beside the sign-in form: become a client of the platform.
+ *
+ * A client account is a person — his name, his number and how to reach him —
+ * and nothing else. Asking for a system is a different door: it is the
+ * landing page's own request, and it also lives inside his account once he is
+ * signed in. Keeping them apart is the point.
  */
-function clientExtras(locale, lookup) {
-  const statusWord = (status) => {
-    const words = {
-      active: bi(locale, 'شغال', 'Running'),
-      trial: bi(locale, 'تجربة', 'Trial'),
-      past_due: bi(locale, 'متأخر السداد', 'Payment overdue'),
-      suspended: bi(locale, 'موقوف', 'Suspended'),
-      expired: bi(locale, 'منتهي', 'Ended'),
-      cancelled: bi(locale, 'ملغي', 'Cancelled'),
-      none: bi(locale, 'من غير اشتراك', 'No subscription')
-    };
-    return words[status] || status;
-  };
-  let lookupBody = `<form method="get" action="/app/lookup">
-      <label class="field">
-        <span class="field-label">${esc(bi(locale, 'لينك نظامك', 'Your system link'))}</span>
-        <input type="text" name="link" value="${attr(lookup ? lookup.link : '')}" placeholder="https://" dir="ltr" required>
-      </label>
-      <div class="form-actions"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'اعرض النظام', 'Look it up'))}</button></div>
-    </form>`;
-  if (lookup && lookup.found) {
-    lookupBody = `<div class="detail-grid">
-        <div class="detail"><span>${esc(bi(locale, 'النظام', 'System'))}</span><strong>${esc(lookup.name)}</strong></div>
-        <div class="detail"><span>${esc(bi(locale, 'الباقة', 'Plan'))}</span><strong>${esc((locale === 'en' ? lookup.planEn : lookup.planAr) || '—')}</strong></div>
-        <div class="detail"><span>${esc(bi(locale, 'الحالة', 'Status'))}</span><strong>${esc(statusWord(lookup.status))}</strong></div>
-      </div>
-      <p class="muted">${esc(bi(locale, 'ده النظام اللي اللينك بيوصله. الدخول عليه من نفس اللينك.', 'That is the system the link leads to. Sign-in happens on that link itself.'))}</p>`;
-  } else if (lookup) {
-    lookupBody = `<div class="alert alert-warn">${esc(bi(locale, 'اللينك ده مش بيوصل لنظام عندنا. راجع اللينك اللي وصلك.', 'That link does not lead to a system here. Check the link you were given.'))}</div>
-    <form method="get" action="/app/lookup">
-      <label class="field">
-        <span class="field-label">${esc(bi(locale, 'لينك نظامك', 'Your system link'))}</span>
-        <input type="text" name="link" value="${attr(lookup.link || '')}" placeholder="https://" dir="ltr" required>
-      </label>
-      <div class="form-actions"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'اعرض النظام', 'Look it up'))}</button></div>
-    </form>`;
-  }
+function clientExtras(locale) {
   return `<section class="client-doors">
   <div class="client-door">
     <h2>${esc(bi(locale, 'عميل جديد؟', 'New client?'))}</h2>
-    <p class="muted">${esc(bi(locale, 'سجّل طلبك، وهيتراجع ويتوافق عليه، وبعدها بتستلم لينك نظامك.', 'Register your request. It is reviewed and approved, then you get your system link.'))}</p>
-    <a class="btn btn-primary" href="/register?lang=${locale}">${esc(bi(locale, 'تسجيل عميل جديد', 'Register as a new client'))}</a>
-  </div>
-  <div class="client-door">
-    <h2>${esc(bi(locale, 'عندك لينك نظام؟', 'Already have a system link?'))}</h2>
-    <p class="muted">${esc(bi(locale, 'الصق اللينك ونقولك ده نظام إيه وباقة إيه وشغال ولا لأ.', 'Paste the link and we show you which system it is, its plan, and whether it is running.'))}</p>
-    ${lookupBody}
+    <p class="muted">${esc(bi(locale, 'سجّل حساب عميل باسمك ورقمك، ونوصلك على الرقم اللي تسجله.', 'Register a client account with your name and number, and we reach you on the number you give us.'))}</p>
+    <a class="btn btn-primary" href="/client/register?lang=${locale}">${esc(bi(locale, 'تسجيل عميل جديد', 'Register a new client'))}</a>
   </div>
 </section>`;
 }
@@ -622,12 +585,12 @@ function loginPage({ locale, brand, surface = 'app', next = '', error = '', emai
       <p class="foot-note">
         ${isControl
           ? esc(bi(locale, 'مش من فريق المنصة؟', 'Not platform staff?')) + ` <a href="/app/login?lang=${locale}">${esc(bi(locale, 'دخول مساحة العمل', 'Workspace sign-in'))}</a>`
-          : esc(bi(locale, 'معندكش حساب؟', 'No account yet?')) + ` <a href="/register?lang=${locale}">${esc(bi(locale, 'اطلب حساب', 'Request access'))}</a>`}
+          : ''}
       </p>
     </div>
   </div>
 </div>
-${isControl ? '' : clientExtras(locale, lookup)}`;
+${isControl ? '' : clientExtras(locale)}`;
   return publicPage({ locale, title: bi(locale, isControl ? 'تسجيل الدخول' : 'دخول العميل', isControl ? 'Sign in' : 'Client sign-in'), brand, body, bodyClass: isControl ? 'page-auth' : 'page-auth page-auth-client', chrome: isControl ? 'platform' : 'none' });
 }
 
@@ -713,4 +676,54 @@ ${body}
 </html>`;
 }
 
-module.exports = { aboutPage, landing, pricing, registerPage, registerSuccess, setPasswordPage, loginPage, tenantLoginPage, errorPage, head };
+/** A client account: a person, his number, and how to reach him. Nothing else. */
+function clientRegisterPage({ locale, brand, csrf = '', errors = {}, values = {}, notice = '' }) {
+  const err = (name) => (errors[name] ? errors[name][locale] || errors[name].ar : '');
+  const val = (name, fallback = '') => values[name] || fallback;
+  const body = `${head({ locale, brand })}
+<section class="section">
+  <div class="wrap u-14">
+    <div class="section-head u-15">
+      <h2>${esc(bi(locale, 'تسجيل حساب عميل جديد', 'Register a new client account'))}</h2>
+      <p>${esc(bi(locale, 'اسمك ورقمك وإيميلك وخلاص. الحساب ده بيعرّفنا عليك؛ وطلب السيستم حاجة تانية لوحده.', 'Your name, your number and your email, and that is all. This account introduces you to us; asking for a system is a separate thing.'))}</p>
+    </div>
+    ${notice ? `<div class="alert alert-warn">${esc(notice)}</div>` : ''}
+    <form method="post" action="/client/register?lang=${locale}" class="panel" novalidate>
+      ${csrf ? `<input type="hidden" name="_csrf" value="${attr(csrf)}">` : ''}
+      <div class="form-grid">
+        ${field({ name: 'name', label: bi(locale, 'الاسم', 'Name'), value: val('name'), error: err('name'), required: true, locale })}
+        ${field({ name: 'phone', label: bi(locale, 'رقم الموبايل', 'Mobile number'), type: 'tel', value: val('phone'), error: err('phone'), required: true, placeholder: '01012345678', locale })}
+        ${field({ name: 'email', label: bi(locale, 'البريد الإلكتروني', 'Email'), type: 'email', value: val('email'), error: err('email'), required: true, locale })}
+        <div class="span-2">
+          ${field({ name: 'contact', label: bi(locale, 'إزاي نوصلك', 'How to reach you'), type: 'textarea', value: val('contact'), error: err('contact'), rows: 3, hint: bi(locale, 'اختياري — واتساب، وقت مناسب للاتصال، أي حاجة تساعدنا', 'Optional — WhatsApp, a good time to call, anything that helps'), locale })}
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit">${esc(bi(locale, 'سجّل الحساب', 'Create the account'))}</button>
+        <a class="btn btn-ghost" href="/app/login?lang=${locale}">${esc(bi(locale, 'رجوع', 'Back'))}</a>
+      </div>
+    </form>
+  </div>
+</section>`;
+  return publicPage({ locale, title: bi(locale, 'تسجيل عميل جديد', 'Register as a client'), brand, body, bodyClass: 'page-auth-client', chrome: 'none' });
+}
+
+function clientRegisterSuccess({ locale, brand, reference = '' }) {
+  const body = `${head({ locale, brand })}
+<section class="section">
+  <div class="wrap u-16">
+    <div class="panel">
+      <h2>${esc(bi(locale, 'تم تسجيل حسابك', 'Your account is registered'))}</h2>
+      <p>${esc(bi(locale, 'حسابك عندنا باسمك ورقمك، وهنكلمك على الرقم اللي سجلته.', 'We have your name and your number, and we will call you on the number you registered.'))}</p>
+      ${reference ? `<p class="muted">${esc(bi(locale, 'رقمك المرجعي', 'Your reference'))}: <span class="mono" dir="ltr">${esc(reference)}</span></p>` : ''}
+      <div class="form-actions">
+        <a class="btn btn-primary" href="/register?lang=${locale}">${esc(bi(locale, 'عايز نظام؟ اطلب سيستمك', 'Want a system? Request one'))}</a>
+        <a class="btn btn-ghost" href="/?lang=${locale}">${esc(bi(locale, 'الرئيسية', 'Home'))}</a>
+      </div>
+    </div>
+  </div>
+</section>`;
+  return publicPage({ locale, title: bi(locale, 'تم التسجيل', 'Registered'), brand, body, bodyClass: 'page-auth-client', chrome: 'none' });
+}
+
+module.exports = { aboutPage, landing, pricing, registerPage, registerSuccess, clientRegisterPage, clientRegisterSuccess, setPasswordPage, loginPage, tenantLoginPage, errorPage, head };

@@ -197,9 +197,52 @@ function accountHome(page, ctx, { systems = [], invoices = [], plans = [] } = {}
     })}
   </section>`;
 
+  // Asking for a system is its own thing, kept apart from the account itself:
+  // it is a request that waits for the owner, and it lives here because a
+  // signed-in client is the person asking.
+  const systemRequest = `<section class="panel" id="request-system">
+    <div class="panel-head"><h2>${esc(bi(locale, 'طلب سيستم', 'Request a system'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'اختار النظام والباقة، ولو عندك لينك نظام جاهز الصقه هنا. الطلب بيروح لفريق زينو ويتراجع، ومفيش حاجة بتتفعّل لوحدها.', 'Choose the system and the plan, and paste the link of a system you already have if there is one. The request goes to the ZENO team for review, and nothing switches on by itself.'))}</p>
+    <form method="post" action="/app/request-system">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      <div class="form-grid">
+        <label class="field">
+          <span class="field-label">${esc(bi(locale, 'النظام', 'System'))}</span>
+          <select name="system" required>
+            <option value="">${esc(bi(locale, 'اختار النظام', 'Choose a system'))}</option>
+            <option value="store">${esc(bi(locale, 'متجر', 'Store'))}</option>
+            <option value="seller">${esc(bi(locale, 'بيع', 'Seller'))}</option>
+            <option value="ship">${esc(bi(locale, 'شحن', 'Ship'))}</option>
+            <option value="business">${esc(bi(locale, 'باقة أعمال', 'Business'))}</option>
+            <option value="business_pro">${esc(bi(locale, 'أعمال بلس', 'Business Pro'))}</option>
+            <option value="enterprise">${esc(bi(locale, 'مؤسسات', 'Enterprise'))}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">${esc(bi(locale, 'الباقة', 'Plan'))}</span>
+          <input type="text" name="plan" placeholder="${esc(bi(locale, 'اسم الباقة لو تعرفها', 'The plan name if you know it'))}">
+        </label>
+        <div class="span-2">
+          <label class="field">
+            <span class="field-label">${esc(bi(locale, 'لينك نظام عندك (اختياري)', 'A system link you already have (optional)'))}</span>
+            <input type="url" name="link" placeholder="https://" dir="ltr">
+          </label>
+        </div>
+        <div class="span-2">
+          <label class="field">
+            <span class="field-label">${esc(bi(locale, 'ملاحظات', 'Notes'))}</span>
+            <textarea name="note" rows="2"></textarea>
+          </label>
+        </div>
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'ابعت طلب السيستم', 'Send the request'))}</button></div>
+    </form>
+  </section>`;
+
   const body = `<div class="account-grid">${checklist}${details}</div>
   <h2 class="section-title">${esc(bi(locale, 'أنظمتي', 'My systems'))}</h2>
   <div class="systems-grid">${cards}</div>
+  ${systemRequest}
   ${catalogue}
   ${invoicesPanel}`;
 

@@ -14,6 +14,7 @@ function nav(locale, counts = {}) {
       label: `${t(locale, 'nav.registrations')}${counts.pending ? ` (${counts.pending})` : ''}`,
       icon: ICONS.inbox
     },
+    { key: 'clients', href: '/control/clients', label: `${bi(locale, 'العملاء', 'Clients')}${counts.clients ? ` (${counts.clients})` : ''}`, icon: ICONS.users },
     { key: 'tenants', href: '/control/tenants', label: bi(locale, 'المتاجر', 'Merchants'), icon: ICONS.building },
     { key: 'plans', href: '/control/plans', label: t(locale, 'nav.plans'), icon: ICONS.tag },
     { key: 'billing', href: '/control/billing', label: t(locale, 'nav.billing'), icon: ICONS.card },
@@ -1325,7 +1326,44 @@ function systemsPage(ctx, { systems = [], modules = [], tenants = {} }) {
   return page(ctx, { title: bi(locale, 'الأنظمة', 'Systems'), active: 'systems', body });
 }
 
+/**
+ * Clients: everyone who registered a client account at the front door.
+ *
+ * A client here is a person, not a system: his name, his number, how to reach
+ * him, and the link of a system he already has if he wrote one. Nothing is
+ * created from this page; the owner reads it and decides.
+ */
+function clientsPage(ctx, { rows = [] } = {}) {
+  const locale = ctx.locale;
+  const tableRows = rows.map((row) => [
+    esc(row.name),
+    `<span class="mono" dir="ltr">${esc(row.phone)}</span>`,
+    row.email ? `<span class="mono" dir="ltr">${esc(row.email)}</span>` : '—',
+    esc(row.contact || '—'),
+    row.system_link ? `<a class="mono" dir="ltr" href="${attr(row.system_link)}">${esc(row.system_link)}</a>` : '—',
+    esc(dateTime(row.created_at, locale))
+  ]);
+  const body = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'العملاء', 'Clients'))}</h2><span class="badge badge-muted">${esc(String(rows.length))}</span></div>
+    <p class="muted">${esc(bi(locale, 'كل واحد سجّل حساب عميل من باب المنصة. ده شخص مش نظام: اسمه ورقمه وإزاي نوصله.', 'Everyone who registered a client account at the front door. A person, not a system: his name, his number and how to reach him.'))}</p>
+    ${table({
+      columns: [
+        { label: bi(locale, 'الاسم', 'Name') },
+        { label: bi(locale, 'الموبايل', 'Mobile') },
+        { label: bi(locale, 'البريد', 'Email') },
+        { label: bi(locale, 'إزاي نوصله', 'How to reach him') },
+        { label: bi(locale, 'لينك نظام', 'System link') },
+        { label: bi(locale, 'سجّل في', 'Registered') }
+      ],
+      rows: tableRows,
+      empty: bi(locale, 'مفيش عملاء لسه.', 'No clients yet.')
+    })}
+  </div>`;
+  return page(ctx, { title: bi(locale, 'العملاء', 'Clients'), active: 'clients', body });
+}
+
 module.exports = {
+  clientsPage,
   supportList,
   supportThread,
   systemsPage,
