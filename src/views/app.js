@@ -15,6 +15,7 @@ function nav(locale, modules = ['store', 'seller', 'ship'], tenantId = null) {
   // page: the ones that exist open their screen, and the ones that do not open a
   // page that says what they will hold and that it is not built yet.
   const all = [
+    { key: 'account', href: '/app/account', label: bi(locale, 'حسابي', 'My account'), icon: ICONS.users },
     { key: 'dashboard', href: '/app', label: t(locale, 'nav.home'), icon: ICONS.grid },
     { key: 'pos', href: '/app/pos', label: t(locale, 'nav.pos'), icon: ICONS.card },
     { key: 'orders', href: '/app/store/orders', label: t(locale, 'nav.orders'), icon: ICONS.inbox },
@@ -846,7 +847,10 @@ function threadPage(ctx, { thread, draft = '', error = '' }) {
   </div>`;
 }
 
+const accountView = require('./account');
+
 module.exports = {
+  accountHome: (ctx, data) => accountView.accountHome(page, ctx, data),
   supportPage,
   subscriptionEndedPage,
   storeSimplePanel,

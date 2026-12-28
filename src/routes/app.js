@@ -584,6 +584,23 @@ router.use('/pos', require('./pos'));
 router.use('/store', require('./storeAdmin'));
 router.use('/shipping', require('./shipping'));
 
+router.get('/account', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    const tenantsService = require('../services/tenants');
+    const plansRes = await api.get(req, '/api/v1/plans');
+    res.type('html').send(
+      views.accountHome(ctx, {
+        systems: tenantsService.forUser(req.user.id),
+        invoices: tenantsService.invoicesForUser(req.user.id, 5),
+        plans: plansRes.status === 200 ? plansRes.body.plans : []
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/', async (req, res, next) => {
   try {
     const result = await callPage(req, res, () => api.get(req, '/api/v1/tenant'));

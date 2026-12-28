@@ -1520,3 +1520,59 @@ body.page-landing .hero-cta .btn-primary::after {
   body.page-landing .hero-cta .btn-primary::after,
   .nav-item[href$="/notifications"] .nav-icon::after { animation: none; }
 }
+
+/* ── The customer's account home ───────────────────────────────────────────
+ * One page that answers "what do I have, what is it doing, what is left".
+ * Two panels at the top, one card per system, the catalogue, then invoices.
+ */
+.account-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 900px) { .account-grid { grid-template-columns: 1fr; } }
+.section-title { font-size: 15px; letter-spacing: .06em; color: var(--zeno-ink-3); margin: 26px 0 12px; font-weight: 600; }
+
+.checklist { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 10px; }
+.checklist li { display: flex; align-items: center; gap: 10px; color: #b9c9e4; font-size: 14px; }
+.checklist li.is-done { color: #e6eefc; }
+.checklist-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 50%; flex: 0 0 auto;
+  font-size: 12px; font-weight: 700;
+  border: 1px solid rgba(147, 197, 253, .3); color: #9fb4d4;
+}
+.checklist li.is-done .checklist-mark {
+  border-color: transparent; color: #04121f;
+  background: linear-gradient(180deg, #67e8f9, #22d3ee);
+  box-shadow: 0 0 12px rgba(34, 211, 238, .35);
+}
+
+.systems-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+.system-card { padding: 16px 18px; display: grid; gap: 12px; }
+.system-card-head { display: flex; align-items: center; gap: 12px; }
+.system-logo { width: 40px; height: 40px; border-radius: 12px; object-fit: cover; background: rgba(255,255,255,.06); }
+.system-initial {
+  width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 800; color: #04121f; background: linear-gradient(180deg, #67e8f9, #38bdf8);
+}
+.system-card-title { display: grid; gap: 2px; min-width: 0; }
+.system-card-title strong { font-size: 15px; }
+.system-card-title span { font-size: 12.5px; }
+.system-card-head .badge { margin-inline-start: auto; }
+.system-card-link {
+  font-size: 12px; color: #9fb4d4; padding: 8px 10px; border-radius: 10px;
+  background: rgba(56, 189, 248, .07); border: 1px solid rgba(56, 189, 248, .18);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.system-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.system-card-foot .row-actions { display: flex; gap: 8px; }
+
+.catalogue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.catalogue-card {
+  display: grid; gap: 8px; padding: 16px; border-radius: 16px;
+  border: 1px solid rgba(147, 197, 253, .14);
+  background: rgba(255, 255, 255, .025);
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+.catalogue-card:hover { border-color: rgba(56, 189, 248, .38); transform: translateY(-1px); }
+.catalogue-card strong { font-size: 15px; }
+.catalogue-card .muted { font-size: 12.5px; line-height: 1.7; }
+.catalogue-card .badge { justify-self: start; }
+.catalogue-card .btn { justify-self: start; }

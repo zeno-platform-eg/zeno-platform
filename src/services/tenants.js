@@ -317,5 +317,45 @@ module.exports = {
   metrics,
   setStatus,
   createManual,
-  updateBranding
+  updateBranding,
+  forUser,
+  invoicesForUser
 };
+
+/**
+ * Every system one person holds.
+ *
+ * A customer can own more than one tenant, and the account page is the only
+ * place that sees them together. The rows are scoped to the person's own active
+ * memberships, so this can never reach a tenant they do not belong to.
+ */
+function forUser(userId) {
+  return db.all(
+    `SELECT t.id, t.name, t.slug, t.status, t.access_url, t.created_at,
+            tm.role_key, b.logo_url, b.display_name,
+            s.status AS sub_status, s.trial_ends_at, s.current_period_end,
+            p.code AS plan_code, p.name_ar AS plan_name_ar, p.name_en AS plan_name_en, p.system AS plan_system
+       FROM tenant_members tm
+       JOIN tenants t ON t.id = tm.tenant_id
+       LEFT JOIN tenant_branding b ON b.tenant_id = t.id
+       LEFT JOIN subscriptions s ON s.tenant_id = t.id
+            AND s.created_at = (SELECT max(s2.created_at) FROM subscriptions s2 WHERE s2.tenant_id = t.id)
+       LEFT JOIN plans p ON p.id = s.plan_id
+      WHERE tm.user_id = ? AND tm.status = 'active'
+      ORDER BY t.created_at`,
+    [String(userId)]
+  );
+}
+
+/** The last few platform invoices across every system the person holds. */
+function invoicesForUser(userId, limit = 5) {
+  return db.all(
+    `SELECT i.number, i.total, i.currency, i.status, i.issued_at, i.due_at, t.name AS tenant_name
+       FROM platform_invoices i
+       JOIN tenants t ON t.id = i.tenant_id
+       JOIN tenant_members tm ON tm.tenant_id = i.tenant_id AND tm.user_id = ? AND tm.status = 'active'
+      ORDER BY i.issued_at DESC
+      LIMIT ?`,
+    [String(userId), Number(limit) || 5]
+  );
+}
