@@ -55,6 +55,7 @@ async function ctxFor(req, { identity = null, branding = null } = {}) {
     csrf: req.session ? req.session.csrfToken : '',
     flash: req.flash,
     modules: meBody && meBody.tenant ? require('../services/modules').modulesFor(meBody.tenant.id) : [],
+    planSystem: meBody && meBody.tenant ? require('../services/plans').systemForTenant(meBody.tenant.id) : null,
     counts: { pending: 0 },
     branding: branding || (meBody && meBody.tenant ? meBody.tenant.branding : null),
     me: meBody
