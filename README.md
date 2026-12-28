@@ -70,7 +70,7 @@ npm run seed:store    # the shop for متجر النور: 8 products, 3 orders
 ```
 
 The demo merchant signs in at `/app/login` with `ahmed@nour.dev` and
-`NourStore2026`, and their shop is at `/s/nour-store`.
+the password set by `npm run seed:demo` (from `DEMO_MERCHANT_PASSWORD`), and their shop is at `/s/nour-store`.
 `seed:demo` also resets the Founder password to `DEMO_FOUNDER_PASSWORD`, so set
 that variable first and change the password afterwards.
 
