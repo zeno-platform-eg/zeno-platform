@@ -48,8 +48,23 @@ router.get('/login', async (req, res, next) => {
     // A live session that the API does not describe here still counts: it is the
     // same browser, the same cookie and the same permission table.
     if (req.session && req.tenant && rbac.can(req, ACCESS)) return res.redirect('/ship');
-    const brandRes = await api.get(req, '/api/v1/public/brand');
+    // A shipping company signs in on its own address, on its own page: its logo,
+    // its name, its colours. Nothing of the platform appears there.
     const csrf = http.publicCsrf(req, res);
+    if (req.pathTenant) {
+      const tenantsService = require('../services/tenants');
+      return res.type('html').send(
+        publicViews.tenantLoginPage({
+          locale: req.locale,
+          tenant: req.pathTenant,
+          branding: tenantsService.branding(req.pathTenant.id),
+          csrf,
+          next: String(req.query.next || ''),
+          action: req.originalUrl.split('?')[0]
+        })
+      );
+    }
+    const brandRes = await api.get(req, '/api/v1/public/brand');
     return res.type('html').send(publicViews.loginPage({ locale: req.locale, brand: brandRes.body.brand, surface: 'ship', csrf }));
   } catch (err) {
     return next(err);
@@ -73,17 +88,32 @@ router.post('/login', async (req, res, next) => {
       password: req.body.password,
       surface: 'app'
     });
+    const err = (result.body && result.body.error) || {};
+    const message = (req.locale === 'en' ? err.message : err.message_ar) || (req.locale === 'en' ? 'Incorrect email or password.' : 'البريد أو كلمة المرور غير صحيحة.');
     if (result.status !== 200) {
-      const brandRes = await api.get(req, '/api/v1/public/brand');
       const csrf = http.publicCsrf(req, res);
-      const err = (result.body && result.body.error) || {};
+      if (req.pathTenant) {
+        const tenantsService = require('../services/tenants');
+        return res.status(401).type('html').send(
+          publicViews.tenantLoginPage({
+            locale: req.locale,
+            tenant: req.pathTenant,
+            branding: tenantsService.branding(req.pathTenant.id),
+            csrf,
+            email: String(req.body.email || ''),
+            error: message,
+            action: req.originalUrl.split('?')[0]
+          })
+        );
+      }
+      const brandRes = await api.get(req, '/api/v1/public/brand');
       return res.status(401).type('html').send(
         publicViews.loginPage({
           locale: req.locale,
           brand: brandRes.body.brand,
           surface: 'ship',
           email: String(req.body.email || ''),
-          error: req.locale === 'en' ? err.message : err.message_ar,
+          error: message,
           csrf
         })
       );
@@ -92,7 +122,7 @@ router.post('/login', async (req, res, next) => {
     // The guard below decides who may enter Ship, on the very next request,
     // with the session this sign-in just established. Checking here would read
     // the identity before the new session is visible to the internal call.
-    return res.redirect(303, '/ship');
+    return res.redirect(303, req.pathTenant ? `/${req.pathTenant.slug}/ship` : '/ship');
   } catch (err) {
     return next(err);
   }
