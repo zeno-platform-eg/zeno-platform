@@ -300,13 +300,12 @@ function reviewAction(path, successKey) {
       if (path === '/approve') {
         const credentials = result.body && result.body.credentials;
         if (credentials && credentials.password) {
-          http.setFlash(res, {
-            type: 'ok',
-            message: t(req.locale, successKey),
+          const html = views.approvalCredentials(req, {
+            request: { id: req.params.id, reference: '' },
             credentials,
             accessUrl: result.body.accessUrl
           });
-          return res.redirect(303, `/control/registrations/${req.params.id}/approved`);
+          return res.type('html').send(html);
         }
         http.setFlash(res, { type: 'ok', message: t(req.locale, successKey), setupUrl: result.body.setupUrl });
         return res.redirect(303, `/control/tenants/${result.body.tenantId}`);
