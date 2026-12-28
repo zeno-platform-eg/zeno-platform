@@ -111,10 +111,28 @@ function sectionAllowed(modules, key, planSystem = null) {
 /** Does this plan reach this workspace path at all? */
 function routeAllowedForPlan(path, planSystem) {
   if (!simplePlan(planSystem)) return true;
-  const p = String(path || '');
+  // A tenant address carries its slug in front (/<slug>/app/...), so the path is
+  // read from the workspace segment, not from the first character.
+  let p = String(path || '');
+  const at = p.indexOf('/app');
+  if (at > 0) p = p.slice(at);
   if (!p.startsWith('/app')) return true;
-  if (p === '/app' || p === '/app/' || p === '/app') return true;
+  if (p === '/app' || p === '/app/') return true;
   return SIMPLE_ROUTES.some((prefix) => p === prefix || p.startsWith(`${prefix}/`));
+}
+
+/** The modules a plan's system buys. A composite system holds more than one. */
+const SYSTEM_MODULES = {
+  store: ['store'],
+  seller: ['seller'],
+  ship: ['ship'],
+  business: ['store', 'seller'],
+  business_pro: ['store', 'seller'],
+  enterprise: ['store', 'seller', 'ship']
+};
+
+function modulesForSystem(system) {
+  return SYSTEM_MODULES[String(system || '')] || [];
 }
 
 function routeModule(path) {
@@ -122,4 +140,4 @@ function routeModule(path) {
   return hit ? hit.module : null;
 }
 
-module.exports = { MODULES, SECTION_MODULE, SIMPLE_SECTIONS, modulesFor, listFor, setModule, sectionAllowed, routeModule, simplePlan, routeAllowedForPlan };
+module.exports = { MODULES, SECTION_MODULE, SIMPLE_SECTIONS, modulesFor, listFor, setModule, sectionAllowed, routeModule, simplePlan, routeAllowedForPlan, modulesForSystem, SYSTEM_MODULES };
