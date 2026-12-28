@@ -36,19 +36,6 @@ function uniqueSlug(companyName) {
   return candidate;
 }
 
-/** A slug the owner typed: same rules, but it is used as typed when free. */
-function slugFrom(value) {
-  const base = validate.slugify(String(value || '')).slice(0, 40);
-  if (!base || base === 'tenant') return uniqueSlug(String(value || ''));
-  let candidate = base;
-  let i = 1;
-  while (db.get('SELECT 1 AS x FROM tenants WHERE slug = ?', [candidate])) {
-    i += 1;
-    candidate = `${base}-${i}`;
-  }
-  return candidate;
-}
-
 function platformUserIds() {
   return db.all("SELECT id FROM users WHERE is_platform = 1 AND status = 'active'").map((r) => r.id);
 }
@@ -144,9 +131,17 @@ async function submit(input, { req, locale = 'ar' } = {}) {
   // the review queue until a person decides. The auto-activate switch still
   // exists for the Founder to turn on deliberately, but it is off unless he
   // turns it on.
-  // Owner decision (28 Dec): a signup never approves itself. Every request
-  // waits in the review queue until the Founder approves it with the store
-  // name, the logo, the slug and the tenant's credentials.
+  const trialAuto = settings.get('trial.auto_activate', false) && settings.get('trial.enabled', true);
+  if (trialAuto || settings.get('registration.auto_approve', false)) {
+    await approve({
+      requestId: id,
+      actor: null,
+      req,
+      options: trialAuto && !settings.get('registration.auto_approve', false) ? { trial: { mode: 'default' } } : {}
+    });
+    return { ok: true, reference: ref, requestId: id, autoApproved: true, autoTrial: trialAuto };
+  }
+
   return { ok: true, reference: ref, requestId: id, autoApproved: false };
 }
 
@@ -248,20 +243,16 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
   const now = new Date().toISOString();
   const tenantId = security.randomId('tnt');
   const userId = security.randomId('usr');
-  const tenantName = String(options.name || '').trim() || request.company_name;
-  const slug = options.slug ? slugFrom(options.slug) : uniqueSlug(tenantName);
-  const loginEmail = String(options.username || request.email || '').trim().toLowerCase();
-  if (!validate.isEmail(loginEmail)) throw new Error('The tenant username must be an email address');
-  const loginHash = options.password ? await security.hashPassword(String(options.password)) : request.password_hash;
+  const slug = uniqueSlug(request.company_name);
 
-  const existingUser = db.get('SELECT * FROM users WHERE email_normalized = ?', [loginEmail]);
+  const existingUser = db.get('SELECT * FROM users WHERE email_normalized = ?', [request.email_normalized]);
   if (existingUser) throw new Error('A user with this email already exists');
 
   db.tx(() => {
     db.run(
       `INSERT INTO users (id, email, email_normalized, phone, full_name, password_hash, status, is_platform, locale, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, 'active', 0, 'ar', ?, ?)`,
-      [userId, loginEmail, loginEmail, request.phone, request.full_name, loginHash, now, now]
+      [userId, request.email, request.email_normalized, request.phone, request.full_name, request.password_hash, now, now]
     );
     db.run(
       `INSERT INTO tenants (id, slug, name, status, business_activity, business_description, country, city, owner_user_id, access_url, created_at, activated_at, updated_at)
@@ -269,7 +260,7 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
       [
         tenantId,
         slug,
-        tenantName,
+        request.company_name,
         request.business_activity,
         request.business_description,
         request.country,
@@ -286,7 +277,7 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
        VALUES (?, ?, ?, 'owner', 'active', ?, ?)`,
       [security.randomId('mem'), tenantId, userId, now, now]
     );
-    const branding = defaultBranding(tenantName);
+    const branding = defaultBranding(request.company_name);
     db.run(
       `INSERT INTO tenant_branding (tenant_id, display_name, logo_url, color_primary, color_secondary, color_accent, contact_email, contact_phone, address, updated_at)
        VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
@@ -326,8 +317,7 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
     tenantId,
     templateKey: 'registration.approved',
     locale: 'ar',
-    vars: { company: request.company_name },
-    email: true
+    vars: { company: request.company_name }
   });
   if (mode === 'trial') {
     notifications.notify({
@@ -339,8 +329,7 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
         days: trialDays,
         plan: plan.name_ar,
         ends: new Date(Date.now() + trialDays * 86400_000).toISOString().slice(0, 10)
-      },
-      email: true
+      }
     });
   }
   notifications.notify({
@@ -348,12 +337,11 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
     tenantId,
     templateKey: 'tenant.activated',
     locale: 'ar',
-    vars: { company: request.company_name, url: `${config.publicBaseUrl}/${slug}/app` },
-    email: true
+    vars: { company: request.company_name, url: `${config.publicBaseUrl}/${slug}/app` }
   });
 
   if (trialBlocked && trialBlocked.blocked) {
-    notifications.notify({ userId, tenantId, templateKey: 'trial.blocked', locale: 'ar', vars: {}, email: true });
+    notifications.notify({ userId, tenantId, templateKey: 'trial.blocked', locale: 'ar', vars: {} });
     audit.log(req, {
       action: 'trial.blocked_reuse',
       entityType: 'registration_request',
@@ -372,14 +360,7 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
     meta: { tenantId, userId, plan: plan.code, trial: mode === 'trial' ? trialDays : mode, trialOverride: trialBlocked && trialBlocked.overridden }
   });
 
-  // The plan decides which systems the tenant holds. Without this the menu has
-  // nothing to open and every module screen refuses him, so it is written at the
-  // moment the account is created, not later.
-  const modulesService = require('./modules');
-  for (const module of modulesService.modulesForSystem(plan.system)) {
-    modulesService.setModule(tenantId, module, 'active', plan.code);
-  }
-  return { tenantId, userId, slug, setupUrl, accessUrl: `${config.publicBaseUrl}/${slug}/app`, credentials: { username: loginEmail, password: options.password ? String(options.password) : null }, plan: plan.code, trial: mode === 'trial' ? trialDays : null, trialBlocked: trialBlocked ? trialBlocked.reason : null };
+  return { tenantId, userId, slug, setupUrl, plan: plan.code, trial: mode === 'trial' ? trialDays : null, trialBlocked: trialBlocked ? trialBlocked.reason : null };
 }
 
 function reject({ requestId, actor, req, note }) {
