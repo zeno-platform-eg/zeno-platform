@@ -1230,3 +1230,51 @@ input[name="announce_link"], input[name="custom_domain"], input[name="slug"], in
 /* A waybill's barcode prints at its own size and never breaks across pages. */
 .print-barcode { margin-top: 6px; max-width: 260px; }
 .print-barcode svg { width: 100%; height: auto; display: block; }
+
+/* The client's front door carries three separate things: sign in, become a
+ * client, or look up a system by its link. Two small cards under the form, each
+ * with its own heading, so a visitor knows which one is his. */
+.client-doors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  max-width: 900px;
+  margin: 8px auto 40px;
+  padding: 0 16px;
+}
+.client-door {
+  padding: 20px 22px;
+  border-radius: 16px;
+  border: 1px solid rgba(126, 168, 240, .18);
+  background: rgba(255, 255, 255, .03);
+}
+.client-door h2 { margin: 0 0 6px; font-size: 17px; }
+.client-door p { margin: 0 0 14px; line-height: 1.7; }
+.client-door .field { margin-bottom: 12px; }
+
+/* The client's front door is one page with three doors on it, so the sign-in
+ * half does not take the whole screen: the two cards below it stay in view. */
+body.page-auth-client .auth { min-height: 58vh; }
+@media (max-width: 900px) { body.page-auth-client .auth { min-height: 0; } }
+
+/* The client's front door: the words get room to breathe on a wide screen
+ * instead of running to the edge of the column. */
+.page-auth-client .auth-brand { padding: 56px clamp(28px, 6vw, 84px); }
+.page-auth-client .auth-brand p { max-width: 42ch; line-height: 1.9; }
+
+/* A phone first: the client's front door fits the width it is given, with real
+ * padding on both sides and nothing pushed past the viewport. */
+body.page-auth-client { overflow-x: hidden; }
+body.page-auth-client .auth { grid-template-columns: minmax(0, 1fr); }
+body.page-auth-client .auth-brand,
+body.page-auth-client .auth-form { min-width: 0; padding-inline: 20px; }
+body.page-auth-client .auth-card { max-width: 100%; }
+body.page-auth-client .client-doors {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 100%;
+  padding: 0 16px;
+}
+body.page-auth-client .client-door { min-width: 0; }
+@media (min-width: 760px) {
+  body.page-auth-client .client-doors { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+}

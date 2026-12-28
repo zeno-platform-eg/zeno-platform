@@ -1,7 +1,15 @@
 /* Printable documents. Sizes live here so a receipt is 80 mm, not a shrunken A4. */
 * { box-sizing: border-box; }
 body { margin: 0; background: #fff; color: #0d1b2a; font-family: "Segoe UI", "Noto Sans Arabic", Tahoma, Arial, sans-serif; }
-.print-actions { display: flex; justify-content: flex-end; padding: 12px 18px; border-bottom: 1px solid #e3e9f2; }
+.print-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 10px 18px;
+  background: #f2f5fa;
+  border-bottom: 1px solid #dbe3ee;
+}
 .print-actions button { font: inherit; font-weight: 700; padding: 8px 18px; border-radius: 10px; border: 1px solid var(--tb-accent, #1b6bff); background: var(--tb-accent, #1b6bff); color: #fff; cursor: pointer; }
 .print-sheet { padding: 18px; }
 .print-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 2px solid #0d1b2a; padding-bottom: 10px; }
