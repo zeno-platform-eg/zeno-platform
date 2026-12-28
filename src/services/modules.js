@@ -92,7 +92,7 @@ const SIMPLE_SECTIONS = ['dashboard', 'products', 'categories', 'store-settings'
 
 // The workspace addresses the simple panel keeps. Everything else is refused on
 // the server, not merely hidden from the menu.
-const SIMPLE_ROUTES = ['/app/store/products', '/app/store/categories', '/app/store/settings'];
+const SIMPLE_ROUTES = ['/app/store/products', '/app/store/categories', '/app/store/settings', '/app/notifications', '/app/subscription', '/app/company'];
 
 /** A store plan is the simple panel; every other system is a full workspace. */
 function simplePlan(planSystem) {
@@ -136,7 +136,12 @@ function modulesForSystem(system) {
 }
 
 function routeModule(path) {
-  const hit = ROUTE_MODULE.find((entry) => path === entry.prefix || path.startsWith(`${entry.prefix}/`));
+  // A tenant address puts its slug in front (/<slug>/app/...), so the module is
+  // read from the workspace segment of the path, never from its first character.
+  let p = String(path || '');
+  const at = p.indexOf('/app');
+  if (at > 0) p = p.slice(at);
+  const hit = ROUTE_MODULE.find((entry) => p === entry.prefix || p.startsWith(`${entry.prefix}/`));
   return hit ? hit.module : null;
 }
 
