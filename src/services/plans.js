@@ -108,12 +108,41 @@ function formatLimit(feature) {
   return String(feature.limit);
 }
 
+/** The plan a tenant is on right now: an active plan wins over a trial. */
+function currentForTenant(tenantId) {
+  return db.get(
+    `SELECT p.* FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+      WHERE s.tenant_id = ? AND s.status IN ('active', 'trial')
+      ORDER BY CASE s.status WHEN 'active' THEN 0 ELSE 1 END, s.created_at DESC
+      LIMIT 1`,
+    [tenantId]
+  );
+}
+
+/** The system of the tenant's own plan, which decides how much he sees. */
+function systemForTenant(tenantId) {
+  const plan = currentForTenant(tenantId);
+  return plan ? plan.system : null;
+}
+
+/** One numeric limit from the tenant's plan; null means the plan sets none. */
+function limitForTenant(tenantId, key) {
+  const plan = currentForTenant(tenantId);
+  if (!plan) return null;
+  const feature = featuresFor(plan.id)[key];
+  if (!feature || !feature.enabled || feature.limit === null || feature.limit === undefined) return null;
+  return Number(feature.limit);
+}
+
 module.exports = {
   list,
   getByCode,
   getById,
   featureCatalog,
   featuresFor,
+  currentForTenant,
+  systemForTenant,
+  limitForTenant,
   defaultPlanForSystem,
   updatePlan,
   setFeature,
