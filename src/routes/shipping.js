@@ -604,7 +604,9 @@ router.post('/carriers/:code/test', async (req, res, next) => {
     http.setFlash(res, {
       type: result.ok ? 'ok' : 'error',
       message: result.ok
-        ? bi(req.locale, `الاتصال ناجح: الشركة ردّت بعدد ${result.governorates ?? '—'} محافظة.`, `Connected: the carrier answered with ${result.governorates ?? '—'} governorates.`)
+        ? (result.cities !== undefined && result.cities !== null
+          ? bi(req.locale, `الاتصال ناجح: الشركة قبلت المفتاح وردّت بعدد ${result.cities} مدينة.`, `Connected: the carrier accepted the key and answered with ${result.cities} cities.`)
+          : bi(req.locale, `الاتصال ناجح: الشركة ردّت بعدد ${result.governorates ?? '—'} محافظة.`, `Connected: the carrier answered with ${result.governorates ?? '—'} governorates.`))
         : bi(req.locale, `الاتصال فشل: ${result.error || 'خطأ غير معروف'}`, `The connection failed: ${result.error || 'unknown error'}`)
     });
     return res.redirect(303, '/ship#carriers');

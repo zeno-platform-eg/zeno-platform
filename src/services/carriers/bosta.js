@@ -1,18 +1,29 @@
 'use strict';
 /**
  * Bosta adapter, written against Bosta's own published documentation
- * (docs.bosta.co, read 28 Dec 2026):
+ * (docs.bosta.co, read 28 Dec 2026) and checked against the live API:
  *
- *   POST https://app.bosta.co/api/v2/deliveries?apiVersion=1   create a delivery
- *   header: Authorization: <API KEY>                            (their key page)
+ *   GET  /cities                                  public; the city list
+ *   GET  /cities/{cityId}/districts               public; zones + districts
+ *   GET  /cities/{cityId}/zones                   public; the city's zones
+ *   POST /deliveries?apiVersion=1                 create a delivery
+ *   POST /deliveries/search                       read deliveries by tracking number
+ *   GET  /deliveries/mass-awb?trackingNumbers=…   the air waybill PDF
+ *   GET  /pickups                                 the account's pickups
+ *   header: Authorization: <API KEY>              (their key page)
  *   webhook body: { _id, trackingNumber, state, type, cod, timeStamp,
  *                   exceptionReason, exceptionCode, businessReference,
  *                   numberOfAttempts }
  *   states and exception codes: the tables on their webhook page
  *
- * Nothing here is invented. Where their documentation does not describe an
- * endpoint, the method is simply absent, and the carrier interface reports that
- * the carrier does not document it — it is not stubbed with a fake success.
+ * What Bosta does not serve is not called. There is no /governorates route and
+ * no GET /deliveries list or GET /deliveries/{id}: both answer 404 before any
+ * authentication happens, which is exactly how the old adapter failed. The
+ * coverage tree is cities -> districts (there is no governorate level), and a
+ * delivery is read through /deliveries/search, not by fetching an id.
+ *
+ * Bosta publishes no sandbox, so this adapter has one environment and the
+ * connection is stored as production whatever the form posts.
  */
 const CARRIER = 'bosta';
 const crypto = require('node:crypto');
@@ -80,6 +91,13 @@ const EXCEPTION_REASONS = {
 /** Their order types, by the codes their create-delivery page documents. */
 const ORDER_TYPES = { deliver: 10, cash_collection: 15, exchange: 30, customer_return: 25 };
 
+/**
+ * The package sizes their create page accepts, in the order the ZENO form's
+ * 1–4 sizes climb. Their vocabulary is words, not numbers: sending the form's
+ * number straight through is a rejected order.
+ */
+const PACKAGE_TYPES = { 1: 'SMALL', 2: 'MEDIUM', 3: 'LARGE', 4: 'Heavy Bulky' };
+
 function mapState(code) {
   const entry = STATE_MAP[Number(code)];
   return entry ? entry.status : 'pending';
@@ -109,8 +127,27 @@ function businessReferenceFor(orderId) {
   return `ZENO-${hex.slice(0, 12)}`;
 }
 
+/**
+ * Their list endpoints wrap rows differently: /cities nests them under
+ * data.list, while /cities/{id}/districts returns the array as data itself.
+ * One reader for both, so no caller has to guess.
+ */
+function rowsOf(payload) {
+  const data = payload && payload.data !== undefined ? payload.data : payload;
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.list)) return data.list;
+  return [];
+}
+
+function packageTypeFor(size) {
+  const text = String(size === undefined || size === null ? '' : size).trim();
+  const known = Object.values(PACKAGE_TYPES).find((entry) => entry.toLowerCase() === text.toLowerCase());
+  if (known) return known;
+  return PACKAGE_TYPES[Math.round(Number(text))] || PACKAGE_TYPES[1];
+}
+
 async function call({ apiKey, method, path, body }) {
-  if (!apiKey) return { status: 0, ok: false, json: null, raw: '', error: 'No API key is stored for Bosta' };
+  if (!apiKey) return { status: 0, ok: false, json: null, raw: '', error: 'No API key is stored for Bosta', endpoint: path };
   const headers = { Authorization: apiKey, accept: 'application/json' };
   if (body !== undefined) headers['content-type'] = 'application/json';
   let response;
@@ -119,7 +156,7 @@ async function call({ apiKey, method, path, body }) {
     response = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     raw = await response.text();
   } catch (err) {
-    return { status: 0, ok: false, json: null, raw: '', error: `Network error: ${err.message}` };
+    return { status: 0, ok: false, json: null, raw: '', error: `Network error: ${err.message}`, endpoint: path };
   }
   let json = null;
   try {
@@ -127,47 +164,83 @@ async function call({ apiKey, method, path, body }) {
   } catch (_) {
     json = null;
   }
-  return { status: response.status, ok: response.ok, json, raw, error: response.ok ? null : `HTTP ${response.status}` };
+  // Their own error body says what went wrong; HTTP 401 alone would hide it.
+  const carrierMessage = json && json.success === false && json.message ? ` — ${json.message}` : '';
+  return {
+    status: response.status,
+    ok: response.ok,
+    json,
+    raw,
+    error: response.ok ? null : `HTTP ${response.status}${carrierMessage}`,
+    endpoint: path
+  };
 }
 
 /**
- * The cheapest honest proof that a key works: ask their delivery list for one
- * row. Their documentation covers GET /deliveries; a 401 here is the key being
- * wrong, and that is reported as it is.
+ * The cheapest honest proof that a key works.
+ *
+ * Bosta splits the two halves of "the connection works": /cities answers
+ * without a key at all, so it proves the API is reachable but says nothing
+ * about the key. /pickups is an authenticated read that creates nothing, so a
+ * 2xx there is the key being accepted and a 401 is the key being wrong. Both
+ * are reported as they are.
  */
 async function testConnection({ apiKey }) {
-  const result = await call({ apiKey, method: 'GET', path: '/deliveries?page=1&limit=1' });
-  return { ...result, ok: result.ok };
+  const cities = await call({ apiKey, method: 'GET', path: '/cities' });
+  const key = await call({ apiKey, method: 'GET', path: '/pickups' });
+  const cityCount = cities.ok ? rowsOf(cities.json).length : null;
+  const ok = !!key.ok;
+  let error = key.error;
+  if (!ok && (key.status === 401 || key.status === 403)) {
+    error = `HTTP ${key.status} — Bosta rejected the API key`;
+  }
+  return {
+    ...key,
+    ok,
+    endpoint: '/pickups',
+    cities: cityCount,
+    cities_status: cities.status,
+    error
+  };
 }
 
-function buildOrderBody({ order, city, zoneId, districtId = null, webhookUrl = null, packageSize = 'SMALL', businessLocationId = null }) {
+function buildOrderBody({ order, city, districtId = null, zoneId = null, webhookUrl = null, webhookHeaders = null, packageSize = 1, businessLocationId = null }) {
+  const address = {
+    // Their address format wants the city name from their own city list, and
+    // string ids: their zone and district ids look like "qWckBs-T7", so a
+    // Number() round trip would silently drop them.
+    city: city || order.city || undefined,
+    firstLine: order.address
+  };
+  if (districtId) address.districtId = String(districtId);
+  if (zoneId) address.zoneId = String(zoneId);
+  if (order.city && city && order.city !== city) address.secondLine = order.city;
+
   const body = {
     type: ORDER_TYPES.deliver,
     cod: order.payment_method === 'cod' ? Number(order.total) : 0,
     businessReference: businessReferenceFor(order.id),
-    dropOffAddress: {
-      city: city || order.city,
-      zoneId: Number(zoneId) || undefined,
-      districtId: districtId ? Number(districtId) : undefined,
-      firstLine: order.address
-    },
+    dropOffAddress: address,
     receiver: {
       firstName: String(order.customer_name || '').split(' ')[0] || order.customer_name,
       lastName: String(order.customer_name || '').split(' ').slice(1).join(' ') || '-',
       phone: localPhone(order.phone)
     },
     specs: {
-      packageType: packageSize,
+      packageType: packageTypeFor(packageSize),
       packageDetails: { description: order.number, itemsCount: 1 }
     }
   };
   if (businessLocationId) body.businessLocationId = businessLocationId;
-  if (webhookUrl) body.webhookUrl = webhookUrl;
+  if (webhookUrl) {
+    body.webhookUrl = webhookUrl;
+    if (webhookHeaders) body.webhookCustomHeaders = webhookHeaders;
+  }
   return body;
 }
 
-async function createDeliveryOrder({ apiKey, order, city, zoneId, districtId, webhookUrl, packageSize, businessLocationId }) {
-  const body = buildOrderBody({ order, city, zoneId, districtId, webhookUrl, packageSize, businessLocationId });
+async function createDeliveryOrder({ apiKey, order, city, districtId, zoneId, webhookUrl, webhookHeaders, packageSize, businessLocationId }) {
+  const body = buildOrderBody({ order, city, districtId, zoneId, webhookUrl, webhookHeaders, packageSize, businessLocationId });
   const result = await call({ apiKey, method: 'POST', path: '/deliveries?apiVersion=1', body });
   const payload = result.json || {};
   const data = payload.data || payload;
@@ -180,8 +253,87 @@ async function createDeliveryOrder({ apiKey, order, city, zoneId, districtId, we
   };
 }
 
-async function getOrder({ apiKey, carrierOrderId }) {
-  return call({ apiKey, method: 'GET', path: `/deliveries/${encodeURIComponent(carrierOrderId)}` });
+/**
+ * One delivery, by tracking number. Bosta has no GET /deliveries/{id} — it
+ * reads through a search, which returns the same delivery object.
+ */
+async function getOrder({ apiKey, trackingNumber, carrierOrderId }) {
+  const wanted = trackingNumber || carrierOrderId;
+  if (!wanted) {
+    return { status: 0, ok: false, json: null, raw: '', error: 'No tracking number is stored for this shipment', endpoint: '/deliveries/search' };
+  }
+  const result = await call({ apiKey, method: 'POST', path: '/deliveries/search', body: { trackingNumbers: String(wanted) } });
+  const rows = rowsOf(result.json);
+  const delivery = rows[0] || (result.json && result.json.data && !Array.isArray(result.json.data) ? result.json.data : null);
+  return {
+    ...result,
+    delivery,
+    state: delivery && delivery.state !== undefined ? delivery.state : null,
+    statusText: delivery && delivery.state ? (STATE_MAP[Number(delivery.state)] || {}).label || null : null
+  };
+}
+
+/**
+ * The air waybill. Bosta prints it through the mass endpoint; one tracking
+ * number is a list of one. A non-PDF answer is returned as it came, so the
+ * caller can report the carrier's own words instead of a broken file.
+ */
+async function downloadLabel({ apiKey, trackingNumber }) {
+  const path = `/deliveries/mass-awb?trackingNumbers=${encodeURIComponent(String(trackingNumber || ''))}`;
+  if (!apiKey) return { status: 0, ok: false, bytes: Buffer.alloc(0), contentType: '', error: 'No API key is stored for Bosta', endpoint: path };
+  if (!trackingNumber) return { status: 0, ok: false, bytes: Buffer.alloc(0), contentType: '', error: 'No tracking number is stored for this shipment', endpoint: path };
+  let response;
+  let bytes;
+  try {
+    response = await fetch(`${BASE}${path}`, { headers: { Authorization: apiKey } });
+    bytes = Buffer.from(await response.arrayBuffer());
+  } catch (err) {
+    return { status: 0, ok: false, bytes: Buffer.alloc(0), contentType: '', error: `Network error: ${err.message}`, endpoint: path };
+  }
+  const contentType = response.headers.get('content-type') || '';
+  return {
+    status: response.status,
+    ok: response.ok,
+    bytes,
+    contentType,
+    error: response.ok ? null : `HTTP ${response.status}`,
+    preview: response.ok ? null : bytes.toString('utf8').slice(0, 300),
+    endpoint: path
+  };
+}
+
+/**
+ * The carrier's own coverage: every city, and each city's districts.
+ *
+ * Bosta has no governorate level. Their city is the governorate-sized unit
+ * (its code is the governorate code, EG-02 for Alexandria) and their districts
+ * carry both the zone and the district a delivery address needs, each with
+ * pickup and drop-off availability. Rows are returned in the shape ZENO's
+ * carrier_coverage table stores, so a merchant's zone can point at a real
+ * district instead of a name typed by hand.
+ */
+async function listCoverage({ apiKey }) {
+  const cities = await call({ apiKey, method: 'GET', path: '/cities' });
+  if (!cities.ok) throw new Error(`تعذر قراءة مدن الشركة — ${cities.error}`);
+  const cityRows = rowsOf(cities.json);
+  const rows = [];
+  const calls = [{ endpoint: '/cities', status: cities.status, raw: cities.raw, error: cities.error }];
+  for (const city of cityRows) {
+    const districts = await call({ apiKey, method: 'GET', path: `/cities/${encodeURIComponent(city._id)}/districts` });
+    calls.push({ endpoint: `/cities/${city._id}/districts`, status: districts.status, raw: districts.raw, error: districts.error });
+    if (!districts.ok) continue;
+    for (const district of rowsOf(districts.json)) {
+      rows.push({
+        governorate_id: city._id,
+        governorate: city.name,
+        city_id: district.zoneId || city._id,
+        city: district.zoneName || city.name,
+        zone_id: district.districtId || null,
+        zone_name: district.districtName || null
+      });
+    }
+  }
+  return { rows, cities: cityRows.length, calls };
 }
 
 /**
@@ -216,12 +368,17 @@ module.exports = {
   STATE_MAP,
   EXCEPTION_REASONS,
   ORDER_TYPES,
+  PACKAGE_TYPES,
   mapState,
   mapStatus,
+  packageTypeFor,
+  rowsOf,
   businessReferenceFor,
   buildOrderBody,
   parseWebhook,
   testConnection,
   createDeliveryOrder,
-  getOrder
+  getOrder,
+  downloadLabel,
+  listCoverage
 };

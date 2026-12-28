@@ -2799,6 +2799,72 @@ async function main() {
     equal(listed.status, 'not_connected');
   });
 
+  await test('a carrier with no sandbox is stored as production, whatever the form posts', async () => {
+    carriersService.saveConnection({
+      tenantId: tenantAId,
+      carrier: 'bosta',
+      apiKey: 'bst_test_key_for_suite_1234',
+      environment: 'staging',
+      packageSize: 2
+    });
+    const row = db.get("SELECT * FROM carrier_connections WHERE tenant_id = ? AND carrier = 'bosta'", [tenantAId]);
+    assert(row, 'the Bosta connection was not saved');
+    equal(row.environment, 'production');
+    const listed = carriersService.listConnections(tenantAId).find((carrier) => carrier.carrier === 'bosta');
+    equal(listed.environment, 'production');
+    // A row written before the fix says staging; it is read as production, so a
+    // merchant and the Founder never see a sandbox that does not exist.
+    db.run("UPDATE carrier_connections SET environment = 'staging' WHERE id = ?", [row.id]);
+    const reread = carriersService.listConnections(tenantAId).find((carrier) => carrier.carrier === 'bosta');
+    equal(reread.environment, 'production');
+    db.run("DELETE FROM carrier_connections WHERE tenant_id = ? AND carrier = 'bosta'", [tenantAId]);
+  });
+
+  await test('the Bosta adapter speaks Bosta’s own endpoints and payload shape', async () => {
+    const bosta = require('../src/services/carriers/bosta');
+    // The two paths that answered 404 in production: /governorates, and a GET
+    // on /deliveries. Neither is called any more.
+    const source = require('node:fs').readFileSync(require.resolve('../src/services/carriers/bosta.js'), 'utf8');
+    assert(!source.includes('/governorates'), 'the adapter still calls /governorates');
+    assert(source.includes('/deliveries/search'), 'the adapter does not read deliveries through their search endpoint');
+    assert(source.includes('/cities'), 'the adapter does not use their city list');
+    assert(source.includes('/districts'), 'the adapter does not use their district list');
+    equal(bosta.environments.length, 1);
+    equal(bosta.environments[0], 'production');
+    // Their package sizes are words, and their ids are strings.
+    equal(bosta.packageTypeFor(1), 'SMALL');
+    equal(bosta.packageTypeFor(4), 'Heavy Bulky');
+    equal(bosta.packageTypeFor('MEDIUM'), 'MEDIUM');
+    const body = bosta.buildOrderBody({
+      order: {
+        id: 'ord_suite_1',
+        number: 'S-1',
+        total: 250,
+        payment_method: 'cod',
+        customer_name: 'أحمد علي',
+        phone: '+201000000000',
+        address: '12 شارع النيل',
+        city: 'القاهرة'
+      },
+      city: 'Cairo',
+      districtId: 'zoJP71_5Ca1',
+      zoneId: '9mih4NXL1GF',
+      packageSize: 2
+    });
+    equal(body.dropOffAddress.districtId, 'zoJP71_5Ca1');
+    equal(body.dropOffAddress.zoneId, '9mih4NXL1GF');
+    equal(body.dropOffAddress.city, 'Cairo');
+    equal(body.dropOffAddress.secondLine, 'القاهرة');
+    equal(body.specs.packageType, 'MEDIUM');
+    equal(body.receiver.phone, '01000000000');
+    equal(body.cod, 250);
+    equal(body.type, 10);
+    // Their list endpoints wrap rows differently; one reader handles both.
+    equal(bosta.rowsOf({ data: { list: [1, 2] } }).length, 2);
+    equal(bosta.rowsOf({ data: [1] }).length, 1);
+    equal(bosta.rowsOf(null).length, 0);
+  });
+
   await test('a shipment cannot be created at the carrier before a real call has succeeded', async () => {
     const order = db.get("SELECT id FROM orders WHERE tenant_id = ? AND status <> 'cancelled' LIMIT 1", [tenantAId]);
     let refused = null;

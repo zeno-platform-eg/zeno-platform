@@ -25,6 +25,20 @@ function adapterFor(code) {
   return adapter;
 }
 
+/**
+ * The environment a carrier really runs in.
+ *
+ * A carrier that documents one environment has no sandbox to switch to, so the
+ * adapter's own list wins over whatever the form posted or an older row stored.
+ * Bosta is that case: no public sandbox, production only, and the form has no
+ * environment field to post at all.
+ */
+function environmentFor(adapter, requested) {
+  const documented = adapter.environments || [];
+  if (documented.length === 1) return documented[0];
+  return requested === 'production' ? 'production' : 'staging';
+}
+
 function listConnections(tenantId) {
   const rows = db.all('SELECT * FROM carrier_connections WHERE tenant_id = ? ORDER BY carrier', [tenantId]);
   return Object.values(ADAPTERS).map((adapter) => {
@@ -35,8 +49,9 @@ function listConnections(tenantId) {
       name_ar: adapter.nameAr,
       environments: adapter.environments,
       // A carrier that documents no sandbox must never be labelled staging:
-      // the label comes from the adapter's own environment list.
-      environment: row ? row.environment : ((adapter.environments || []).length === 1 ? adapter.environments[0] : 'staging'),
+      // the label comes from the adapter's own environment list first, then the
+      // stored row, so a row written before the fix cannot mislabel it.
+      environment: environmentFor(adapter, row ? row.environment : null),
       status: row ? row.status : 'not_connected',
       key_hint: row ? crypto.mask(row.api_key_cipher) : null,
       has_key: !!(row && row.api_key_cipher),
@@ -81,8 +96,8 @@ function recentLogs(tenantId, carrier = null, limit = 20) {
 /** Save the key and the mapping. The status goes back to not_connected: a
  *  stored key proves nothing until a call answers. */
 function saveConnection({ tenantId, carrier, apiKey, environment, zoneId, packageSize, actor, req }) {
-  adapterFor(carrier);
-  const env = environment === 'production' ? 'production' : 'staging';
+  const adapter = adapterFor(carrier);
+  const env = environmentFor(adapter, environment);
   const existing = connectionRow(tenantId, carrier);
   const cipher = apiKey ? crypto.encrypt(String(apiKey).trim()) : existing ? existing.api_key_cipher : null;
   if (!cipher) throw new Error('API key is required — مفتاح الربط مطلوب');
@@ -117,19 +132,22 @@ async function testConnection({ tenantId, carrier, actor, req }) {
   if (!apiKey) {
     return { status: 'error', ok: false, error: 'The stored key could not be read', log: null };
   }
-  const result = await adapter.testConnection({ apiKey, environment: row.environment });
+  const environment = environmentFor(adapter, row.environment);
+  const result = await adapter.testConnection({ apiKey, environment });
   const now = new Date().toISOString();
   const ok = result.ok;
   db.run(
-    `UPDATE carrier_connections SET status = ?, last_tested_at = ?, last_error = ?, connected_at = CASE WHEN ? = 'connected' THEN coalesce(connected_at, ?) ELSE connected_at END, updated_at = ?
+    `UPDATE carrier_connections SET status = ?, environment = ?, last_tested_at = ?, last_error = ?, connected_at = CASE WHEN ? = 'connected' THEN coalesce(connected_at, ?) ELSE connected_at END, updated_at = ?
       WHERE id = ?`,
-    [ok ? 'connected' : 'error', now, ok ? null : result.error || `HTTP ${result.status}`, ok ? 'connected' : 'error', now, now, row.id]
+    [ok ? 'connected' : 'error', environment, now, ok ? null : result.error || `HTTP ${result.status}`, ok ? 'connected' : 'error', now, now, row.id]
   );
   logCall({
     tenantId,
     carrier,
     method: 'GET',
-    endpoint: '/governorates/',
+    // The path the adapter really called, not a label borrowed from another
+    // carrier: the log is what a merchant reads to see what Bosta answered.
+    endpoint: result.endpoint || '/governorates/',
     status: result.status,
     responseBody: result.raw,
     error: result.error
@@ -140,8 +158,9 @@ async function testConnection({ tenantId, carrier, actor, req }) {
     ok,
     http_status: result.status,
     governorates: result.governorates,
+    cities: result.cities,
     error: result.error,
-    raw: result.raw.slice(0, 2000)
+    raw: (result.raw || '').slice(0, 2000)
   };
 }
 
@@ -177,7 +196,7 @@ async function createShipment({ tenantId, carrier, orderId, req }) {
     tenantId,
     carrier,
     method: 'POST',
-    endpoint: '/delivery-orders/',
+    endpoint: result.endpoint || '/delivery-orders/',
     status: result.status,
     requestBody: result.requestBody,
     responseBody: result.raw,
@@ -229,18 +248,27 @@ async function syncShipment({ tenantId, shipmentId, req }) {
   if (!row || !row.api_key_cipher) throw new Error('الشركة مش متصلة — the carrier is not connected');
   const adapter = adapterFor(shipment.carrier_code);
   const apiKey = crypto.decrypt(row.api_key_cipher);
-  const result = await adapter.getOrder({ apiKey, environment: row.environment, carrierOrderId: shipment.carrier_order_id });
+  const result = await adapter.getOrder({
+    apiKey,
+    environment: row.environment,
+    carrierOrderId: shipment.carrier_order_id,
+    trackingNumber: shipment.tracking_number
+  });
   logCall({
     tenantId,
     carrier: shipment.carrier_code,
     method: 'GET',
-    endpoint: `/delivery-orders/${shipment.carrier_order_id}/`,
+    endpoint: result.endpoint || `/delivery-orders/${shipment.carrier_order_id}/`,
     status: result.status,
     responseBody: result.raw,
     error: result.error
   });
   if (!result.ok) throw new Error(`تعذر قراءة حالة الشحنة — ${result.error}`);
-  const remote = (result.json && (result.json.status || result.json.state)) || shipment.status;
+  // An adapter that reads its carrier's own state reports it here; the rest
+  // fall back to the body's status field.
+  const remote = result.state !== undefined && result.state !== null
+    ? result.state
+    : ((result.json && (result.json.status || result.json.state)) || shipment.status);
   const mapped = adapter.mapStatus ? adapter.mapStatus(remote) : shipment.status;
   db.run('UPDATE shipments SET status = ?, last_synced_at = ?, updated_at = ? WHERE id = ?', [
     String(mapped),
@@ -275,7 +303,7 @@ async function fetchLabel({ tenantId, shipmentId, req }) {
     tenantId,
     carrier: shipment.carrier_code,
     method: 'GET',
-    endpoint: `/orders/shipping-label/?tracking_numbers=${shipment.tracking_number}&type=pdf`,
+    endpoint: result.endpoint || `/orders/shipping-label/?tracking_numbers=${shipment.tracking_number}&type=pdf`,
     status: result.status,
     responseBody: result.ok ? `[${result.contentType}] ${result.bytes.length} bytes` : (result.preview || ''),
     error: result.error
@@ -308,11 +336,23 @@ async function fetchLabel({ tenantId, shipmentId, req }) {
  */
 async function importCoverage({ tenantId, carrier, req, governorateId = null }) {
   const adapter = adapterFor(carrier);
-  if (!adapter.listGovernorates) throw new Error('This carrier documents no coverage list');
+  if (!adapter.listCoverage && !adapter.listGovernorates) throw new Error('This carrier documents no coverage list');
   const row = connectionRow(tenantId, carrier);
   if (!row || !row.api_key_cipher) throw new Error('الشركة مش متصلة — the carrier is not connected');
   const apiKey = crypto.decrypt(row.api_key_cipher);
-  const environment = row.environment;
+  const environment = environmentFor(adapter, row.environment);
+
+  // A carrier whose coverage is not a governorate tree brings its own reader:
+  // Bosta has cities and districts, no governorate level at all.
+  if (adapter.listCoverage) {
+    const read = await adapter.listCoverage({ apiKey, environment });
+    for (const entry of read.calls || []) {
+      logCall({ tenantId, carrier, method: 'GET', endpoint: entry.endpoint, status: entry.status, responseBody: entry.raw, error: entry.error });
+    }
+    const stored = require('../shipping').replaceCoverage({ tenantId, carrier, rows: read.rows });
+    audit.log(req, { action: 'carrier.coverage_imported', tenantId, meta: { carrier, rows: stored, governorates: read.cities, cityCalls: (read.calls || []).length - 1, zoneCalls: 0 } });
+    return { ok: true, rows: stored, governorates: read.cities, cityCalls: (read.calls || []).length - 1, zoneCalls: 0 };
+  }
 
   const governorates = await adapter.listGovernorates({ apiKey, environment });
   logCall({ tenantId, carrier, method: 'GET', endpoint: '/governorates/', status: governorates.status, responseBody: governorates.raw, error: governorates.error });

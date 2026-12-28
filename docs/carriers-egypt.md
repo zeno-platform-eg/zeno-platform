@@ -10,7 +10,7 @@ which is honest and works, rather than by a mock adapter that looks integrated.
 
 | Carrier | Official documentation | What it covers | Can we get credentials? | Verdict |
 | --- | --- | --- | --- | --- |
-| **Bosta** | https://docs.bosta.co/api/ (API v2, `https://app.bosta.co/api/v2`, `Authorization` API key) | Order creation with four order types (deliver `10`, cash collection `15`, exchange `30`, customer-return pickup `25`), pickups (`POST /pickups`), webhooks configured in the merchant dashboard, tracking (separate swagger at https://tracking.bosta.co/docs/) | Yes, self-serve: the merchant dashboard → Settings → API Integration issues the key (OTP-confirmed) and registers the webhook URL | **Adapter worth building.** Public docs, key in the dashboard, sandbox-by-real-account |
+| **Bosta** | https://docs.bosta.co/api/ (API v2, `https://app.bosta.co/api/v2`, `Authorization` API key) | Order creation with four order types (deliver `10`, cash collection `15`, exchange `30`, customer-return pickup `25`), pickups (`POST /pickups`), webhooks configured in the merchant dashboard, tracking (separate swagger at https://tracking.bosta.co/docs/) | Yes, self-serve: the merchant dashboard → Settings → API Integration issues the key (OTP-confirmed) and registers the webhook URL | **Adapter worth building.** Public docs, key in the dashboard, no public sandbox: one environment, production |
 | **ShipBlu** | https://docs.shipblu.com/ (API v1, `https://api.shipblu.com/api/v1`, `Authorization: Api-Key …`) | Full tutorial: coverage check, create delivery order, list/find orders, request pickup, update, cancel, track (webhooks recommended, plus pull by tracking number), returns, exchange an existing order, pickup and return points, idempotency, rate limits | Yes: separate sandbox with open sign-up (merchant.staging.shipblu.com) and production sign-up (business.shipblu.com); keys from the merchant app | **Adapter worth building.** The most complete public documentation of the Egyptian carriers |
 | **Aramex** | https://www.aramex.com/eg/en/developers-solution-center/aramex-apis and the Shipping Services API manual (PDF, https://www.aramex.com/docs/default-source/resourses/resourcesdata/shipping-services-api-manual.pdf) | Shipping Services API (create shipment, print label, create/cancel pickup, schedule delivery, reserve shipment number ranges), Rate Calculator API, Shipments Tracking API, Location Services API (countries, cities, validation) | Not self-serve: the manual's `ClientInfo` requires UserName, Password, **AccountNumber, AccountPin**, AccountEntity, AccountCountryCode, all obtained when the contract is signed with Aramex. The manual publishes testing credentials for the test environment | **Adapter worth building**, with the credential step named to the merchant: he needs a signed Aramex account |
 | **Mylerz** | https://integration.mylerz.net/Help (public API help) | `POST api/Orders/AddOrders` (service type, payment type PP/COD/CC, COD value, returns service category), `POST api/packages/TrackPackages`, `GET api/packages/GetPackageDetails`, `POST api/PickupOrder/CreatePickupOrder`, `POST api/Payment/GetPackagePaymentLink`, warehouse endpoints | Documentation is public; credentials are issued by Mylerz to the merchant account (not self-serve) | **Adapter worth building**, but the docs are terse (endpoint parameter tables, no narrative, no public sandbox) so the first integration must be tested against a real merchant account before it is called working |
@@ -21,6 +21,31 @@ which is honest and works, rather than by a mock adapter that looks integrated.
 | **J&T Express Egypt** | None found | J&T's global site lists Egypt among the countries it serves, but I found no public API documentation for Egypt, and the Egyptian domain did not respond to fetch | Unknown | **No adapter.** Manual entry until J&T Egypt supplies documentation |
 | **DHL Express** | https://developer.dhl.com/api-reference/dhl-express-mydhl-api | MyDHL API: create shipment, labels, pickup, tracking; a separate unified Tracking API | Yes, self-serve developer portal account; live calls need a DHL Express account number | **Adapter possible**, but international express is not the launch need |
 | **FedEx** | https://developer.fedex.com/api/en-eg/home.html | REST APIs for shipping, tracking, rates; Egypt locale on the portal | Yes, self-serve developer portal; live calls need a FedEx account | **Adapter possible**, same caveat as DHL |
+
+## Bosta: the endpoints the adapter uses, checked against the live API
+
+Checked on 28 Dec 2026 by calling `https://app.bosta.co/api/v2` directly. A path
+that answers `Cannot GET …` is not a route at all: Express answers 404 before
+authentication, so a wrong key cannot be told apart from a wrong path.
+
+| Call | Result | Used for |
+| --- | --- | --- |
+| `GET /governorates/` | **404 — does not exist** | nothing; this is what the first adapter called |
+| `GET /deliveries` | **404 — does not exist** | nothing |
+| `GET /deliveries/{id}` | **404 — does not exist** | nothing |
+| `GET /cities` | 200, public, `data.list` of 27 cities with `_id`, `name`, `nameAr`, `code` (`EG-02`), `hub` | the connection test's reachability read, and coverage |
+| `GET /cities/{cityId}/districts` | 200, public, `data` array of `{ zoneId, zoneName, districtId, districtName, pickupAvailability, dropOffAvailability }` | coverage; the district a delivery address needs |
+| `GET /cities/{cityId}/zones` | 200, public | not used; districts carry the zone as well |
+| `POST /deliveries?apiVersion=1` | 401 without a key | create a delivery |
+| `POST /deliveries/search` | 401 without a key | read a delivery by tracking number |
+| `GET /deliveries/mass-awb?trackingNumbers=…` | 401 without a key | the air waybill PDF |
+| `GET /pickups` | 401 without a key | the connection test's authenticated read |
+
+The address format their "Format Bosta Address" page documents is the one the
+adapter sends: `city` (their own city name), `districtId` and optional `zoneId`
+as **strings** (their ids look like `qWckBs-T7`), `firstLine` over five
+characters, plus optional `secondLine`, `buildingNumber`, `floor`, `apartment`.
+`city`, `zoneId` or `districtId` missing is their error 3009.
 
 ## What this means for the shipping module
 
