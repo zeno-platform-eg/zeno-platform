@@ -1215,6 +1215,9 @@ input[name="announce_link"], input[name="custom_domain"], input[name="slug"], in
 /* The tenant row's three actions live in one narrow column: view, extend, lock,
    stacked, so nothing is pushed past the table's edge and cut off. */
 .row-actions { display: flex; flex-direction: column; gap: 4px; align-items: stretch; min-width: 132px; }
+/* The action column stays in view even when the table scrolls sideways, so the
+   extend and lock controls are never half outside the panel. */
+.table th:last-child, .table td:last-child { position: sticky; inset-inline-start: 0; background: var(--panel, #101b34); z-index: 2; }
 .row-actions .inline-form { display: flex; gap: 4px; margin-inline-start: 0; }
 .row-actions .btn { width: 100%; justify-content: center; }
 
