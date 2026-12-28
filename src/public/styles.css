@@ -438,7 +438,8 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid
 .kv strong { font-weight: 700; }
 
 .code-box { background: #0b1b2c; color: #cfe3ff; padding: 14px 16px; border-radius: 12px; font-family: var(--mono); font-size: 12.5px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
-.copy-row { display: flex; gap: 8px; align-items: stretch; }
+.copy-row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.copy-row .input { flex: 1 1 320px; min-width: 0; }
 .copy-row .code-box { flex: 1; }
 
 .pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 14px; }
