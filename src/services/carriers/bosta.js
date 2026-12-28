@@ -147,7 +147,7 @@ function packageTypeFor(size) {
 }
 
 async function call({ apiKey, method, path, body }) {
-  if (!apiKey) return { status: 0, ok: false, json: null, raw: '', error: 'No API key is stored for Bosta', endpoint: path };
+  if (!apiKey) return { status: 0, ok: false, json: null, raw: '', error: 'No API key is stored for Bosta', endpoint: path, method };
   const headers = { Authorization: apiKey, accept: 'application/json' };
   if (body !== undefined) headers['content-type'] = 'application/json';
   let response;
@@ -156,7 +156,7 @@ async function call({ apiKey, method, path, body }) {
     response = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     raw = await response.text();
   } catch (err) {
-    return { status: 0, ok: false, json: null, raw: '', error: `Network error: ${err.message}`, endpoint: path };
+    return { status: 0, ok: false, json: null, raw: '', error: `Network error: ${err.message}`, endpoint: path, method };
   }
   let json = null;
   try {
@@ -172,7 +172,8 @@ async function call({ apiKey, method, path, body }) {
     json,
     raw,
     error: response.ok ? null : `HTTP ${response.status}${carrierMessage}`,
-    endpoint: path
+    endpoint: path,
+    method
   };
 }
 

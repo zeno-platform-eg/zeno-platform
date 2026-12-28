@@ -144,9 +144,9 @@ async function testConnection({ tenantId, carrier, actor, req }) {
   logCall({
     tenantId,
     carrier,
-    method: 'GET',
-    // The path the adapter really called, not a label borrowed from another
+    // The call the adapter really made, not a label borrowed from another
     // carrier: the log is what a merchant reads to see what Bosta answered.
+    method: result.method || 'GET',
     endpoint: result.endpoint || '/governorates/',
     status: result.status,
     responseBody: result.raw,
