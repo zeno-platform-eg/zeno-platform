@@ -141,6 +141,18 @@ router.use((req, res, next) => {
       });
     }
   }
+  // The plan decides how much of the workspace opens. A store plan is the simple
+  // panel: products, prices, the shop's link. Anything past that is refused here,
+  // so it holds for a typed address and for the API alike.
+  const planSystem = require('../services/plans').systemForTenant(req.tenant.id);
+  if (!modulesService.routeAllowedForPlan(fullPath, planSystem)) {
+    return errorView.send(res, 403, {
+      titleAr: 'الشاشة دي في باقة أكبر',
+      titleEn: 'This screen needs a bigger plan',
+      messageAr: 'الشاشة دي ضمن باقة Business Pro. باقتك الحالية هي المتجر البسيط: منتجاتك وأسعارها ورابط متجرك.',
+      messageEn: 'This screen belongs to Business Pro. Your plan is the simple store: your products, their prices and your store link.'
+    });
+  }
   return next();
 });
 
