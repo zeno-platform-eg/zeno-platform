@@ -1,7 +1,7 @@
 {
-  "ran_at": "2026-12-28T16:33:38.824Z",
-  "total": 298,
-  "passed": 298,
+  "ran_at": "2026-12-28T17:05:54.822Z",
+  "total": 300,
+  "passed": 300,
   "failed": 0,
   "suites": [
     {
@@ -175,7 +175,7 @@
           "ok": true
         },
         {
-          "name": "an expired subscription makes the workspace read-only",
+          "name": "an expired subscription closes the workspace and says so in Arabic",
           "ok": true
         },
         {
@@ -657,6 +657,14 @@
         },
         {
           "name": "a seller-only tenant is never handed an order screen it cannot open",
+          "ok": true
+        },
+        {
+          "name": "a backup restores with the same rows it was taken from",
+          "ok": true
+        },
+        {
+          "name": "a support ticket travels from the merchant to the owner and back",
           "ok": true
         }
       ]
