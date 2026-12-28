@@ -141,16 +141,25 @@ router.use((req, res, next) => {
       });
     }
   }
-  // The plan decides how much of the workspace opens. A store plan is the simple
-  // panel: products, prices, the shop's link. Anything past that is refused here,
-  // so it holds for a typed address and for the API alike.
-  const planSystem = require('../services/plans').systemForTenant(req.tenant.id);
-  if (!modulesService.routeAllowedForPlan(fullPath, planSystem)) {
+  // Plan gate: the section exists in this system, but this tenant's plan may not
+  // include it. A Basic store never reaches a coupon screen it cannot use.
+  const planSections = require('../services/plan-sections');
+  const section = planSections.sectionFor(fullPath);
+  if (section && planSections.simplePanel(req.tenant.id) && !planSections.simplePanelAllows(req.tenant.id, section)) {
     return errorView.send(res, 403, {
-      titleAr: 'الشاشة دي في باقة أكبر',
-      titleEn: 'This screen needs a bigger plan',
-      messageAr: 'الشاشة دي ضمن باقة Business Pro. باقتك الحالية هي المتجر البسيط: منتجاتك وأسعارها ورابط متجرك.',
-      messageEn: 'This screen belongs to Business Pro. Your plan is the simple store: your products, their prices and your store link.'
+      titleAr: 'القسم ده في باقة أعلى',
+      titleEn: 'This section needs a higher plan',
+      messageAr: 'القسم ده مش ضمن باقتك الحالية. تقدر ترقّي الباقة من صفحة الاشتراك وتفتحه فورًا.',
+      messageEn: 'This section is not part of your current plan. Upgrade from the subscription page to open it.'
+    });
+  }
+  const feature = planSections.featureFor(fullPath);
+  if (feature && !planSections.allows(req.tenant.id, feature)) {
+    return errorView.send(res, 403, {
+      titleAr: 'القسم ده في باقة أعلى',
+      titleEn: 'This section needs a higher plan',
+      messageAr: 'القسم ده مش ضمن باقتك الحالية. تقدر ترقّي الباقة من صفحة الاشتراك وتفتحه فورًا.',
+      messageEn: 'This section is not part of your current plan. Upgrade from the subscription page to open it.'
     });
   }
   return next();
@@ -410,6 +419,105 @@ router.post('/categories/:id/delete', async (req, res, next) => {
   }
 });
 
+// ── The customer inbox ─────────────────────────────────────────────────────
+router.get('/inbox', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    const inbox = require('../services/inbox');
+    res.type('html').send(
+      views.page(ctx, {
+        title: bi(req.locale, 'صندوق الرسائل', 'Inbox'),
+        active: 'inbox',
+        subtitle: bi(req.locale, 'محادثات العملاء والرد عليها.', "Your customers' conversations, and your replies."),
+        body: views.inboxPage(ctx, { threads: inbox.listThreads(req.tenant.id), unread: inbox.unreadTotal(req.tenant.id) })
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/inbox/:id', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    const inbox = require('../services/inbox');
+    const thread = inbox.thread(req.tenant.id, req.params.id);
+    if (!thread) {
+      return errorView.send(res, 404, { titleAr: 'المحادثة مش موجودة', titleEn: 'Conversation not found', messageAr: 'المحادثة مش موجودة.', messageEn: 'That conversation does not exist.' });
+    }
+    inbox.markRead(req.tenant.id, thread.id);
+    res.type('html').send(
+      views.page(ctx, {
+        title: thread.customer_name,
+        active: 'inbox',
+        subtitle: bi(req.locale, 'محادثة عميل', 'A customer conversation'),
+        body: views.threadPage(ctx, { thread: inbox.thread(req.tenant.id, thread.id), draft: String(req.query.draft || ''), error: String(req.query.error || '') })
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/inbox/:id/reply', async (req, res, next) => {
+  try {
+    const inbox = require('../services/inbox');
+    const body = String(req.body.body || '').trim();
+    if (!body) return res.redirect(303, `/app/inbox/${encodeURIComponent(req.params.id)}`);
+    inbox.addOutbound({ tenantId: req.tenant.id, threadId: req.params.id, body, authorName: req.tenant.name });
+    res.redirect(303, `/app/inbox/${encodeURIComponent(req.params.id)}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/inbox/:id/ai-reply', async (req, res, next) => {
+  try {
+    const ai = require('../services/ai');
+    const inbox = require('../services/inbox');
+    const thread = inbox.thread(req.tenant.id, req.params.id);
+    if (!thread) {
+      return errorView.send(res, 404, { titleAr: 'المحادثة مش موجودة', titleEn: 'Conversation not found', messageAr: 'المحادثة مش موجودة.', messageEn: 'That conversation does not exist.' });
+    }
+    const lastInbound = [...(thread.messages || [])].reverse().find((m) => m.direction === 'in');
+    const ctx = await page.ctxFor(req);
+    if (!ai.available()) {
+      return res.type('html').send(
+        views.page(ctx, {
+          title: thread.customer_name,
+          active: 'inbox',
+          body: views.threadPage(ctx, { thread, error: bi(req.locale, 'مفيش مفتاح Gemini متخزّن، فمفيش رد اتكتب.', 'No Gemini key is stored, so nothing was written.') })
+        })
+      );
+    }
+    if (!lastInbound) {
+      return res.redirect(303, `/app/inbox/${encodeURIComponent(thread.id)}`);
+    }
+    let answer;
+    try {
+      answer = await ai.suggestReply({
+        message: lastInbound.body,
+        order: null,
+        storeName: req.tenant.name,
+        locale: req.locale === 'en' ? 'en' : 'ar'
+      });
+    } catch (err) {
+      return res.type('html').send(
+        views.page(ctx, {
+          title: thread.customer_name,
+          active: 'inbox',
+          body: views.threadPage(ctx, { thread, error: bi(req.locale, 'تعذّر الحصول على رد من Gemini. جرّب تاني.', 'Gemini did not answer. Try again.') })
+        })
+      );
+    }
+    // The written reply goes into the conversation as the merchant's message.
+    inbox.addOutbound({ tenantId: req.tenant.id, threadId: thread.id, body: answer.text, authorName: req.tenant.name });
+    res.redirect(303, `/app/inbox/${encodeURIComponent(thread.id)}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/customers', async (req, res, next) => {
   try {
     const q = String(req.query.q || '').trim();
@@ -480,6 +588,19 @@ router.get('/', async (req, res, next) => {
     if (result.status !== 200) return denied(res, result, 'تعذر تحميل مساحة العمل');
     const ctx = await page.ctxFor(req);
     const storeResult = await api.get(req, '/api/v1/tenant/store');
+    // Store plans run the simple panel: the shop link, the count, the plan and
+    // the three actions. The full workspace belongs to the higher plans.
+    const planSections = require('../services/plan-sections');
+    if (planSections.simplePanel(result.body.tenant.id)) {
+      return res.type('html').send(
+        views.storeSimplePanel(ctx, {
+          store: storeResult && storeResult.status === 200 ? storeResult.body : null,
+          tenant: result.body.tenant,
+          branding: result.body.branding,
+          subscription: result.body.subscription
+        })
+      );
+    }
     res.type('html').send(
       views.dashboard(ctx, {
         store: storeResult && storeResult.status === 200 ? storeResult.body : null,
