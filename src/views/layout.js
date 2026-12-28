@@ -378,6 +378,7 @@ function csrfInput(token) {
 }
 
 module.exports = { swatch, lockupStack,
+  statCard,
   esc,
   attr,
   money,
