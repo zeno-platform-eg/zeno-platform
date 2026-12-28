@@ -2058,6 +2058,33 @@ async function main() {
     equal(thread.ticket.status, 'answered');
   });
 
+  await test('a printed barcode decodes back to the value that was encoded', async () => {
+    const barcode = require('../src/services/barcode');
+    const { PNG } = require('pngjs');
+    const zxing = require('@zxing/library');
+    const value = 'ZENO-TRK-987654';
+    const png = await barcode.png(value);
+    const img = PNG.sync.read(png);
+    // bwip-js paints the bars opaque on a transparent field, so the luminance
+    // the reader sees is built from the alpha channel.
+    const packed = new Int32Array(img.width * img.height);
+    for (let i = 0; i < img.width * img.height; i += 1) {
+      const v = img.data[i * 4 + 3] === 0 ? 255 : 0;
+      packed[i] = (255 << 24) | (v << 16) | (v << 8) | v;
+    }
+    const source = new zxing.RGBLuminanceSource(packed, img.width, img.height);
+    const reader = new zxing.MultiFormatReader();
+    const hints = new Map();
+    hints.set(zxing.DecodeHintType.POSSIBLE_FORMATS, [zxing.BarcodeFormat.CODE_128]);
+    hints.set(zxing.DecodeHintType.TRY_HARDER, true);
+    reader.setHints(hints);
+    const decoded = reader.decode(new zxing.BinaryBitmap(new zxing.HybridBinarizer(source)));
+    equal(decoded.getText(), value);
+    // The label itself carries the same markup, and nothing for an empty value.
+    assert(barcode.svg(value).includes('<svg'), 'the waybill barcode is not inline SVG');
+    equal(barcode.svg(''), '');
+  });
+
   // ── 25. The counter (POS) ────────────────────────────────────────────────
   suite('Counter (POS)');
 
