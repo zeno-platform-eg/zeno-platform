@@ -96,7 +96,9 @@ const ORDER_TYPES = { deliver: 10, cash_collection: 15, exchange: 30, customer_r
  * 1–4 sizes climb. Their vocabulary is words, not numbers: sending the form's
  * number straight through is a rejected order.
  */
-const PACKAGE_TYPES = { 1: 'SMALL', 2: 'MEDIUM', 3: 'LARGE', 4: 'Heavy Bulky' };
+const PACKAGE_TYPES = { 1: 'Small', 2: 'Medium', 3: 'Large', 4: 'Heavy Bulky' };
+/** What their create endpoint actually validates against, in their spelling. */
+const ACCEPTED_PACKAGE_TYPES = ['Parcel', 'Document', 'Small', 'Medium', 'Large', 'Light Bulky', 'Heavy Bulky'];
 
 function mapState(code) {
   const entry = STATE_MAP[Number(code)];
@@ -141,7 +143,7 @@ function rowsOf(payload) {
 
 function packageTypeFor(size) {
   const text = String(size === undefined || size === null ? '' : size).trim();
-  const known = Object.values(PACKAGE_TYPES).find((entry) => entry.toLowerCase() === text.toLowerCase());
+  const known = ACCEPTED_PACKAGE_TYPES.find((entry) => entry.toLowerCase() === text.toLowerCase());
   if (known) return known;
   return PACKAGE_TYPES[Math.round(Number(text))] || PACKAGE_TYPES[1];
 }
@@ -391,6 +393,7 @@ module.exports = {
   EXCEPTION_REASONS,
   ORDER_TYPES,
   PACKAGE_TYPES,
+  ACCEPTED_PACKAGE_TYPES,
   mapState,
   mapStatus,
   packageTypeFor,
