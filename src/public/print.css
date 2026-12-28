@@ -55,3 +55,6 @@ body.receipt .print-foot { text-align: center; }
 .print-provider { text-align: end; line-height: 1.5; }
 .print-provider-name { font-weight: 800; letter-spacing: 0.14em; font-size: 14px; color: #0d1b2a; }
 .print-provider a { color: inherit; text-decoration: none; }
+
+/* The client door and the system request are two doors: the front door leads
+   with the system request, and a client account is a person. */
