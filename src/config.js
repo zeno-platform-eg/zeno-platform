@@ -50,7 +50,6 @@ const config = {
   // real; the switch that would answer on that domain stays off until then.
   storeDomainServing: String(env.STORE_DOMAIN_SERVING || '').toLowerCase() === 'on',
   trustProxy: String(env.TRUST_PROXY || '').toLowerCase() === 'true',
-  smtpUrl: env.SMTP_URL || '',
   founder: {
     email: env.FOUNDER_EMAIL || '',
     name: env.FOUNDER_NAME || 'Mohamed Fathey',
