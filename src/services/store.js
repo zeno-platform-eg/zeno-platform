@@ -307,6 +307,10 @@ function updateIdentity({ tenantId, data = {}, req }) {
 
   if (data.custom_domain !== undefined) {
     const domain = normalizeDomain(data.custom_domain);
+    if (domain && domain !== (current.custom_domain || '')) {
+      // A custom domain is a paid feature: the screen shows the field, the server decides.
+      require('./entitlements').assertWithin(tenantId, 'custom_domain', 'دومين مخصص');
+    }
     if (domain !== (current.custom_domain || '')) {
       // A changed domain has not been proven yet: never inherit "verified".
       touch('custom_domain', domain || null);
@@ -535,6 +539,17 @@ function attachProductImage({ tenantId, productId, url, actor, req }) {
   if (!product) throw new Error('Product not found');
   const clean = mediaUrl(url);
   if (!clean) throw new Error('That image link is not usable');
+  // Images per product is the plan's number, counted on this product.
+  const imageRule = require('./entitlements').rule(tenantId, 'product_images');
+  if (imageRule) {
+    if (!imageRule.enabled) {
+      throw new Error(`صور المنتج مش متاحة في باقة ${imageRule.planName || ''}. ارقى الباقة عشان تستخدمها.`);
+    }
+    const have = Number(db.get('SELECT COUNT(*) AS n FROM product_images WHERE product_id = ?', [productId]).n || 0);
+    if (have >= imageRule.limit) {
+      throw new Error(`وصلت للحد الأقصى في باقة ${imageRule.planName || ''}: ${imageRule.limit} صورة للمنتج. ارقى الباقة عشان تزود.`);
+    }
+  }
   const position = db.get('SELECT coalesce(max(position), -1) + 1 AS p FROM product_images WHERE product_id = ?', [productId]).p;
   db.run('INSERT INTO product_images (id, tenant_id, product_id, url, position, created_at) VALUES (?, ?, ?, ?, ?, ?)', [
     security.randomId('pim'),
@@ -632,15 +647,8 @@ function saveProduct({ tenantId, productId = null, data, actor, req }) {
     require('../core/audit').log(req, { action: 'store.product_updated', entityType: 'product', entityId: productId, tenantId });
     return getProduct(tenantId, productId);
   }
-  // The plan's product limit is checked where the row is written, so a script
-  // and the screen meet the same ceiling.
-  const productLimit = require('./plans').limitForTenant(tenantId, 'products');
-  if (productLimit !== null) {
-    const have = db.get('SELECT count(*) AS c FROM products WHERE tenant_id = ?', [tenantId]).c;
-    if (have >= productLimit) {
-      throw new Error(`وصلت لحد المنتجات في باقتك (${productLimit} منتج). لو محتاج أكتر، ارفع الباقة — Product limit reached for your plan (${productLimit}).`);
-    }
-  }
+  // The plan's product limit is enforced here, on the server, not in the form.
+  require('./entitlements').assertWithin(tenantId, 'products', 'منتج');
   const id = security.randomId('prd');
   db.run(
     `INSERT INTO products (name, description, sku, barcode, price, compare_price, cost, weight_g, stock, track_stock, image_url,
@@ -922,6 +930,8 @@ function checkout(store, { token, customer, couponCode }) {
       );
       customerRow = db.get('SELECT * FROM store_customers WHERE id = ?', [customerId]);
     }
+    // The month's order allowance is the plan's, checked before the order exists.
+    require('./entitlements').assertWithin(store.tenant_id, 'monthly_orders', 'طلب في الشهر');
     db.run(
       `INSERT INTO orders (id, tenant_id, number, customer_id, customer_name, phone, email, address, city, notes,
          subtotal, shipping_fee, discount, total, coupon_code, payment_method, status, created_at, updated_at,
@@ -1148,6 +1158,8 @@ function listCoupons(tenantId) {
 }
 
 function createCoupon({ tenantId, data, req }) {
+  // Coupons are a plan feature: the screen may show the form, the server decides.
+  require('./entitlements').assertWithin(tenantId, 'coupons', 'كوبون');
   const code = String(data.code || '').trim().toUpperCase();
   if (!/^[A-Z0-9_-]{3,24}$/.test(code)) throw new Error('Coupon code must be 3-24 letters or digits');
   const kind = data.kind === 'fixed' ? 'fixed' : 'percent';
