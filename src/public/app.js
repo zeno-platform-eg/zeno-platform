@@ -156,3 +156,17 @@ document.querySelectorAll('[data-approval-form]').forEach(function (form) {
   select.addEventListener('change', sync);
   sync();
 });
+
+// A sign-in error is a toast at the top of the viewport: it says what went
+// wrong, then leaves on its own so the form is clear to try again. The form
+// keeps its values and nothing inside the card moves.
+(function () {
+  var toast = document.querySelector('[data-auth-toast]');
+  if (!toast) return;
+  window.setTimeout(function () {
+    toast.classList.add('is-leaving');
+    window.setTimeout(function () {
+      if (toast.parentNode) toast.parentNode.removeChild(toast);
+    }, 300);
+  }, 4000);
+})();

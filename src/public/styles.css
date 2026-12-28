@@ -42,7 +42,7 @@
   --radius-sm: 10px;
   --shadow: 0 1px 2px rgba(6, 20, 38, 0.04), 0 12px 28px -18px rgba(6, 20, 38, 0.28);
   --shadow-lg: 0 24px 60px -28px rgba(6, 20, 38, 0.35);
-  --font: "Segoe UI", "Noto Sans Arabic", "Cairo", Tahoma, system-ui, -apple-system, Arial, sans-serif;
+  --font: "IBM Plex Sans Arabic", "Segoe UI", "Noto Sans Arabic", Tahoma, system-ui, -apple-system, Arial, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 

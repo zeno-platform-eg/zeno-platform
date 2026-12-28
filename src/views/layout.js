@@ -318,7 +318,7 @@ ${impersonating
  *   'none'     - a plain page with no brand of its own (the platform's front
  *                door for merchants): no mark, no name, no footer.
  */
-function publicPage({ locale = 'ar', title, brand, body, bodyClass = '', description = '', extraCss = [], chrome = 'platform', tenant = null }) {
+function publicPage({ locale = 'ar', title, brand, body, bodyClass = '', description = '', extraCss = [], chrome = 'platform', tenant = null, footer = true }) {
   const dir = locale === 'en' ? 'ltr' : 'rtl';
   const otherLocale = locale === 'en' ? 'ar' : 'en';
   const tenantMode = chrome === 'tenant' && !!tenant;
@@ -343,7 +343,9 @@ function publicPage({ locale = 'ar', title, brand, body, bodyClass = '', descrip
   const tenantContact = tenantMode
     ? [tenant.phone, tenant.email, tenant.address].filter((v) => v && String(v).trim()).join(' \u00b7 ')
     : '';
-  const foot = tenantMode
+  const foot = footer === false
+    ? ''
+    : tenantMode
     ? (tenantContact
       ? `<footer class="site-foot"><div class="wrap foot-inner"><div class="muted" dir="ltr">${esc(tenantContact)}</div></div></footer>`
       : '')
@@ -372,9 +374,11 @@ ${icons}
 <meta name="theme-color" content="${themeColor}">
 ${tenantMode || plain ? '' : `<link rel="preload" href="/fonts/zeno-word.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="/fonts/zeno-arabic.ttf" as="font" type="font/ttf" crossorigin>`}
+<link rel="stylesheet" href="/fonts/ui/fonts.css">
 <link rel="stylesheet" href="/assets/styles.css">
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/assets/theme-dark.css">
+${bodyClass.split(/\s+/).includes('page-auth') ? '<link rel="stylesheet" href="/assets/auth.css">' : ''}
 ${extraCss.map((href) => `<link rel="stylesheet" href="${attr(href)}">`).join('\n')}
 </head>
 <body class="public ${bodyClass}">

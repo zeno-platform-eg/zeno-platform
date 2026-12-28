@@ -514,84 +514,63 @@ function setPasswordPage({ locale, brand, token, error = '', done = false, email
  * landing page's own request, and it also lives inside his account once he is
  * signed in. Keeping them apart is the point.
  */
-function clientExtras(locale) {
-  return `<section class="client-doors">
-  <div class="client-door">
-    <h2>${esc(bi(locale, 'عميل جديد؟', 'New client?'))}</h2>
-    <p class="muted">${esc(bi(locale, 'سجّل حساب عميل باسمك ورقمك، ونوصلك على الرقم اللي تسجله.', 'Register a client account with your name and number, and we reach you on the number you give us.'))}</p>
-    <a class="btn btn-primary" href="/client/register?lang=${locale}">${esc(bi(locale, 'تسجيل عميل جديد', 'Register a new client'))}</a>
-  </div>
-</section>`;
-}
-
 function loginPage({ locale, brand, surface = 'app', next = '', error = '', email = '', csrf = '', lookup = null }) {
   const isControl = surface === 'control';
   const isShip = surface === 'ship';
-  // The platform's identity belongs on the platform's own sign-in (Control) and
-  // nowhere else. A merchant arriving at this front door sees a plain page: no
-  // mark, no founder line, no phone number and no platform footer. It stays a
-  // working sign-in for an account the owner already created and handed over.
-  const intro = isControl
-    ? bi(locale, 'لوحة إدارة المنصة: العملاء، الباقات، الاشتراكات، والإعدادات. الوصول لفريق المنصة فقط.', 'Platform administration: tenants, plans, subscriptions and settings. Platform staff only.')
+  const action = isControl ? '/control/login' : isShip ? '/ship/login' : '/app/login';
+  // One card, one job. The per-door sentence is the only copy that changes
+  // between the three doors: the platform's own team, the shipping desk, and a
+  // client signing in to the systems they rent.
+  const title = bi(locale, 'تسجيل الدخول', 'Sign in');
+  const subtitle = isControl
+    ? bi(locale, 'بريد فريق المنصة وكلمة المرور', 'Platform email and password')
     : isShip
-      ? bi(locale, 'دخول نظام الشحن: الشحنات، التحصيل، التسويات والمرتجعات.', 'Sign-in to the shipping system: shipments, cash collection, settlements and returns.')
-      : bi(locale, 'سجّل الدخول تشوف الأنظمة اللي عندك، الباقة وتاريخ الانتهاء، ورابط كل نظام.', 'Sign in to see the systems you hold, your plan and its expiry, and the link to each system.');
-  // The three numbered points are the pitch for whoever is standing at this
-  // door. The owner's door and the shipping desk are not selling a rental to the
-  // person signing in there, so each surface speaks to its own person: Control
-  // to the platform's owner, the ship desk to the merchant who ships, and only
-  // the client sign-in to someone renting a system.
-  const steps = isControl
-    ? [
-        bi(locale, 'العملاء والاشتراكات', 'Customers and subscriptions'),
-        bi(locale, 'طلبات التسجيل والموافقة', 'Registration requests and approvals'),
-        bi(locale, 'مركز الشحن والإعدادات', 'The ship centre and settings')
-      ]
-    : isShip
-      ? [
-          bi(locale, 'الشحنات والتحصيل', 'Shipments and cash collection'),
-          bi(locale, 'التسويات والمرتجعات', 'Settlements and returns'),
-          bi(locale, 'المتاجر اللي بتشحن لها', 'The stores you ship for')
-        ]
-      : [
-          bi(locale, 'قاعدة خاصة بشركتك', 'A database of your own'),
-          bi(locale, 'التفعيل من الإدارة', 'Activated by the platform'),
-          bi(locale, 'رابط خاص لشركتك', 'A link of your own')
-        ];
-  const body = `<div class="auth">
-  <div class="auth-brand">
-    ${isControl ? `<span class="auth-logo plate-run">${lockup({ size: 56 })}</span>` : ''}
-    <div>
-      <h2>${esc(isControl ? bi(locale, 'ZENO Control', 'ZENO Control') : isShip ? bi(locale, 'نظام الشحن', 'Shipping system') : bi(locale, 'دخول العميل', 'Client sign-in'))}</h2>
-      <p>${esc(intro)}</p>
-      ${isControl ? `<span class="pill">${esc(founderLine(locale))}</span>` : ''}
-    </div>
-    <ul class="auth-steps">
-      ${steps.map((step, i) => `<li><span class="step-num">0${i + 1}</span><span>${esc(step)}</span></li>`).join('')}
-    </ul>
+      ? bi(locale, 'بريد حساب المتجر وكلمة المرور', 'Store account email and password')
+      : bi(locale, 'بريد حسابك وكلمة المرور', 'Your account email and password');
+  const otherLocale = locale === 'en' ? 'ar' : 'en';
+  // Everything that used to sit beside the form now sits under the card as one
+  // row of small links: the other door, the language switch, and on the
+  // platform's own door the founder line.
+  const links = [
+    isControl
+      ? `<a href="/app/login?lang=${locale}">${esc(bi(locale, 'مش من فريق المنصة؟ دخول مساحة العمل', 'Not platform staff? Workspace sign-in'))}</a>`
+      : `<a href="/control/login?lang=${locale}">${esc(bi(locale, 'دخول الإدارة', 'Control sign-in'))}</a>`,
+    `<a href="?lang=${otherLocale}">${locale === 'en' ? 'العربية' : 'English'}</a>`
+  ];
+  const body = `<div class="auth-door">
+  <div class="auth-lockup">
+    <img src="/brand/zeno-mark-flat.svg" alt="" width="32" height="32" decoding="async">
+    <span class="auth-word">ZENO</span>
   </div>
-  <div class="auth-form">
-    <div class="auth-card">
-      <h1>${esc(bi(locale, 'تسجيل الدخول', 'Sign in'))}</h1>
-      <p class="sub">${esc(isControl ? bi(locale, 'بريد فريق المنصة وكلمة المرور', 'Platform email and password') : isShip ? bi(locale, 'بريد حساب المتجر وكلمة المرور — الصلاحية لازم تكون شاملة الشحن', 'Store account email and password — the account needs shipping access') : bi(locale, 'بريد حسابك وكلمة المرور', 'Your account email and password'))}</p>
-      ${error ? `<div class="alert alert-danger">${esc(error)}</div>` : ''}
-      <form method="post" action="${isControl ? '/control/login' : isShip ? '/ship/login' : '/app/login'}?lang=${locale}">
-        <input type="hidden" name="next" value="${attr(next)}">
-        ${csrf ? `<input type="hidden" name="_csrf" value="${attr(csrf)}">` : ''}
-        ${field({ name: 'email', label: t(locale, 'label.email'), type: 'email', value: email, required: true, locale })}
-        ${field({ name: 'password', label: t(locale, 'label.password'), type: 'password', required: true, locale })}
-        <button class="btn btn-primary btn-block" type="submit">${esc(bi(locale, 'دخول', 'Sign in'))}</button>
-      </form>
-      <p class="foot-note">
-        ${isControl
-          ? esc(bi(locale, 'مش من فريق المنصة؟', 'Not platform staff?')) + ` <a href="/app/login?lang=${locale}">${esc(bi(locale, 'دخول مساحة العمل', 'Workspace sign-in'))}</a>`
-          : ''}
-      </p>
-    </div>
-  </div>
+  <section class="auth-card">
+    <h1>${esc(title)}</h1>
+    <p class="sub">${esc(subtitle)}</p>
+    <form method="post" action="${action}?lang=${locale}">
+      <input type="hidden" name="next" value="${attr(next)}">
+      ${csrf ? `<input type="hidden" name="_csrf" value="${attr(csrf)}">` : ''}
+      ${field({ name: 'email', label: t(locale, 'label.email'), type: 'email', value: email, required: true, locale })}
+      ${field({ name: 'password', label: t(locale, 'label.password'), type: 'password', required: true, locale })}
+      <button class="btn btn-primary btn-block" type="submit">${esc(bi(locale, 'دخول', 'Sign in'))}</button>
+    </form>
+  </section>
+  <nav class="auth-foot" aria-label="${attr(bi(locale, 'روابط', 'Links'))}">
+    ${links.join('<span class="sep" aria-hidden="true">·</span>')}
+    <span class="auth-founder">${esc(founderLine(locale))}</span>
+  </nav>
 </div>
-${isControl ? '' : clientExtras(locale)}`;
-  return publicPage({ locale, title: bi(locale, isControl ? 'تسجيل الدخول' : 'دخول العميل', isControl ? 'Sign in' : 'Client sign-in'), brand, body, bodyClass: isControl ? 'page-auth' : 'page-auth page-auth-client', chrome: isControl ? 'platform' : 'none' });
+${error ? `<div class="auth-toast" role="alert" data-auth-toast>
+  <span class="auth-toast-dot" aria-hidden="true">!</span>
+  <span>${esc(error)}</span>
+</div>` : ''}`;
+  return publicPage({
+    locale,
+    title: bi(locale, 'تسجيل الدخول', 'Sign in'),
+    brand,
+    body,
+    bodyClass: 'page-auth',
+    chrome: 'platform',
+    footer: false
+  });
 }
 
 function errorPage({ locale, brand, status = 404, titleAr = 'الصفحة مش موجودة', titleEn = 'Page not found', messageAr = '', messageEn = '', tenant = null }) {
