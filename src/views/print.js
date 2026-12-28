@@ -1,4 +1,5 @@
 'use strict';
+const barcode = require('../services/barcode');
 /**
  * Printable documents: an A4 invoice and an 80 mm till receipt.
  *
@@ -167,7 +168,7 @@ function waybill({ locale, store, branding, tenantId, order, shipment }) {
   <h1 class="print-title">${esc(bi(locale, 'بوليصة شحن', 'Waybill'))}</h1>
   <div class="print-meta">
     <div><span>${esc(bi(locale, 'الشركة', 'Carrier'))}</span><strong>${esc(shipment.carrier_name || shipment.carrier_code || '—')}</strong></div>
-    <div><span>${esc(bi(locale, 'رقم البوليصة', 'Waybill'))}</span><strong dir="ltr">${esc(shipment.tracking_number || '—')}</strong></div>
+    <div><span>${esc(bi(locale, 'رقم البوليصة', 'Waybill'))}</span><strong dir="ltr">${esc(shipment.tracking_number || '—')}</strong>${shipment.tracking_number ? `<div class="print-barcode">${barcode.svg(shipment.tracking_number, { height: 10, scale: 2, includetext: false })}</div>` : ''}</div>
     <div><span>${esc(bi(locale, 'الطلب', 'Order'))}</span><strong dir="ltr">${esc(order ? order.number : '—')}</strong></div>
     <div><span>${esc(bi(locale, 'التاريخ', 'Date'))}</span><strong>${esc(dateTime(shipment.created_at, locale))}</strong></div>
   </div>
