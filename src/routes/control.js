@@ -17,6 +17,13 @@ const security = require('../core/security');
 
 const router = express.Router();
 
+router.use(sessions.load('control'));
+router.use((req, res, next) => {
+  req.flash = http.readFlash(req, res);
+  req.csrf = req.session ? req.session.csrfToken : '';
+  next();
+});
+
 /**
  * The logo the Founder uploads while approving.
  *
@@ -24,6 +31,8 @@ const router = express.Router();
  * content type, exactly like the store's media uploads, so there is no multipart
  * parser to get wrong. The CSRF token travels in the x-csrf-token header because
  * this runs before the form-body CSRF middleware, which needs a parsed form.
+ * It sits after the session loader so the caller is known, and before the form
+ * CSRF middleware because the body here is an image, not a form.
  */
 const LOGO_ROOT = nodePath.join(__dirname, '..', 'public', 'uploads', 'control');
 const LOGO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -40,13 +49,6 @@ router.post('/registrations/:id/logo', express.raw({ type: Object.keys(LOGO_TYPE
   const name = `${String(req.params.id).replace(/[^A-Za-z0-9_-]/g, '')}-${security.randomToken(6)}.${ext}`;
   nodeFs.writeFileSync(nodePath.join(LOGO_ROOT, name), req.body);
   return res.json({ url: `/assets/uploads/control/${name}` });
-});
-
-router.use(sessions.load('control'));
-router.use((req, res, next) => {
-  req.flash = http.readFlash(req, res);
-  req.csrf = req.session ? req.session.csrfToken : '';
-  next();
 });
 
 // ── Sign in / out ──────────────────────────────────────────────────────────
