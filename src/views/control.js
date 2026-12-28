@@ -940,16 +940,13 @@ function systemsPage(ctx, { systems = [], modules = [], tenants = {} }) {
 
 function approvalCredentials(ctx, { request, credentials, accessUrl }) {
   const locale = ctx.locale;
-  const copy = (id) => `onclick="(function(){var t=document.getElementById('${id}').innerText;if(navigator.clipboard){navigator.clipboard.writeText(t);}else{var r=document.createRange();r.selectNode(document.getElementById('${id}'));window.getSelection().removeAllRanges();window.getSelection().addRange(r);document.execCommand('copy');}this.innerText='تم النسخ';})()"`;
+  const row = (label, value) => `<div class="kv"><span>${esc(label)}</span><strong class="mono">${esc(value || '')}</strong></div>`;
   const body = `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'الحساب جاهز — دي بيانات الدخول', 'The tenant is ready — these are the credentials'))}</h2></div>
-    <p class="muted">${esc(bi(locale, 'الباسورد مش هيتعرض تاني. انسخه وابعته للتاجر مع الرابط.', 'The password is not shown again. Copy it and send it to the tenant with the link.'))}</p>
-    <div class="kv"><span>${esc(bi(locale, 'الرابط', 'Link'))}</span><strong class="mono" id="cred-link">${esc(accessUrl || '')}</strong>
-      <button type="button" class="btn btn-ghost btn-sm" ${copy('cred-link')}>${esc(bi(locale, 'نسخ', 'Copy'))}</button></div>
-    <div class="kv"><span>${esc(bi(locale, 'اسم المستخدم', 'Username'))}</span><strong class="mono" id="cred-user">${esc(credentials.username || '')}</strong>
-      <button type="button" class="btn btn-ghost btn-sm" ${copy('cred-user')}>${esc(bi(locale, 'نسخ', 'Copy'))}</button></div>
-    <div class="kv"><span>${esc(bi(locale, 'الباسورد', 'Password'))}</span><strong class="mono" id="cred-pass">${esc(credentials.password || '')}</strong>
-      <button type="button" class="btn btn-ghost btn-sm" ${copy('cred-pass')}>${esc(bi(locale, 'نسخ', 'Copy'))}</button></div>
+    <p class="muted">${esc(bi(locale, 'الباسورد مش هيتعرض تاني. انسخه دلوقتي وابعته للتاجر مع الرابط.', 'The password is not shown again. Copy it now and send it to the tenant with the link.'))}</p>
+    ${row(bi(locale, 'الرابط', 'Link'), accessUrl)}
+    ${row(bi(locale, 'اسم المستخدم', 'Username'), credentials.username)}
+    ${row(bi(locale, 'الباسورد', 'Password'), credentials.password)}
     <div class="form-actions"><a class="btn btn-primary" href="/control/tenants">${esc(bi(locale, 'العملاء', 'Tenants'))}</a></div>
   </div>`;
   return page(ctx, { title: bi(locale, 'بيانات دخول التاجر', 'Tenant credentials'), active: 'registrations', body });
