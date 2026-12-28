@@ -298,6 +298,16 @@ function reviewAction(path, successKey) {
         return res.redirect(303, `/control/registrations/${req.params.id}`);
       }
       if (path === '/approve') {
+        const credentials = result.body && result.body.credentials;
+        if (credentials && credentials.password) {
+          http.setFlash(res, {
+            type: 'ok',
+            message: t(req.locale, successKey),
+            credentials,
+            accessUrl: result.body.accessUrl
+          });
+          return res.redirect(303, `/control/registrations/${req.params.id}/approved`);
+        }
         http.setFlash(res, { type: 'ok', message: t(req.locale, successKey), setupUrl: result.body.setupUrl });
         return res.redirect(303, `/control/tenants/${result.body.tenantId}`);
       }
@@ -308,6 +318,23 @@ function reviewAction(path, successKey) {
     }
   };
 }
+
+router.get('/registrations/:id/approved', async (req, res, next) => {
+  try {
+    const flash = req.flash;
+    if (!flash || !flash.credentials) return res.redirect(303, `/control/registrations/${req.params.id}`);
+    const request = await callPage(req, res, () => api.get(req, `/api/v1/registrations/${encodeURIComponent(req.params.id)}`));
+    if (!request) return;
+    const body = request.body && request.body.request ? request.body.request : { id: req.params.id, reference: '' };
+    return views.approvalCredentials(req, {
+      request: body,
+      credentials: flash.credentials,
+      accessUrl: flash.accessUrl
+    }).then((html) => res.type('html').send(html)).catch(next);
+  } catch (err) {
+    return next(err);
+  }
+});
 
 router.post('/registrations/:id/approve', reviewAction('/approve', 'flash.approved'));
 router.post('/registrations/:id/reject', reviewAction('/reject', 'flash.rejected'));
