@@ -573,6 +573,28 @@ function loginPage({ locale, brand, surface = 'app', next = '', error = '', emai
     : isShip
       ? bi(locale, 'دخول نظام الشحن: الشحنات، التحصيل، التسويات والمرتجعات.', 'Sign-in to the shipping system: shipments, cash collection, settlements and returns.')
       : bi(locale, 'سجّل الدخول تشوف الأنظمة اللي عندك، الباقة وتاريخ الانتهاء، ورابط كل نظام.', 'Sign in to see the systems you hold, your plan and its expiry, and the link to each system.');
+  // The three numbered points are the pitch for whoever is standing at this
+  // door. The owner's door and the shipping desk are not selling a rental to the
+  // person signing in there, so each surface speaks to its own person: Control
+  // to the platform's owner, the ship desk to the merchant who ships, and only
+  // the client sign-in to someone renting a system.
+  const steps = isControl
+    ? [
+        bi(locale, 'العملاء والاشتراكات', 'Customers and subscriptions'),
+        bi(locale, 'طلبات التسجيل والموافقة', 'Registration requests and approvals'),
+        bi(locale, 'مركز الشحن والإعدادات', 'The ship centre and settings')
+      ]
+    : isShip
+      ? [
+          bi(locale, 'الشحنات والتحصيل', 'Shipments and cash collection'),
+          bi(locale, 'التسويات والمرتجعات', 'Settlements and returns'),
+          bi(locale, 'المتاجر اللي بتشحن لها', 'The stores you ship for')
+        ]
+      : [
+          bi(locale, 'قاعدة خاصة بشركتك', 'A database of your own'),
+          bi(locale, 'التفعيل من الإدارة', 'Activated by the platform'),
+          bi(locale, 'رابط خاص لشركتك', 'A link of your own')
+        ];
   const body = `<div class="auth">
   <div class="auth-brand">
     ${isControl ? `<span class="auth-logo plate-run">${lockup({ size: 56 })}</span>` : ''}
@@ -582,9 +604,7 @@ function loginPage({ locale, brand, surface = 'app', next = '', error = '', emai
       ${isControl ? `<span class="pill">${esc(founderLine(locale))}</span>` : ''}
     </div>
     <ul class="auth-steps">
-      <li><span class="step-num">01</span><span>${esc(bi(locale, 'قاعدة خاصة بشركتك', 'A database of your own'))}</span></li>
-      <li><span class="step-num">02</span><span>${esc(bi(locale, 'التفعيل من الإدارة', 'Activated by the platform'))}</span></li>
-      <li><span class="step-num">03</span><span>${esc(bi(locale, 'رابط خاص لشركتك', 'A link of your own'))}</span></li>
+      ${steps.map((step, i) => `<li><span class="step-num">0${i + 1}</span><span>${esc(step)}</span></li>`).join('')}
     </ul>
   </div>
   <div class="auth-form">
