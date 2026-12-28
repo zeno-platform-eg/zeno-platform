@@ -221,7 +221,11 @@ function soonPage(ctx, { title, intro, planned }) {
  * three actions that run the shop. Nothing else, on purpose — this is what a
  * Store Basic merchant buys, and the workspace is a higher plan's product.
  */
-function storeSimplePanel(ctx, { tenant, branding, subscription, store }) {
+const SHOP_ORDERS_PATH = '/app/store/orders';
+const SHOP_PRODUCTS_NEW_PATH = '/app/store/products/new';
+const SHOP_SETTINGS_PATH = '/app/store/settings';
+
+function storeSimplePanel(ctx, { tenant, branding, subscription, store, ai = null }) {
   const locale = ctx.locale;
   const stats = (store && store.stats) || {};
   const settings = (store && store.settings) || {};
@@ -238,7 +242,7 @@ function storeSimplePanel(ctx, { tenant, branding, subscription, store }) {
     ? `<div class="copy-row"><input class="input" id="shop-url" value="${attr(shopUrl)}" readonly dir="ltr"><a class="btn btn-primary" href="${attr(shopUrl)}" target="_blank" rel="noopener">${esc(bi(locale, 'افتح المتجر', 'Open the shop'))}</a></div>`
     : `<div class="empty">${esc(bi(locale, 'المتجر لسه مش منشور. انشره من إعدادات المتجر.', 'The shop is not published yet. Publish it from the store settings.'))}</div>`;
 
-  const body = `
+  let body = `
   <div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'رابط متجرك', 'Your shop link'))}</h2><span class="badge badge-ok">${esc(bi(locale, 'منشور', 'Live'))}</span></div>
     <p class="muted">${esc(bi(locale, 'ده الرابط اللي تبعته لعملائك. أي حد يفتحه يقدر يشتري من غير ما يعمل حساب.', 'This is the link you send to customers. Anyone who opens it can buy without an account.'))}</p>
@@ -252,12 +256,35 @@ function storeSimplePanel(ctx, { tenant, branding, subscription, store }) {
   <div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'ثلاث خطوات تشغّل المتجر', 'Three steps that run the shop'))}</h2></div>
     <div class="copy-row">
-      <a class="btn btn-primary" href="/app/store/products/new">${esc(bi(locale, 'أضف منتج', 'Add a product'))}</a>
-      <a class="btn btn-secondary" href="/app/store/orders">${esc(bi(locale, 'الطلبات', 'Orders'))}</a>
-      <a class="btn btn-secondary" href="/app/store/settings">${esc(bi(locale, 'إعدادات المتجر', 'Store settings'))}</a>
+      <a class="btn btn-primary" href="${attr(SHOP_PRODUCTS_NEW_PATH)}">${esc(bi(locale, 'أضف منتج', 'Add a product'))}</a>
+      <a class="btn btn-secondary" href="${attr(SHOP_ORDERS_PATH)}">${esc(bi(locale, 'الطلبات', 'Orders'))}</a>
+      <a class="btn btn-secondary" href="${attr(SHOP_SETTINGS_PATH)}">${esc(bi(locale, 'إعدادات المتجر', 'Store settings'))}</a>
     </div>
     <p class="muted">${esc(bi(locale, `عندك ${products} منتج في المتجر.`, `You have ${products} products in the shop.`))}</p>
   </div>`;
+
+  const aiResult = ai && ai.description
+    ? `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'الوصف المقترح', 'Suggested description'))}</h2><span class="badge badge-ok">${esc(bi(locale, 'من الذكاء الاصطناعي', 'From AI'))}</span></div>
+        <p>${esc(ai.description)}</p>
+        ${ai.prices && ai.prices.length ? `<div class="copy-row">${ai.prices.map((n) => `<span class="badge badge-info">${esc(String(n))} ${esc(bi(locale, 'ج.م', 'EGP'))}</span>`).join('')}</div><p class="muted">${esc(ai.note || bi(locale, 'أسعار بيع مقترحة بتسيب هامش فوق التكلفة.', 'Suggested selling prices that leave a margin over the cost.'))}</p>` : ''}
+      </div>`
+    : '';
+  const aiNotice = ai && ai.notice ? `<div class="alert alert-warn">${esc(ai.notice)}</div>` : '';
+  const aiPanel = `
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'مساعد المنتجات', 'Product assistant'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'اكتب اسم المنتج وتكلفته، والمساعد يكتب الوصف ويقترح سعر بيع.', 'Type the product name and its cost; the assistant writes the description and suggests a selling price.'))}</p>
+    ${aiNotice}
+    <form method="post" action="/app/store/ai-wizard" class="form-grid">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      <label>${esc(bi(locale, 'اسم المنتج', 'Product name'))}<input class="input" name="name" required value="${attr((ai && ai.name) || '')}"></label>
+      <label>${esc(bi(locale, 'التكلفة (ج.م)', 'Cost (EGP)'))}<input class="input" name="cost" inputmode="decimal" value="${attr((ai && ai.cost) || '')}"></label>
+      <label>${esc(bi(locale, 'التصنيف', 'Category'))}<input class="input" name="category" value="${attr((ai && ai.category) || '')}"></label>
+      <button class="btn btn-primary" type="submit">${esc(bi(locale, 'اكتب الوصف واقترح سعر', 'Write it and suggest a price'))}</button>
+    </form>
+    ${aiResult}
+  </div>`;
+  body += aiPanel;
 
   return page(ctx, {
     title: t(locale, 'nav.home'),
@@ -267,43 +294,8 @@ function storeSimplePanel(ctx, { tenant, branding, subscription, store }) {
   });
 }
 
-/**
- * The store plan's own home: the shop's link, its products and their prices.
- * Sales charts, stock alerts, customers and the team belong to the full
- * workspace, so a simple-plan merchant is not shown numbers he cannot act on.
- */
-function simpleStorePanel(ctx, { tenant, branding, subscription, store }) {
-  const locale = ctx.locale;
-  const slug = (tenant && tenant.slug) || (ctx.me && ctx.me.tenant ? ctx.me.tenant.slug : '');
-  const base = String(require('../config').publicBaseUrl || '').replace(/\/$/, '');
-  const shopUrl = slug ? `${base}/s/${slug}` : '';
-  const name = (branding && branding.display_name) || (tenant && tenant.name) || '';
-  const stats = (store && store.stats) || {};
-  const products = Number(stats.activeProducts || 0);
-  const planName = subscription ? (locale === 'en' ? subscription.plan_name_en : subscription.plan_name_ar) || subscription.plan_code || '' : '';
-  const body = `<section class="panel">
-      <div class="panel-head"><h2>${esc(bi(locale, 'متجرك', 'Your shop'))}</h2></div>
-      <p class="muted">${esc(bi(locale, 'ده رابط متجرك. ابعته لأي حد عايز يشتري منك.', 'This is your shop link. Send it to anyone who wants to buy from you.'))}</p>
-      ${shopUrl ? `<div class="kv"><span>${esc(bi(locale, 'رابط المتجر', 'Shop link'))}</span><strong class="mono"><a href="${attr(shopUrl)}" target="_blank" rel="noopener">${esc(shopUrl)}</a></strong></div>` : ''}
-      <div class="kv"><span>${esc(bi(locale, 'منتجات معروضة', 'Products on sale'))}</span><strong class="mono">${esc(String(products))}</strong></div>
-      ${planName ? `<div class="kv"><span>${esc(bi(locale, 'الباقة', 'Plan'))}</span><strong>${esc(planName)}</strong></div>` : ''}
-      <div class="form-actions">
-        <a class="btn btn-primary" href="/app/store/products/new">${esc(bi(locale, 'أضف منتج', 'Add a product'))}</a>
-        <a class="btn" href="/app/store/products">${esc(bi(locale, 'منتجاتي وأسعارها', 'My products and prices'))}</a>
-        <a class="btn" href="/app/store/settings">${esc(bi(locale, 'إعدادات المتجر', 'Shop settings'))}</a>
-      </div>
-      ${name ? `<p class="muted">${esc(bi(locale, `المتجر باسم «${name}».`, `This shop trades as "${name}".`))}</p>` : ''}
-    </section>`;
-  return page(ctx, { title: bi(locale, 'متجرك', 'Your shop'), active: 'dashboard', body });
-}
-
 function dashboard(ctx, { tenant, branding, subscription, entitlements, members, notifications, store }) {
   const locale = ctx.locale;
-  // The store plans run the simple panel: the shop's link, its products and
-  // their prices. Everything else on this page belongs to the full workspace.
-  if (require('../services/plan-sections').simplePanel(ctx.tenantId || (tenant && tenant.id))) {
-    return simpleStorePanel(ctx, { tenant, branding, subscription, store });
-  }
   // The dashboard is the shop's own numbers. Subscription, trial days and plan
   // limits live on their own page: a merchant opening the dashboard wants to
   // know how the shop is doing, not what they owe us.
