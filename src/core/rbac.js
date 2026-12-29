@@ -88,6 +88,42 @@ function effectivePermissions(req) {
   return new Set();
 }
 
+/**
+ * The owner holds every action inside his own tenant. His role carries the whole
+ * catalogue, and this keeps that true when a key is added later than his role.
+ */
+function isOwner(req) {
+  return !!(req && req.membership && req.membership.role_key === 'owner');
+}
+
+/** The current person holds one action, such as app.store.products.delete. */
+function canAction(req, permission) {
+  if (!req || !req.user) return false;
+  if (isOwner(req)) return true;
+  return effectivePermissions(req).has(permission);
+}
+
+/** Throws for a caller inside an API handler; no response shape is assumed. */
+function assertAction(req, permission) {
+  if (canAction(req, permission)) return true;
+  const audit = require('./audit');
+  try {
+    audit.log(req, {
+      action: 'access.denied',
+      entityType: 'permission',
+      entityId: permission,
+      outcome: 'denied',
+      meta: { permission, role: req.membership ? req.membership.role_key : req.user.platformRole }
+    });
+  } catch (err) {
+    // the refusal stands even if the trail cannot be written
+  }
+  const err = new AccessError('This account does not hold that action', 403);
+  err.messageAr = 'الحساب ده مش عنده صلاحية للحركة دي. كلّم مالك الحساب لو محتاجها.';
+  err.code = 'permission_denied';
+  throw err;
+}
+
 function can(req, permission) {
   return effectivePermissions(req).has(permission);
 }
@@ -164,6 +200,9 @@ module.exports = {
   invalidate,
   permissionsForRole,
   effectivePermissions,
+  isOwner,
+  canAction,
+  assertAction,
   can,
   requirePermission,
   requirePlatformStaff,

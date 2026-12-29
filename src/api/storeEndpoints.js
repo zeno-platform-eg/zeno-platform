@@ -211,6 +211,7 @@ module.exports = function registerStoreEndpoints({ def, ApiError, store, securit
     body: { name: 'string', price: 'number', cost: 'number', stock: 'number', category_id: 'string', sku: 'string', image_url: 'string' },
     handler: (ctx) => {
       try {
+        require('../core/rbac').assertAction(ctx.req, 'app.store.products.create');
         return { status: 201, body: { product: store.saveProduct({ tenantId: ctx.tenant.id, data: ctx.body, actor: ctx.user, req: ctx.req }) } };
       } catch (err) {
         throw new ApiError(422, 'product_failed', err.message, 'تعذر حفظ المنتج');
@@ -230,6 +231,7 @@ module.exports = function registerStoreEndpoints({ def, ApiError, store, securit
     body: { name: 'string', price: 'number', stock: 'number' },
     handler: (ctx) => {
       try {
+        require('../core/rbac').assertAction(ctx.req, 'app.store.products.edit');
         return { status: 200, body: { product: store.saveProduct({ tenantId: ctx.tenant.id, productId: ctx.params.id, data: ctx.body, actor: ctx.user, req: ctx.req }) } };
       } catch (err) {
         throw new ApiError(422, 'product_failed', err.message, 'تعذر حفظ المنتج');
@@ -247,6 +249,7 @@ module.exports = function registerStoreEndpoints({ def, ApiError, store, securit
     csrf: true,
     handler: (ctx) => {
       try {
+        require('../core/rbac').assertAction(ctx.req, 'app.store.products.delete');
         store.deleteProduct({ tenantId: ctx.tenant.id, productId: ctx.params.id, req: ctx.req });
         return { status: 200, body: { ok: true } };
       } catch (err) {
@@ -344,6 +347,10 @@ module.exports = function registerStoreEndpoints({ def, ApiError, store, securit
     body: { status: 'new | confirmed | preparing | shipped | delivered | cancelled', note: 'string' },
     handler: (ctx) => {
       try {
+        require('../core/rbac').assertAction(ctx.req, 'app.store.orders.status');
+        if (String(ctx.body.status || '') === 'cancelled') {
+          require('../core/rbac').assertAction(ctx.req, 'app.store.orders.cancel');
+        }
         const order = store.setOrderStatus({ tenantId: ctx.tenant.id, orderId: ctx.params.id, status: String(ctx.body.status || ''), note: ctx.body.note, req: ctx.req });
         notifications.notify({
           userId: ctx.tenant.owner_user_id,

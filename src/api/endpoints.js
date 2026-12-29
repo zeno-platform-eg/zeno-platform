@@ -195,7 +195,7 @@ def({
   tags: ['auth'],
   summary: 'Sign in; returns the user and sets the session cookie',
   auth: 'public',
-  body: { email: 'string', password: 'string', surface: 'app | control' },
+  body: { email: 'string', password: 'string', surface: 'app | control', role: 'string', tenantSlug: 'string', system: 'string' },
   handler: async (ctx) => {
     const surface = ctx.body.surface === 'control' ? 'control' : 'app';
     const result = await auth.login({
@@ -214,6 +214,31 @@ def({
         meta: { reason: result.reason, surface }
       });
       throw new ApiError(result.reason === 'rate_limited' ? 429 : 401, result.reason, result.message.en, result.message.ar);
+    }
+    // The door picked on the card is part of the credential check. A refusal
+    // takes the session back down with it: nothing stays half open.
+    const gate = require('../services/doors').check({
+      db,
+      surface,
+      system: String(ctx.body.system || ''),
+      door: String(ctx.body.role || ''),
+      user: result.user,
+      tenantSlug: String(ctx.body.tenantSlug || '')
+    });
+    if (!gate.ok) {
+      try {
+        require('../core/sessions').destroySession(ctx.req, ctx.res, surface);
+      } catch (err) {
+        // the refusal stands either way
+      }
+      audit.log(ctx.req, {
+        action: 'auth.door_refused',
+        entityType: 'user',
+        entityId: result.user.id,
+        outcome: 'denied',
+        meta: { door: String(ctx.body.role || ''), surface, code: gate.code }
+      });
+      throw new ApiError(gate.status, gate.code, gate.messageEn, gate.messageAr);
     }
     audit.log(ctx.req, { action: 'auth.login', entityType: 'user', entityId: result.user.id, meta: { surface } });
     return { status: 200, body: { user: result.user, surface, csrf_token: result.session.csrf } };

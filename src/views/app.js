@@ -9,7 +9,43 @@ const L = require('./layout');
 const { esc, attr, shell, table, field, badge, money, cycleLabel, date, dateTime, statCard, csrfInput, ICONS } = L;
 const { t, bi, systemKind, modulesLabel } = require('../core/i18n');
 
-function nav(locale, modules = ['store', 'seller', 'ship'], tenantId = null, only = null) {
+/**
+ * The third gate: what this person may open, on top of the system the tenant
+ * bought and the sections its plan includes. A section with no entry here is
+ * open to anyone who reached the menu, so the map only names the gated ones.
+ */
+const SECTION_PERMISSION = {
+  users: 'app.users.manage',
+  roles: 'app.users.manage',
+  billing: 'app.billing.view',
+  reports: 'app.reports.view',
+  'store-settings': 'app.store.settings',
+  products: 'app.store.products',
+  orders: 'app.store.orders',
+  inventory: 'app.inventory.view',
+  pos: 'app.pos.view',
+  coupons: 'app.store.products',
+  categories: 'app.store.products',
+  returns: 'app.store.orders',
+  customers: 'app.store.orders',
+  inbox: 'app.store.orders',
+  wallet: 'app.billing.view',
+  company: 'app.company.manage',
+  subscription: 'app.subscription.view',
+  support: 'app.support.request',
+  shipping: 'app.shipping.carriers',
+  activity: 'app.reports.view'
+};
+
+/** A section the map does not name is open; a named one needs its permission. */
+function allowedByRole(key, permissions) {
+  if (!permissions) return true;
+  const needed = SECTION_PERMISSION[key];
+  if (!needed) return true;
+  return permissions.includes(needed);
+}
+
+function nav(locale, modules = ['store', 'seller', 'ship'], tenantId = null, only = null, permissions = null) {
   const account = bi(locale, 'الحساب', 'Account');
   // The merchant's sixteen sections, in his own order. Every entry opens a real
   // page: the ones that exist open their screen, and the ones that do not open a
@@ -43,7 +79,12 @@ function nav(locale, modules = ['store', 'seller', 'ship'], tenantId = null, onl
   const modulesService = require('../services/modules');
   const planSections = require('../services/plan-sections');
   // Two gates: the system the tenant bought, then the sections its plan opens.
-  let held = all.filter((item) => modulesService.sectionAllowed(modules, item.key) && planSections.sectionAllowed(tenantId, item.key));
+  let held = all.filter(
+    (item) =>
+      modulesService.sectionAllowed(modules, item.key) &&
+      planSections.sectionAllowed(tenantId, item.key) &&
+      allowedByRole(item.key, permissions)
+  );
   // A page that is only about the account (the platform front door) asks for
   // the account sections and nothing else.
   if (Array.isArray(only) && only.length) held = held.filter((item) => only.includes(item.key));
@@ -60,7 +101,13 @@ function page(ctx, { title, active, body, subtitle = '', actions = '', extraCss 
     title,
     brand: ctx.brand,
     user: ctx.user,
-    nav: nav(ctx.locale, ctx.modules, ctx.tenantId || (ctx.me && ctx.me.tenant && ctx.me.tenant.id) || null, ctx.navOnly || null),
+    nav: nav(
+      ctx.locale,
+      ctx.modules,
+      ctx.tenantId || (ctx.me && ctx.me.tenant && ctx.me.tenant.id) || null,
+      ctx.navOnly || null,
+      (ctx.me && Array.isArray(ctx.me.permissions) && ctx.me.permissions) || null
+    ),
     active,
     csrf: ctx.csrf,
     flash: ctx.flash,
