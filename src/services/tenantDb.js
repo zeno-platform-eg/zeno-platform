@@ -28,6 +28,8 @@ const providers = require('./dbProviders');
 const tenantSchema = require('./tenantSchema');
 const router = require('../db/router');
 const tableScope = require('../db/table-scope');
+const supabase = require('./supabaseConnect');
+const config = require('../config');
 
 const encrypt = secrets.encrypt;
 const decrypt = secrets.decrypt;
@@ -88,7 +90,10 @@ function state(tenantId) {
       schema_version: 0,
       where: 'shared',
       key_set: false,
-      conn_set: false
+      conn_set: false,
+      oauth_configured: supabase.appStatus().configured,
+      oauth_connected: false,
+      oauth_projects: null
     };
   }
   return {
@@ -106,6 +111,15 @@ function state(tenantId) {
     attached_at: found.attached_at || null,
     copy_report: parseJson(found.copy_report),
     last_test: parseJson(found.last_test),
+    // The one-click path: whether the platform's OAuth app is set up, whether
+    // this tenant arrived through it, and the projects still waiting for a pick.
+    oauth_configured: supabase.appStatus().configured,
+    oauth_connected: secrets.isSet(found.oauth_refresh_cipher),
+    oauth_expires_at: found.oauth_expires_at || null,
+    supabase_ref: found.supabase_ref || null,
+    supabase_org: found.supabase_org || null,
+    supabase_region: found.supabase_region || null,
+    oauth_projects: parseJson(found.oauth_projects),
     where: found.status === 'attached' ? 'own' : 'shared'
   };
 }
@@ -584,6 +598,260 @@ async function testConnection({ tenantId, actor = null, req = null }) {
   return result;
 }
 
+// ── The one-click connect: Supabase's OAuth, then the same attach ────────
+//
+// The manual path above needs three values the Founder has to find and paste.
+// This path derives the same three values from a grant he gives once:
+//
+//   press «ربط Supabase» → Supabase asks him to approve ZENO → he picks the
+//   project he made for this client → we read that project's key, create our
+//   own role inside it, build the connection string, and run attach() exactly
+//   as the manual path does.
+//
+// What protects the callback is the state row: one row per attempt, single use,
+// ten minutes old at most, and bound to the tenant and the person (and the
+// session) that started it. A callback carrying somebody else's state is
+// refused outright — never redirected into the right tenant.
+
+const OAUTH_STATE_MINUTES = 10;
+
+function oauthRedirectUri() {
+  return `${String(config.publicBaseUrl || '').replace(/\/+$/, '')}/control/supabase/callback`;
+}
+
+/**
+ * «ربط Supabase»: make the state, remember it, and send him to Supabase.
+ *
+ * Nothing about the tenant changes here. The row records who asked, for whom,
+ * from which session, and with which PKCE verifier, so the callback can prove
+ * it is the same attempt coming back.
+ */
+function startOAuth({ tenantId, actor = null, sessionId = null, req = null }) {
+  const appNow = supabase.app();
+  if (!appNow) {
+    return {
+      ok: false,
+      reason: 'تطبيق Supabase OAuth مش متظبط في إعدادات المنصة — الزق معرّف التطبيق وسره هناك مرة واحدة'
+    };
+  }
+  const tenant = db.get('SELECT id, name FROM tenants WHERE id = ?', [tenantId]);
+  if (!tenant) return { ok: false, reason: 'العميل مش موجود' };
+
+  const now = new Date();
+  const state = security.randomToken(32);
+  const { verifier, challenge } = supabase.pkce();
+  const expiresAt = new Date(now.getTime() + OAUTH_STATE_MINUTES * 60 * 1000).toISOString();
+  const redirectUri = oauthRedirectUri();
+
+  db.run(
+    `INSERT INTO supabase_oauth_states (state, tenant_id, user_id, session_id, code_verifier, redirect_uri, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [state, tenantId, actor ? actor.id : null, sessionId, verifier, redirectUri, now.toISOString(), expiresAt]
+  );
+  audit.log(req, {
+    action: 'tenant.db.oauth_started',
+    entityType: 'tenant_database',
+    entityId: tenantId,
+    tenantId,
+    meta: { expires_at: expiresAt }
+  });
+
+  return {
+    ok: true,
+    url: supabase.authorizeUrl({ clientId: appNow.clientId, redirectUri, state, codeChallenge: challenge }),
+    expires_at: expiresAt
+  };
+}
+
+/** A token that is still good, refreshed when it is not. */
+async function accessTokenFor({ tenantId, fetchImpl = null }) {
+  const found = row(tenantId);
+  if (!found) return { ok: false, reason: 'مفيش مشروع مربوط للعميل ده' };
+  const access = decrypt(found.oauth_access_cipher);
+  const refresh = decrypt(found.oauth_refresh_cipher);
+  const expiresAt = found.oauth_expires_at ? new Date(found.oauth_expires_at).getTime() : 0;
+  const soon = Date.now() + 60 * 1000;
+  if (access && expiresAt > soon) return { ok: true, accessToken: access };
+  if (!refresh) return { ok: false, reason: 'التصريح انتهى — ابدأ الربط من جديد' };
+  const refreshed = await supabase.refreshAccess({ refreshToken: refresh, fetchImpl });
+  if (!refreshed.ok) return { ok: false, reason: refreshed.reason };
+  const now = new Date();
+  db.run(
+    `UPDATE tenant_databases
+        SET oauth_access_cipher = ?, oauth_refresh_cipher = ?, oauth_expires_at = ?, updated_at = ?
+      WHERE tenant_id = ?`,
+    [
+      encrypt(refreshed.accessToken),
+      encrypt(refreshed.refreshToken || refresh),
+      new Date(now.getTime() + refreshed.expiresIn * 1000).toISOString(),
+      now.toISOString(),
+      tenantId
+    ]
+  );
+  return { ok: true, accessToken: refreshed.accessToken };
+}
+
+/**
+ * The callback: prove the state, trade the code, and pick up the projects.
+ *
+ * Every refusal names what was wrong, in the voice the rest of this screen
+ * uses, and leaves the tenant exactly where he was.
+ */
+async function finishOAuth({ state, code = null, error = null, actor = null, sessionId = null, req = null, fetchImpl = null }) {
+  const cleanState = String(state || '').trim();
+  if (!cleanState) return { ok: false, reason: 'الطلب وصل من Supabase بدون حالة ربط — ابدأ الربط من صفحة العميل' };
+
+  const found = db.get('SELECT * FROM supabase_oauth_states WHERE state = ?', [cleanState]);
+  if (!found) return { ok: false, reason: 'حالة الربط دي مش معروفة — ابدأ الربط من صفحة العميل' };
+
+  const now = new Date().toISOString();
+  if (found.used_at) {
+    return { ok: false, tenant_id: found.tenant_id, reason: 'حالة الربط دي استُخدمت قبل كده — ابدأ الربط من جديد' };
+  }
+  if (String(found.expires_at) <= now) {
+    return { ok: false, tenant_id: found.tenant_id, reason: 'حالة الربط انتهت صلاحيتها — ابدأ الربط من جديد' };
+  }
+  if (!actor || !found.user_id || String(actor.id) !== String(found.user_id)) {
+    return { ok: false, tenant_id: null, reason: 'اللي رجع من Supabase مش اللي بدأ الربط — مرفوض' };
+  }
+  if (found.session_id && String(found.session_id) !== String(sessionId || '')) {
+    return { ok: false, tenant_id: null, reason: 'الرجوع من Supabase جاء على جلسة تانية غير اللي بدأت الربط — مرفوض' };
+  }
+
+  // Single use, claimed before anything else happens with it.
+  db.run('UPDATE supabase_oauth_states SET used_at = ?, used_session = ? WHERE state = ? AND used_at IS NULL', [
+    now,
+    sessionId,
+    cleanState
+  ]);
+  const claimed = db.get('SELECT used_at, used_session FROM supabase_oauth_states WHERE state = ?', [cleanState]);
+  if (!claimed || claimed.used_at !== now || String(claimed.used_session || '') !== String(sessionId || '')) {
+    return { ok: false, tenant_id: found.tenant_id, reason: 'حالة الربط دي اتستخدمت للتوّ — مرفوض' };
+  }
+
+  if (error) {
+    const reason = String(error) === 'access_denied' ? 'إنت رفضت الوصول للتطبيق على Supabase' : 'Supabase رجّع خطأ أثناء الربط';
+    db.run('UPDATE supabase_oauth_states SET failed_reason = ? WHERE state = ?', [String(error).slice(0, 120), cleanState]);
+    audit.log(req, { action: 'tenant.db.oauth_refused', entityType: 'tenant_database', entityId: found.tenant_id, tenantId: found.tenant_id, meta: { error: String(error).slice(0, 120) } });
+    return { ok: false, tenant_id: found.tenant_id, reason };
+  }
+  if (!code) return { ok: false, tenant_id: found.tenant_id, reason: 'Supabase رجّع من غير كود تصريح — ابدأ الربط من جديد' };
+
+  const exchanged = await supabase.exchangeCode({
+    code,
+    codeVerifier: found.code_verifier,
+    redirectUri: found.redirect_uri,
+    fetchImpl
+  });
+  if (!exchanged.ok) {
+    db.run('UPDATE supabase_oauth_states SET failed_reason = ? WHERE state = ?', [exchanged.reason.slice(0, 200), cleanState]);
+    audit.log(req, { action: 'tenant.db.oauth_token_failed', entityType: 'tenant_database', entityId: found.tenant_id, tenantId: found.tenant_id, meta: { reason: exchanged.reason } });
+    return { ok: false, tenant_id: found.tenant_id, reason: exchanged.reason };
+  }
+
+  ensureRow(found.tenant_id, now);
+  db.run(
+    `UPDATE tenant_databases
+        SET oauth_access_cipher = ?, oauth_refresh_cipher = ?, oauth_expires_at = ?, oauth_scope = ?, updated_at = ?
+      WHERE tenant_id = ?`,
+    [
+      encrypt(exchanged.accessToken),
+      exchanged.refreshToken ? encrypt(exchanged.refreshToken) : null,
+      new Date(Date.now() + exchanged.expiresIn * 1000).toISOString(),
+      exchanged.scope || null,
+      now,
+      found.tenant_id
+    ]
+  );
+  audit.log(req, { action: 'tenant.db.oauth_authorized', entityType: 'tenant_database', entityId: found.tenant_id, tenantId: found.tenant_id });
+
+  const listed = await supabase.listProjects(exchanged.accessToken, fetchImpl);
+  if (!listed.ok) return { ok: false, tenant_id: found.tenant_id, reason: listed.reason };
+  const projects = listed.projects.filter((project) => project.ref);
+  if (!projects.length) {
+    return {
+      ok: false,
+      tenant_id: found.tenant_id,
+      reason: 'التطبيق مش شايف أي مشروع — اتأكد إنك اخترت مشروع العميل في شاشة الموافقة'
+    };
+  }
+  if (projects.length === 1) {
+    const done = await completeOAuthProject({
+      tenantId: found.tenant_id,
+      ref: projects[0].ref,
+      actor,
+      req,
+      fetchImpl,
+      project: projects[0]
+    });
+    return { ...done, tenant_id: found.tenant_id, needs_choice: false };
+  }
+
+  db.run('UPDATE tenant_databases SET oauth_projects = ?, updated_at = ? WHERE tenant_id = ?', [
+    JSON.stringify(projects.map((project) => ({ ref: project.ref, name: project.name, region: project.region, org: project.organization_slug }))),
+    now,
+    found.tenant_id
+  ]);
+  return {
+    ok: true,
+    tenant_id: found.tenant_id,
+    needs_choice: true,
+    projects: projects.map((project) => ({ ref: project.ref, name: project.name, region: project.region, org: project.organization_slug }))
+  };
+}
+
+/**
+ * «أكمل الربط»: derive the project's values, then run the same attach.
+ *
+ * The three values the manual path asks a person to paste are read from the
+ * project instead: its URL from its ref, its service key from its keys, and a
+ * connection string for a role ZENO creates inside it. Then attach() verifies,
+ * provisions, copies, counts and switches — the identical sequence.
+ */
+async function completeOAuthProject({ tenantId, ref, actor = null, req = null, fetchImpl = null, project = null }) {
+  const found = row(tenantId);
+  if (!found) return { ok: false, reason: 'مفيش صف قاعدة بيانات للعميل ده' };
+  if (!String(ref || '').trim()) return { ok: false, reason: 'اختار مشروع الأول' };
+
+  const token = await accessTokenFor({ tenantId, fetchImpl });
+  if (!token.ok) return { ok: false, reason: token.reason };
+
+  const facts = project ? { ok: true, project } : await supabase.getProject(ref, token.accessToken, fetchImpl);
+  if (!facts.ok) return { ok: false, reason: facts.reason };
+
+  const keys = await supabase.projectKeys(ref, token.accessToken, fetchImpl);
+  if (!keys.ok) return { ok: false, reason: keys.reason };
+
+  const password = supabase.runtimePassword();
+  const role = await supabase.ensureRuntimeRole({ ref, accessToken: token.accessToken, password, fetchImpl });
+  if (!role.ok) return { ok: false, reason: role.reason };
+
+  const projectUrl = supabase.projectUrlFor(ref);
+  const connectionString = supabase.connectionStringFor({ ref, project: facts.project, password });
+  const saved = saveCredentials({ tenantId, projectUrl, serviceKey: keys.serviceKey, connectionString, provider: 'supabase', actor, req });
+  if (!saved.ok) return { ok: false, reason: saved.reason };
+
+  db.run('UPDATE tenant_databases SET supabase_ref = ?, supabase_org = ?, supabase_region = ?, oauth_projects = NULL, updated_at = ? WHERE tenant_id = ?', [
+    ref,
+    facts.project.organization_slug || null,
+    facts.project.region || null,
+    new Date().toISOString(),
+    tenantId
+  ]);
+  audit.log(req, { action: 'tenant.db.oauth_connected', entityType: 'tenant_database', entityId: tenantId, tenantId, meta: { ref } });
+
+  const attached = await attach({ tenantId, actor, req });
+  return {
+    ok: attached.ok === true,
+    attached: attached.attached === true,
+    ref,
+    failed: attached.failed || null,
+    reason: attached.reason || null,
+    report: attached.report || null,
+    steps: attached.steps || null
+  };
+}
+
 module.exports = {
   state,
   saveCredentials,
@@ -596,5 +864,9 @@ module.exports = {
   encrypt,
   decrypt,
   merchantTables,
+  startOAuth,
+  finishOAuth,
+  completeOAuthProject,
+  oauthRedirectUri,
   randomId: () => security.randomId('tdb')
 };

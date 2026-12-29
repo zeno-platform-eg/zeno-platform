@@ -902,6 +902,120 @@ router.post('/tenants/:id/database/test', async (req, res, next) => {
   }
 });
 
+// ── The one-click connect: Supabase's OAuth, then the same attach ──────────
+//
+// «ربط Supabase» sends him to Supabase. Supabase sends him back to the callback
+// below with a code and the state we made for this attempt. The state row is
+// what says which tenant the attempt belongs to, so the callback carries no
+// tenant id and cannot be pointed at one.
+router.post('/tenants/:id/database/oauth/start', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () =>
+      api.post(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/database/oauth/start`, {})
+    );
+    if (!result) return;
+    if (result.status >= 400 || !result.body || !result.body.url) {
+      http.setFlash(res, {
+        type: 'error',
+        message: (result.body && result.body.error && result.body.error.message_ar) || bi(req.locale, 'الربط مش جاهز', 'The connect is not ready')
+      });
+      return res.redirect(303, `/control/tenants/${req.params.id}#database`);
+    }
+    // Off to Supabase's own consent screen. Nothing has changed on the tenant.
+    return res.redirect(302, result.body.url);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/supabase/callback', async (req, res, next) => {
+  try {
+    // Only what arrived is sent: an `error` key present but empty would be
+    // read as Supabase having refused, and the endpoint's own shape says these
+    // are strings.
+    const payload = { state: String(req.query.state || ''), code: String(req.query.code || '') };
+    if (req.query.error) payload.error = String(req.query.error);
+    const result = await callPage(req, res, () => api.post(req, '/api/v1/database/oauth/finish', payload));
+    if (!result) return;
+    const body = result.body || {};
+    const tenantId = body.tenant_id || null;
+    const where = tenantId ? `/control/tenants/${tenantId}#database` : '/control/tenants';
+
+    if (result.status >= 400) {
+      http.setFlash(res, {
+        type: 'error',
+        message: (result.body.error && result.body.error.message_ar) || bi(req.locale, 'الربط فشل', 'The connect failed')
+      });
+      return res.redirect(303, where);
+    }
+    if (body.ok === false) {
+      http.setFlash(res, { type: 'error', message: body.reason || bi(req.locale, 'الربط فشل', 'The connect failed') });
+      return res.redirect(303, where);
+    }
+    if (body.needs_choice) {
+      http.setFlash(res, {
+        type: 'ok',
+        message: bi(
+          req.locale,
+          `التطبيق شايف ${body.projects ? body.projects.length : 0} مشروع. اختار المشروع اللي عملته للعميل ده.`,
+          `The app can reach ${body.projects ? body.projects.length : 0} projects. Pick the one you made for this client.`
+        )
+      });
+      return res.redirect(303, where);
+    }
+    http.setFlash(res, {
+      type: 'ok',
+      message: bi(
+        req.locale,
+        `اتربط المشروع واتنقلت بيانات العميل: ${(body.report && body.report.copied) || 0} صف.`, 
+        `The project is connected and his rows moved: ${(body.report && body.report.copied) || 0} rows.`
+      )
+    });
+    res.redirect(303, where);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/tenants/:id/database/oauth/project', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () =>
+      api.post(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/database/oauth/project`, {
+        ref: String(req.body.ref || '')
+      })
+    );
+    if (!result) return;
+    const body = result.body || {};
+    if (result.status >= 400) {
+      http.setFlash(res, {
+        type: 'error',
+        message: (result.body.error && result.body.error.message_ar) || bi(req.locale, 'الربط فشل', 'The connect failed')
+      });
+    } else if (body.ok && body.attached) {
+      http.setFlash(res, {
+        type: 'ok',
+        message: bi(
+          req.locale,
+          `اتربط المشروع واتنقلت بيانات العميل: ${(body.report && body.report.copied) || 0} صف في ${(body.report && body.report.tables ? body.report.tables.length : 0)} جدول.`,
+          `The project is connected and his rows moved: ${(body.report && body.report.copied) || 0} rows across ${(body.report && body.report.tables ? body.report.tables.length : 0)} tables.`
+        )
+      });
+    } else {
+      http.setFlash(res, {
+        type: 'error',
+        message: bi(
+          req.locale,
+          `وقفنا عند: ${body.failed === 'verify' ? 'التحقق من المشروع' : body.failed === 'schema' ? 'إنشاء الجداول' : 'نقل البيانات'} — ${body.reason || ''}. العميل لسه على قاعدة المنصة.`,
+          `Stopped at: ${body.failed === 'verify' ? 'verifying the project' : body.failed === 'schema' ? 'creating the schema' : 'copying the rows'} — ${body.reason || ''}. The tenant is still on the platform database.`
+        )
+      });
+    }
+    res.redirect(303, `/control/tenants/${req.params.id}#database`);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/tenants/:id/reset-password', async (req, res, next) => {
   try {
     const result = await callPage(req, res, () =>
@@ -1019,8 +1133,37 @@ router.get('/settings', async (req, res, next) => {
   try {
     const result = await callPage(req, res, () => api.get(req, '/api/v1/settings'));
     if (!result) return;
+    const app = await api.get(req, '/api/v1/control/supabase-app');
     const ctx = await page.ctxFor(req);
-    res.type('html').send(views.settingsPage(ctx, { settings: result.body.settings }));
+    res.type('html').send(
+      views.settingsPage(ctx, {
+        settings: result.body.settings,
+        supabaseApp: app.status === 200 ? app.body : null,
+        redirectUri: require('../services/tenantDb').oauthRedirectUri()
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/settings/supabase-app', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () =>
+      api.post(req, '/api/v1/control/supabase-app', {
+        client_id: String(req.body.client_id || '').trim(),
+        client_secret: String(req.body.client_secret || '').trim()
+      })
+    );
+    if (!result) return;
+    http.setFlash(res, {
+      type: result.status < 400 ? 'ok' : 'error',
+      message:
+        result.status < 400
+          ? bi(req.locale, 'اتحفظ معرّف التطبيق وسره، والسر متخزن مشفر.', "The app's id and secret are saved, and the secret is stored encrypted.")
+          : (result.body.error && result.body.error.message_ar) || bi(req.locale, 'تعذر الحفظ', 'It could not be saved')
+    });
+    res.redirect(303, '/control/settings');
   } catch (err) {
     next(err);
   }

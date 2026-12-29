@@ -22,6 +22,7 @@ const registration = require('../services/registration');
 const tenantsService = require('../services/tenants');
 const controlMoney = require('../services/controlMoney');
 const tenantDb = require('../services/tenantDb');
+const supabaseConnect = require('../services/supabaseConnect');
 const subscriptions = require('../services/subscriptions');
 const notifications = require('../services/notifications');
 const tokens = require('../services/tokens');
@@ -867,6 +868,112 @@ def({
   handler: async (ctx) => ({
     status: 200,
     body: await tenantDb.testConnection({ tenantId: ctx.params.id, actor: ctx.user, req: ctx.req })
+  })
+});
+
+// ── The one-click connect ─────────────────────────────────────────────────
+// The manual endpoints above stay exactly as they are. These four are the
+// OAuth path beside them: the platform's app credentials, the button that
+// starts a flow, the callback that finishes it, and the pick of a project when
+// the grant reaches more than one.
+
+def({
+  method: 'GET',
+  path: '/control/supabase-app',
+  tags: ['control'],
+  summary: "ZENO's own Supabase OAuth app: whether it is set, never its secret",
+  auth: 'platform',
+  permission: 'control.settings.manage',
+  handler: () => ({ status: 200, body: supabaseConnect.appStatus() })
+});
+
+def({
+  method: 'POST',
+  path: '/control/supabase-app',
+  tags: ['control'],
+  summary: "Save ZENO's Supabase OAuth client id and secret once, encrypted",
+  auth: 'platform',
+  permission: 'control.settings.manage',
+  csrf: true,
+  body: { client_id: 'string', client_secret: 'string' },
+  handler: (ctx) => {
+    const result = supabaseConnect.saveApp({
+      clientId: ctx.body.client_id,
+      clientSecret: ctx.body.client_secret,
+      actorId: ctx.user ? ctx.user.id : null
+    });
+    if (!result.ok) throw new ApiError(422, 'invalid_app', result.reason, result.reason);
+    audit.log(ctx.req, { action: 'platform.supabase_app_saved', entityType: 'platform_setting', entityId: 'supabase.oauth_app' });
+    return { status: 200, body: { ok: true, replaced: result.replaced, status: supabaseConnect.appStatus() } };
+  }
+});
+
+def({
+  method: 'POST',
+  path: '/tenants/:id/database/oauth/start',
+  tags: ['tenants'],
+  summary: 'Start the Supabase OAuth connect for a tenant and return the authorize URL',
+  auth: 'platform',
+  permission: 'control.tenants.manage',
+  csrf: true,
+  handler: (ctx) => {
+    const result = tenantDb.startOAuth({
+      tenantId: ctx.params.id,
+      actor: ctx.user,
+      sessionId: ctx.session ? ctx.session.id : null,
+      req: ctx.req
+    });
+    if (!result.ok) throw new ApiError(409, 'oauth_not_ready', result.reason, result.reason);
+    return { status: 200, body: { url: result.url, expires_at: result.expires_at } };
+  }
+});
+
+/**
+ * Where Supabase sends him back.
+ *
+ * The tenant is not in the URL: the state row decides which tenant the attempt
+ * belongs to, and a state that belongs to another tenant or another person is
+ * refused rather than redirected into the right one.
+ */
+def({
+  method: 'POST',
+  path: '/database/oauth/finish',
+  tags: ['tenants'],
+  summary: 'Finish a Supabase OAuth connect: prove the state, trade the code, pick up the project',
+  auth: 'platform',
+  permission: 'control.tenants.manage',
+  csrf: false,
+  body: { state: 'string', code: 'string', error: 'string' },
+  handler: async (ctx) => ({
+    status: 200,
+    body: await tenantDb.finishOAuth({
+      state: ctx.body.state,
+      code: ctx.body.code,
+      error: ctx.body.error || null,
+      actor: ctx.user,
+      sessionId: ctx.session ? ctx.session.id : null,
+      req: ctx.req
+    })
+  })
+});
+
+def({
+  method: 'POST',
+  path: '/tenants/:id/database/oauth/project',
+  tags: ['tenants'],
+  summary: "Attach the project he picked: read its key, create ZENO's role, then verify, copy and switch",
+  auth: 'platform',
+  permission: 'control.tenants.manage',
+  csrf: true,
+  body: { ref: 'string' },
+  handler: async (ctx) => ({
+    status: 200,
+    body: await tenantDb.completeOAuthProject({
+      tenantId: ctx.params.id,
+      ref: ctx.body.ref,
+      actor: ctx.user,
+      req: ctx.req
+    })
   })
 });
 

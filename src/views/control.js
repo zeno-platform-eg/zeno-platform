@@ -871,6 +871,71 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
         ${(test.steps || []).map((step) => `<div>${esc(`${step.ok ? '✓' : '✕'} ${step.detail}`)}</div>`).join('')}
       </div>`
     : '';
+  /**
+   * The one-click path, beside the manual one.
+   *
+   * The manual form below is untouched: it is still the only path that works
+   * before ZENO's OAuth app exists, and the one to reach for when a client
+   * hands over a key directly. This block is the press: approve on Supabase,
+   * pick the project, and the platform derives everything else itself.
+   */
+  const oauthProjects = Array.isArray(dbRow.oauth_projects) ? dbRow.oauth_projects : [];
+  const oauthBlock = attached
+    ? ''
+    : `<div class="panel tenant-card" id="supabase-oauth">
+    <div class="panel-head"><h3>${esc(bi(locale, 'ربط بضغطة من Supabase', 'One press, from Supabase'))}</h3>
+      <span class="badge ${dbRow.oauth_connected ? 'badge-ok' : 'badge-muted'}">${esc(
+        dbRow.oauth_connected ? bi(locale, 'مصرّح', 'Authorised') : bi(locale, 'مش مصرّح', 'Not authorised')
+      )}</span></div>
+    ${
+      dbRow.oauth_configured
+        ? `<p class="muted">${esc(
+            bi(
+              locale,
+              'إنت بتوافق على Supabase مرة واحدة، وتختار المشروع اللي عملته للعميل ده. النظام بعدها بيقرا مفتاح المشروع، ويعمل دور خاص بيه جواه، وينقل البيانات — من غير ما تنسخ رابط ولا مفتاح ولا سلسلة اتصال.',
+              'You approve once on Supabase and pick the project you made for this client. The platform then reads the project key, creates its own role inside it and moves the data — with no URL, key or connection string to copy.'
+            )
+          )}</p>
+          <form method="post" action="${dbUrl}/database/oauth/start" class="form-actions">
+            ${csrfInput(ctx.csrf)}
+            <button class="btn btn-primary" type="submit">${esc(bi(locale, 'ربط Supabase', 'Connect Supabase'))}</button>
+          </form>`
+        : `<p class="muted">${esc(
+            bi(
+              locale,
+              'تطبيق Supabase OAuth لسه مش متظبط. زوّد معرّفه وسره مرة واحدة في الإعدادات، وبعدها الزرار ده بيشتغل.',
+              'The Supabase OAuth app is not set up yet. Add its id and secret once in settings, and this button starts working.'
+            )
+          )}</p>
+          <p><a class="btn btn-secondary btn-sm" href="/control/settings#supabase-app">${esc(
+            bi(locale, 'إعدادات تطبيق Supabase', 'The Supabase app settings')
+          )}</a></p>`
+    }
+    ${
+      oauthProjects.length
+        ? `<form method="post" action="${dbUrl}/database/oauth/project" class="form-grid">
+            ${csrfInput(ctx.csrf)}
+            ${field({
+              name: 'ref',
+              label: bi(locale, 'المشروع اللي اخترته على Supabase', 'The project you picked on Supabase'),
+              type: 'select',
+              value: '',
+              options: oauthProjects.map((project) => ({
+                value: project.ref,
+                label: `${project.name || project.ref} — ${project.ref}`
+              })),
+              hint: bi(locale, 'الربط بيكمل على المشروع ده وحده.', 'The connect finishes on this project only.'),
+              locale
+            })}
+            <div class="form-actions span-2"><button class="btn btn-primary" type="submit">${esc(
+              bi(locale, 'أكمل الربط وانقل البيانات', 'Finish the connect and move the data')
+            )}</button></div>
+          </form>`
+        : ''
+    }
+    ${dbRow.supabase_ref ? `<div class="detail"><span>${esc(bi(locale, 'المشروع من Supabase', 'The Supabase project'))}</span><code class="mono" dir="ltr">${esc(dbRow.supabase_ref)}</code></div>` : ''}
+  </div>`;
+
   const dbCard = `<div class="panel" id="database">
     <div class="panel-head"><h2>${esc(bi(locale, 'قاعدة بيانات العميل', "The tenant's database"))}</h2>
       <span class="badge ${stateMeta.tone}">${esc(locale === 'en' ? stateMeta.en : stateMeta.ar)}</span></div>
@@ -881,6 +946,7 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
         'This is your tool, not the client’s screen: he never opens Supabase and never holds a key. You create the project with his email, paste its address and keys here once, and the button moves his data onto it.'
       )
     )}</p>
+    ${oauthBlock}
     <div class="detail"><span>${esc(bi(locale, 'المشروع', 'Project'))}</span>
       <code class="url-line mono" dir="ltr">${esc(dbRow.project_url || '—')}</code>
       ${dbRow.project_url ? `<button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(dbRow.project_url)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button>` : ''}
@@ -1202,9 +1268,39 @@ function planDetail(ctx, { plan, features, catalog }) {
   return page(ctx, { title: `${bi(locale, 'حدود الباقة', 'Plan limits')} · ${plan.code}`, active: 'plans', body });
 }
 
-function settingsPage(ctx, { settings, errors = {} }) {
+function settingsPage(ctx, { settings, errors = {}, supabaseApp = null, redirectUri = '' }) {
   const locale = ctx.locale;
   const val = (key, fallback = '') => (settings[key] === undefined || settings[key] === null ? fallback : settings[key]);
+  const app = supabaseApp || {};
+  const appPanel = `<form method="post" action="/control/settings/supabase-app" class="panel" id="supabase-app">
+    ${csrfInput(ctx.csrf)}
+    <div class="panel-head"><h2>${esc(bi(locale, 'تطبيق Supabase OAuth', 'The Supabase OAuth app'))}</h2>
+      <span class="badge ${app.configured ? 'badge-ok' : 'badge-muted'}">${esc(
+        app.configured ? bi(locale, 'متظبط', 'Set') : bi(locale, 'مش متظبط', 'Not set')
+      )}</span></div>
+    <p class="muted">${esc(
+      bi(
+        locale,
+        'ده تطبيق ZENO نفسه على Supabase، وبيتعمل مرة واحدة من حسابك: Organization Settings ← OAuth Apps ← Publish OAuth app، والـ redirect URI بالظبط زي اللي تحت. بعد كده الزق المعرّف والسر هنا — السر بيتخزن مشفر ومش بيتعرض تاني.',
+        'This is ZENO’s own app on Supabase, created once from your account: Organization Settings → OAuth Apps → Publish OAuth app, with the redirect URI exactly as below. Then paste the id and secret here — the secret is stored encrypted and never shown again.'
+      )
+    )}</p>
+    ${redirectUri ? `<div class="detail"><span>${esc(bi(locale, 'عنوان الرجوع المسجّل على Supabase', 'The callback registered on Supabase'))}</span><code class="url-line mono" dir="ltr">${esc(redirectUri)}</code><button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(redirectUri)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button></div>` : ''}
+    <div class="form-grid">
+      ${field({ name: 'client_id', label: bi(locale, 'معرّف التطبيق (Client ID)', 'Client ID'), value: app.client_id || '', locale })}
+      ${field({
+        name: 'client_secret',
+        label: bi(locale, 'سر التطبيق (Client Secret)', 'Client Secret'),
+        type: 'password',
+        value: '',
+        hint: app.secret_set
+          ? bi(locale, 'محفوظ مشفرًا — سيب الحقل فاضي لو مش عايز تغيّره', 'Saved encrypted — leave it empty to keep it')
+          : bi(locale, 'يُخزَّن مشفرًا ومش بيتعرض تاني', 'Stored encrypted and never shown again'),
+        locale
+      })}
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(t(locale, 'btn.save'))}</button></div>
+  </form>`;
   const body = `<form method="post" action="/control/settings" class="panel">
     ${csrfInput(ctx.csrf)}
     <div class="panel-head"><h2>${esc(bi(locale, 'هوية المنصة', 'Platform identity'))}</h2><span class="muted">${esc(bi(locale, 'التغيير هنا لا يمس هوية أي عميل.', "Changes here never touch a customer's branding."))}</span></div>
@@ -1284,7 +1380,8 @@ function settingsPage(ctx, { settings, errors = {} }) {
       ${field({ name: 'currency_primary', label: bi(locale, 'العملة الأساسية', 'Primary currency'), value: val('currency.primary'), locale })}
     </div>
     <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(t(locale, 'btn.save'))}</button></div>
-  </form>`;
+  </form>
+  ${appPanel}`;
   return page(ctx, { title: t(locale, 'nav.settings'), active: 'settings', body });
 }
 

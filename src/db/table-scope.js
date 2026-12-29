@@ -39,7 +39,11 @@ const PLATFORM = [
   //   tenant_members and permissions, both platform tables, and are loaded once
   //   for the whole request in core/rbac.js. Splitting it per merchant would
   //   mean one round trip per tenant database on every request.
-  'tenant_notices', 'client_registrations', 'member_permissions'
+  'tenant_notices', 'client_registrations', 'member_permissions',
+  // The OAuth connect's state rows: they belong to the platform's attempt to
+  // link a tenant, carry the Founder's user id and session, and are read by
+  // Control's callback before any merchant database is involved.
+  'supabase_oauth_states'
 ];
 
 const TENANT = [

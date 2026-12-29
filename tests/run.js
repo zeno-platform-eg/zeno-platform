@@ -5081,6 +5081,342 @@ async function main() {
     assert(audit.length > 0, 'the verification is not in the audit log');
   });
 
+  // ── The one-click connect: Supabase's OAuth, end to end ────────────────
+  //
+  // Supabase's authorize and token endpoints and its Management API are
+  // answered by a stub that behaves the way the real ones do; the project the
+  // grant reaches is a real PostgreSQL database on this machine, so the schema
+  // creation, the row copy and the count-back are the same code the live
+  // platform runs. What cannot be proven here is the consent screen itself and
+  // Supabase's own project list: those need his account and his app.
+  suite('One press on Supabase');
+
+  const supabaseConnect = require('../src/services/supabaseConnect');
+  const { Client } = require('pg');
+  const projectDatabase = 'zeno_oauth_project';
+  const testDbUrl = new URL(TEST_DATABASE_URL);
+
+  const projectAdmin = new Client({ connectionString: TEST_DATABASE_URL, ssl: false });
+  await projectAdmin.connect();
+  const existingProjectDb = await projectAdmin.query('SELECT 1 FROM pg_database WHERE datname = $1', [projectDatabase]);
+  if (!existingProjectDb.rowCount) await projectAdmin.query(`CREATE DATABASE ${projectDatabase}`);
+  await projectAdmin.end();
+
+  const projectUrl = new URL(TEST_DATABASE_URL);
+  projectUrl.pathname = `/${projectDatabase}`;
+
+  // The stub: the authorize side is never called (we only build its URL), the
+  // token side trades a code, and the Management API answers with one project
+  // whose database is the real one above.
+  const managementSeen = [];
+  const supabaseStub = http.createServer(async (req, res) => {
+    managementSeen.push(`${req.method} ${req.url}`);
+    const send = (code, body) => {
+      res.writeHead(code, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (req.method === 'POST' && req.url === '/v1/oauth/token') {
+      let raw = '';
+      for await (const chunk of req) raw += chunk;
+      const form = new URLSearchParams(raw);
+      if (!req.headers.authorization || !req.headers.authorization.startsWith('Basic ')) {
+        return send(401, { error: 'invalid_client' });
+      }
+      if (form.get('grant_type') !== 'authorization_code') return send(400, { error: 'unsupported_grant_type' });
+      if (!form.get('code_verifier')) return send(400, { error: 'invalid_request', error_description: 'PKCE verifier missing' });
+      return send(200, {
+        access_token: 'stub-access-token',
+        refresh_token: 'stub-refresh-token',
+        expires_in: 3600,
+        token_type: 'bearer',
+        scope: 'projects:read projects:write database:read database:write organizations:read secrets:read'
+      });
+    }
+    if (req.method === 'GET' && req.url === '/v1/projects') {
+      return send(200, [
+        {
+          ref: 'stubprojectref00001',
+          name: 'نور',
+          region: 'eu-west-1',
+          organization_slug: 'zeno',
+          status: 'ACTIVE_HEALTHY',
+          database: { host: projectUrl.hostname, port: Number(projectUrl.port || 5432), db_name: projectDatabase }
+        }
+      ]);
+    }
+    if (req.method === 'GET' && /^\/v1\/projects\/[^/]+\/api-keys/.test(req.url)) {
+      return send(200, [
+        { name: 'anon', api_key: 'stub-anon-key' },
+        { name: 'service_role', api_key: 'stub-service-role-key-0123456789' }
+      ]);
+    }
+    if (req.method === 'POST' && /^\/v1\/projects\/[^/]+\/database\/query$/.test(req.url)) {
+      let raw = '';
+      for await (const chunk of req) raw += chunk;
+      const body = JSON.parse(raw || '{}');
+      const runner = new Client({ connectionString: projectUrl.toString(), ssl: false });
+      try {
+        await runner.connect();
+        await runner.query(body.query || '');
+        return send(200, { ok: true });
+      } catch (err) {
+        return send(400, { message: err.message });
+      } finally {
+        try {
+          await runner.end();
+        } catch (err) {
+          /* the answer is what matters */
+        }
+      }
+    }
+    if (req.method === 'GET' && req.url.startsWith('/rest/v1')) {
+      res.writeHead(req.headers.apikey ? 200 : 401, { 'content-type': 'application/json' });
+      return res.end('{}');
+    }
+    return send(404, { message: 'not found' });
+  });
+  await new Promise((resolve) => supabaseStub.listen(0, '127.0.0.1', resolve));
+  const stubOrigin = `http://127.0.0.1:${supabaseStub.address().port}`;
+  process.env.SUPABASE_OAUTH_API_BASE = stubOrigin;
+  process.env.SUPABASE_PROJECT_URL_TEMPLATE = stubOrigin;
+
+  const OAUTH_ACTOR = { id: 'usr_founder_test' };
+  const OAUTH_SESSION = 'sess_oauth_test_1';
+
+  await test('the app credentials are stored encrypted and the secret is never returned', async () => {
+    const saved = supabaseConnect.saveApp({
+      clientId: 'zeno-oauth-client-id',
+      clientSecret: 'zeno-oauth-client-secret-0123456789',
+      actorId: OAUTH_ACTOR.id
+    });
+    equal(saved.ok, true);
+    const raw = db.get("SELECT value FROM platform_settings WHERE key = 'supabase.oauth_app'");
+    assert(raw && !raw.value.includes('zeno-oauth-client-secret-0123456789'), 'the secret was stored in the clear');
+    const status = supabaseConnect.appStatus();
+    equal(status.configured, true);
+    equal(status.client_id, 'zeno-oauth-client-id');
+    assert(!JSON.stringify(status).includes('zeno-oauth-client-secret'), 'the status leaks the secret');
+    equal(tenantDb.state(tenantAId).oauth_configured, true);
+  });
+
+  await test('the button builds a real authorize URL with PKCE and our callback', async () => {
+    const before = tenantDb.state(tenantAId);
+    const started = tenantDb.startOAuth({ tenantId: tenantAId, actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(started.ok, true);
+    const url = new URL(started.url);
+    equal(url.origin + url.pathname, `${stubOrigin}/v1/oauth/authorize`);
+    equal(url.searchParams.get('client_id'), 'zeno-oauth-client-id');
+    equal(url.searchParams.get('response_type'), 'code');
+    equal(url.searchParams.get('code_challenge_method'), 'S256');
+    assert((url.searchParams.get('code_challenge') || '').length >= 43, 'no PKCE challenge');
+    assert(url.searchParams.get('redirect_uri').endsWith('/control/supabase/callback'), `wrong redirect: ${url.searchParams.get('redirect_uri')}`);
+    assert((url.searchParams.get('state') || '').length >= 20, 'no state');
+    const row = db.get('SELECT * FROM supabase_oauth_states WHERE state = ?', [url.searchParams.get('state')]);
+    assert(row && row.tenant_id === tenantAId, 'the state is not bound to the tenant');
+    assert(row.user_id === OAUTH_ACTOR.id && row.session_id === OAUTH_SESSION, 'the state is not bound to the person and the session');
+    assert(row.expires_at > new Date().toISOString(), 'the state is already expired');
+    // Nothing about where the tenant runs has changed by pressing it.
+    const after = tenantDb.state(tenantAId);
+    equal(after.status, before.status, 'pressing the button changed the tenant status');
+    equal(after.project_url, before.project_url, 'pressing the button changed the project');
+  });
+
+  await test('a state nobody issued is refused', async () => {
+    const res = await tenantDb.finishOAuth({ state: 'made-up-state', code: 'x', actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(res.ok, false);
+    assert(/مش معروفة/.test(res.reason), `wrong reason: ${res.reason}`);
+  });
+
+  await test('a callback from a different person, and from a different session, is refused', async () => {
+    const first = tenantDb.startOAuth({ tenantId: tenantAId, actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    const state = new URL(first.url).searchParams.get('state');
+    const otherPerson = await tenantDb.finishOAuth({ state, code: 'c', actor: { id: 'usr_someone_else' }, sessionId: OAUTH_SESSION });
+    equal(otherPerson.ok, false);
+    assert(/مرفوض/.test(otherPerson.reason), `wrong reason: ${otherPerson.reason}`);
+    const otherSession = await tenantDb.finishOAuth({ state, code: 'c', actor: OAUTH_ACTOR, sessionId: 'sess_other' });
+    equal(otherSession.ok, false);
+    assert(/مرفوض/.test(otherSession.reason), `wrong reason: ${otherSession.reason}`);
+    // And the refusal did not burn the attempt: the right session still works.
+    const right = await tenantDb.finishOAuth({ state, code: 'stub-code', actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(right.ok, true, `the correct session was refused: ${right.reason}`);
+  });
+
+  await test('a state is single use: the second arrival is refused', async () => {
+    const started = tenantDb.startOAuth({ tenantId: tenantAId, actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    const state = new URL(started.url).searchParams.get('state');
+    const first = await tenantDb.finishOAuth({ state, code: 'stub-code', actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(first.ok, true, `the first arrival was refused: ${first.reason}`);
+    const second = await tenantDb.finishOAuth({ state, code: 'stub-code', actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(second.ok, false);
+    assert(/استُخدمت/.test(second.reason), `wrong reason: ${second.reason}`);
+  });
+
+  await test('an expired state is refused', async () => {
+    const started = tenantDb.startOAuth({ tenantId: tenantAId, actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    const state = new URL(started.url).searchParams.get('state');
+    db.run('UPDATE supabase_oauth_states SET expires_at = ? WHERE state = ?', [new Date(Date.now() - 60000).toISOString(), state]);
+    const res = await tenantDb.finishOAuth({ state, code: 'stub-code', actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(res.ok, false);
+    assert(/انتهت/.test(res.reason), `wrong reason: ${res.reason}`);
+  });
+
+  await test('a state belonging to another tenant is refused, never redirected into it', async () => {
+    // A second tenant, so the state has somewhere else to belong.
+    const now = new Date().toISOString();
+    db.run(
+      `INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)`,
+      ['tnt_oauth_other', 'oauth-other', 'عميل تاني', now, now]
+    );
+    const before = tenantDb.state(tenantAId);
+    const started = tenantDb.startOAuth({ tenantId: 'tnt_oauth_other', actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    const state = new URL(started.url).searchParams.get('state');
+    const row = db.get('SELECT tenant_id FROM supabase_oauth_states WHERE state = ?', [state]);
+    equal(row.tenant_id, 'tnt_oauth_other');
+    // The attempt answers for the tenant it was started for, and the tenant it
+    // names is that one — there is no path that moves it to another.
+    const res = await tenantDb.finishOAuth({ state, code: 'stub-code', actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(res.tenant_id, 'tnt_oauth_other');
+    const after = tenantDb.state(tenantAId);
+    equal(after.status, before.status, 'the callback changed a tenant it was not started for');
+    equal(after.supabase_ref, before.supabase_ref, 'the callback attached a project to the wrong tenant');
+  });
+
+  await test('the whole press works: token, project, key, role, schema, copy, switch', async () => {
+    db.run('DELETE FROM tenant_databases WHERE tenant_id = ?', [tenantAId]);
+    const started = tenantDb.startOAuth({ tenantId: tenantAId, actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(started.ok, true);
+    const state = new URL(started.url).searchParams.get('state');
+    const done = await tenantDb.finishOAuth({ state, code: 'stub-code', actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(done.ok, true, `the connect failed: ${done.reason}`);
+    equal(done.needs_choice, false);
+    equal(done.attached, true, `the attach failed at ${done.failed}: ${done.reason}`);
+
+    const st = tenantDb.state(tenantAId);
+    equal(st.status, 'attached');
+    equal(st.where, 'own');
+    equal(st.supabase_ref, 'stubprojectref00001');
+    equal(st.supabase_org, 'zeno');
+    equal(st.oauth_connected, true);
+    assert(st.key_set, 'no service key was stored');
+    assert(!JSON.stringify(st).includes('stub-service-role-key'), 'the state leaks the service key');
+
+    const row = db.get('SELECT * FROM tenant_databases WHERE tenant_id = ?', [tenantAId]);
+    assert(row.conn_cipher && !row.conn_cipher.includes('postgresql://'), 'the connection string was stored in the clear');
+    assert(row.oauth_refresh_cipher && !row.oauth_refresh_cipher.includes('stub-refresh-token'), 'the refresh token was stored in the clear');
+
+    // The project really has our schema in it, and the router really routes there.
+    const router = require('../src/db/router');
+    router.invalidate(tenantAId);
+    equal(router.homeOf(tenantAId).kind, 'own');
+    const checker = new Client({ connectionString: projectUrl.toString(), ssl: false });
+    await checker.connect();
+    const tables = await checker.query(
+      "SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ANY($1)",
+      [tenantDb.merchantTables()]
+    );
+    const identity = await checker.query('SELECT id FROM tenant_identity WHERE id = $1', [tenantAId]);
+    await checker.end();
+    assert(tables.rows[0].n >= 40, `the project carries only ${tables.rows[0].n} merchant tables`);
+    equal(identity.rowCount, 1, 'the project has no identity row for the tenant');
+
+    const audit = db.all("SELECT * FROM audit_logs WHERE action IN ('tenant.db.oauth_started','tenant.db.oauth_authorized','tenant.db.oauth_connected','tenant.db.attached')");
+    assert(audit.length >= 4, 'the connect is not in the audit log');
+    assert(managementSeen.some((line) => line.includes('/database/query')), 'the role was never created through the Management API');
+  });
+
+  await test('a refusal from Supabase leaves the tenant where he was and says so in Arabic', async () => {
+    db.run('DELETE FROM tenant_databases WHERE tenant_id = ?', [tenantAId]);
+    const started = tenantDb.startOAuth({ tenantId: tenantAId, actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    const state = new URL(started.url).searchParams.get('state');
+    const res = await tenantDb.finishOAuth({ state, error: 'access_denied', actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(res.ok, false);
+    assert(/رفضت/.test(res.reason), `wrong reason: ${res.reason}`);
+    equal(tenantDb.state(tenantAId).status, 'none');
+  });
+
+  await test('the whole press works through the real routes, not just the service', async () => {
+    // A fresh founder session on the app itself: the button, the redirect to
+    // Supabase, and the callback coming back with a code.
+    db.run('UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = ?', [OAUTH_ACTOR.id]);
+    db.run('DELETE FROM tenant_databases WHERE tenant_id = ?', [tenantAId]);
+    const boss = client();
+    const loginPage = await boss.get('/control/login');
+    const login = await boss.post('/control/login', {
+      _csrf: extractCsrf(loginPage.text),
+      email: FOUNDER.email,
+      password: FOUNDER.password
+    });
+    equal(login.status, 303, 'the founder could not sign in');
+
+    const tenantPage = await boss.get(`/control/tenants/${tenantAId}`);
+    equal(tenantPage.status, 200);
+    assert(tenantPage.text.includes('ربط Supabase'), 'the tenant page has no connect button');
+    assert(tenantPage.text.includes('اربط القاعدة وانقل بيانات العميل'), 'the manual path was removed');
+
+    const started = await boss.post(`/control/tenants/${tenantAId}/database/oauth/start`, {
+      _csrf: extractCsrf(tenantPage.text)
+    });
+    equal(started.status, 302, `the button did not send him to Supabase: ${started.status}`);
+    const authorize = new URL(started.location);
+    equal(authorize.origin, stubOrigin, 'the redirect does not point at Supabase');
+    const state = authorize.searchParams.get('state');
+    assert(state, 'the redirect carries no state');
+
+    // A callback with a state nobody issued lands back on the tenant list, and
+    // changes nothing.
+    const bogus = await boss.get('/control/supabase/callback?state=not-ours&code=x');
+    equal(bogus.status, 303);
+    equal(tenantDb.state(tenantAId).status, 'none', 'a bogus callback changed the tenant');
+
+    // The real one, through the API first so a refusal says why.
+    const apiDone = await boss.request('POST', '/api/v1/database/oauth/finish', {
+      json: { state, code: 'stub-code' }
+    });
+    assert(
+      apiDone.body && apiDone.body.ok !== false,
+      `the API refused the callback: ${apiDone.status} ${JSON.stringify(apiDone.body).slice(0, 400)}`
+    );
+
+    // And once more through the route Supabase actually redirects to.
+    const tenantPage2 = await boss.get(`/control/tenants/${tenantAId}`);
+    const started2 = await boss.post(`/control/tenants/${tenantAId}/database/oauth/start`, {
+      _csrf: extractCsrf(tenantPage2.text)
+    });
+    equal(started2.status, 302);
+    const state2 = new URL(started2.location).searchParams.get('state');
+    const callback = await boss.get(`/control/supabase/callback?state=${encodeURIComponent(state2)}&code=stub-code`);
+    const landed0 = await boss.get(String(callback.location || '/control/tenants'));
+    const flashHint = (landed0.text.match(/alert[^>]*>([\s\S]{0,200})/i) || [])[1] || '';
+    equal(
+      callback.location,
+      `/control/tenants/${tenantAId}#database`,
+      `wrong landing: ${callback.location} (${callback.status}) ${flashHint.replace(/<[^>]*>/g, ' ').slice(0, 160)}`
+    );
+    const after = tenantDb.state(tenantAId);
+    equal(after.status, 'attached', `the tenant was not switched: ${after.status} ${after.last_error || ''}`);
+    equal(after.supabase_ref, 'stubprojectref00001');
+    const landed = await boss.get(`/control/tenants/${tenantAId}`);
+    equal(landed.status, 200);
+    assert(landed.text.includes('مشروع Supabase بتاعه'), 'the page does not say the data lives in his own project');
+  });
+
+  await test('without the app configured, the button says so instead of failing mid-flow', async () => {
+    settings.set(supabaseConnect.APP_SETTING, null, null);
+    db.run("DELETE FROM platform_settings WHERE key = 'supabase.oauth_app'");
+    const res = tenantDb.startOAuth({ tenantId: tenantAId, actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(res.ok, false);
+    assert(/مش متظبط/.test(res.reason), `wrong reason: ${res.reason}`);
+    equal(tenantDb.state(tenantAId).oauth_configured, false);
+  });
+
+  await new Promise((resolve) => supabaseStub.close(resolve));
+  delete process.env.SUPABASE_OAUTH_API_BASE;
+  delete process.env.SUPABASE_PROJECT_URL_TEMPLATE;
+  db.run('DELETE FROM tenant_databases WHERE tenant_id = ?', [tenantAId]);
+  db.run("DELETE FROM tenants WHERE id = 'tnt_oauth_other'");
+  const routerAfter = require('../src/db/router');
+  routerAfter.invalidate(tenantAId);
+
   // ── 33. ZENO COSMIC UNIVERSE — the design system ─────────────────────────
   suite('ZENO COSMIC UNIVERSE (design system)');
 
