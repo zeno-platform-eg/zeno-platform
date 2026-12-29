@@ -29,11 +29,51 @@ function loadMatrix() {
 function invalidate() {
   cache = null;
   cacheAt = 0;
+  overrideCache = null;
+  overrideAt = 0;
 }
 
 function permissionsForRole(roleKey) {
   const map = loadMatrix();
   return map.get(roleKey) || new Set();
+}
+
+let overrideCache = null;
+let overrideAt = 0;
+
+/** { memberId: Map(permissionKey -> allowed) } - the per-person adjustments. */
+function loadOverrides() {
+  if (overrideCache && Date.now() - overrideAt < TTL_MS) return overrideCache;
+  const map = new Map();
+  let rows = [];
+  try {
+    rows = db.all('SELECT member_id, permission_key, allowed FROM member_permissions');
+  } catch (err) {
+    rows = []; // the table arrives with its migration; before that there are no overrides
+  }
+  for (const row of rows) {
+    if (!map.has(row.member_id)) map.set(row.member_id, new Map());
+    map.get(row.member_id).set(row.permission_key, Number(row.allowed) === 1);
+  }
+  overrideCache = map;
+  overrideAt = Date.now();
+  return map;
+}
+
+/**
+ * What one member can actually do: the role's set, then the person's own rows
+ * applied on top - a grant adds, a refusal removes.
+ */
+function permissionsForMember(memberId, roleKey) {
+  const base = new Set(permissionsForRole(roleKey));
+  const overrides = loadOverrides().get(memberId);
+  if (overrides) {
+    for (const [key, allowed] of overrides) {
+      if (allowed) base.add(key);
+      else base.delete(key);
+    }
+  }
+  return base;
 }
 
 /** Effective permission set for the current request context. */
@@ -43,7 +83,7 @@ function effectivePermissions(req) {
     return req.user.isPlatform ? permissionsForRole(req.user.platformRole) : new Set();
   }
   if (req.surface === 'app' && req.membership) {
-    return permissionsForRole(req.membership.role_key);
+    return permissionsForMember(req.membership.id, req.membership.role_key);
   }
   return new Set();
 }

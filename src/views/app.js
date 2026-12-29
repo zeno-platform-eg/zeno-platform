@@ -874,7 +874,146 @@ function threadPage(ctx, { thread, draft = '', error = '' }) {
 
 const accountView = require('./account');
 
+
+function memberPermissions(ctx, { detail, groups, roles, canManage }) {
+  const locale = ctx.locale;
+  const { member, roleSet, effective, overrides } = detail;
+  const isOwner = member.role_key === 'owner';
+  const blocks = [];
+  for (const [category, rows] of groups) {
+    const label = PERMISSION_GROUPS[category] ? (locale === 'en' ? PERMISSION_GROUPS[category].en : PERMISSION_GROUPS[category].ar) : category;
+    const items = rows.map((row) => {
+      const granted = effective.has(row.key);
+      const fromRole = roleSet.has(row.key);
+      const changed = overrides.has(row.key) && overrides.get(row.key) !== fromRole;
+      const mark = changed ? `<span class="badge ${granted ? 'badge-ok' : 'badge-warn'}">${esc(granted ? bi(locale, 'زيادة شخصية', 'Personal grant') : bi(locale, 'ممنوع شخصياً', 'Personally denied'))}</span>` : '';
+      return `<label class="perm-row">
+        <input type="checkbox" name="permissions" value="${attr(row.key)}" ${granted ? 'checked' : ''} ${isOwner || !canManage ? 'disabled' : ''}>
+        <span><strong>${esc(locale === 'en' ? row.name_en : row.name_ar)}</strong></span>
+        ${mark}
+      </label>`;
+    }).join('');
+    blocks.push(`<div class="panel"><div class="panel-head"><h2>${esc(label)}</h2></div>${items}</div>`);
+  }
+
+  const roleForm = canManage && !isOwner
+    ? `<form method="post" action="/app/users/${attr(member.id)}/role" class="panel">
+        ${csrfInput(ctx.csrf)}
+        <div class="panel-head"><h2>${esc(bi(locale, 'الدور', 'Role'))}</h2></div>
+        <div class="form-grid">
+          ${field({ name: 'role_key', label: t(locale, 'label.role'), type: 'select', value: member.role_key,
+            options: roles.map((r) => ({ value: r.key, label: locale === 'en' ? r.name_en : r.name_ar })), locale })}
+        </div>
+        <p class="muted">${esc(bi(locale, 'تغيير الدور بيصفّر أي تعديل شخصي على الصلاحيات.', 'Changing the role clears any personal adjustments.'))}</p>
+        <div class="form-actions"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'غيّر الدور', 'Change the role'))}</button></div>
+      </form>`
+    : '';
+
+  const removeForm = canManage && !isOwner
+    ? `<form method="post" action="/app/users/${attr(member.id)}/remove" class="panel">
+        ${csrfInput(ctx.csrf)}
+        <div class="panel-head"><h2>${esc(bi(locale, 'شيله من الحساب', 'Remove from the account'))}</h2></div>
+        <p class="muted">${esc(bi(locale, 'بيتشال وصوله بالكامل. مينفعش تشيل المالك الوحيد.', 'Removes his access completely. The only owner cannot be removed.'))}</p>
+        <div class="form-actions"><button class="btn btn-ghost" type="submit">${esc(bi(locale, 'شيل العضو', 'Remove the member'))}</button></div>
+      </form>`
+    : '';
+
+  const body = `
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(member.full_name)}</h2>${badge(locale, member.status === 'active' ? 'active' : 'suspended', member.status)}</div>
+    <p class="muted">${esc(member.email)} · ${esc(bi(locale, 'الدور', 'Role'))}: ${esc(locale === 'en' ? member.role_name_en : member.role_name_ar)}</p>
+    ${isOwner ? `<p class="muted">${esc(bi(locale, 'المالك بيملك كل الصلاحيات دايماً، ومينفعش تتقفل.', 'The owner always holds every permission and cannot be locked out.'))}</p>` : ''}
+  </div>
+  <form method="post" action="/app/users/${attr(member.id)}/permissions">
+    ${csrfInput(ctx.csrf)}
+    <div class="two-col"><div>${blocks.slice(0, 3).join('')}</div><div>${blocks.slice(3).join('')}</div></div>
+    ${canManage && !isOwner ? `<div class="form-actions"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'احفظ الصلاحيات', 'Save permissions'))}</button></div>` : ''}
+  </form>
+  ${roleForm}${removeForm}
+  <p><a class="btn btn-secondary" href="/app/users">${esc(bi(locale, 'رجوع للفريق', 'Back to the team'))}</a></p>`;
+  return page(ctx, { title: bi(locale, 'صلاحيات العضو', 'Member permissions'), active: 'users', body });
+}
+
+
+/**
+ * Roles: the platform's own, then the ones this owner built. A custom role is a
+ * row he owns, so he can rename it, re-cut its permissions or drop it without us.
+ */
+function rolesPage(ctx, { roles, custom, groups, canManage }) {
+  const locale = ctx.locale;
+  const groupLabel = (category) => (PERMISSION_GROUPS[category] ? (locale === 'en' ? PERMISSION_GROUPS[category].en : PERMISSION_GROUPS[category].ar) : category);
+  const boxes = Array.from(groups.entries())
+    .map(([category, rows]) => `<fieldset class="perm-group"><legend>${esc(groupLabel(category))}</legend>${rows
+      .map((row) => `<label class="perm-row"><input type="checkbox" name="permissions" value="${attr(row.key)}"><span><strong>${esc(locale === 'en' ? row.name_en : row.name_ar)}</strong></span></label>`)
+      .join('')}</fieldset>`)
+    .join('');
+
+  const rows = roles.map((role) => {
+    const isCustom = !!role.tenant_id;
+    const count = require('../services/roles').permissionsOf(role.key).length;
+    return `<tr>
+      <td><strong>${esc(locale === 'en' ? role.name_en : role.name_ar)}</strong>${role.system ? `<br><span class="muted">${esc(SYSTEM_LABELS[role.system] ? (locale === 'en' ? SYSTEM_LABELS[role.system].en : SYSTEM_LABELS[role.system].ar) : role.system)}</span>` : ''}</td>
+      <td>${isCustom ? esc(bi(locale, 'من عندك', 'Yours')) : esc(bi(locale, 'من المنصة', 'From ZENO'))}</td>
+      <td>${esc(String(count))}</td>
+      <td><a class="btn btn-secondary btn-sm" href="/app/roles/${attr(role.key)}">${esc(isCustom && canManage ? bi(locale, 'عدّل', 'Edit') : bi(locale, 'شوف', 'View'))}</a></td>
+    </tr>`;
+  }).join('');
+
+  const creator = canManage
+    ? `<form method="post" action="/app/roles" class="panel">
+        ${csrfInput(ctx.csrf)}
+        <div class="panel-head"><h2>${esc(bi(locale, 'دور جديد', 'A new role'))}</h2></div>
+        <div class="form-grid">
+          ${field({ name: 'name_ar', label: bi(locale, 'اسم الدور', 'Role name'), required: true, locale })}
+        </div>
+        ${boxes}
+        <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'اعمل الدور', 'Create the role'))}</button></div>
+      </form>`
+    : '';
+
+  const body = `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'الأدوار', 'Roles'))}</h2><span class="muted">${esc(`${custom.length} ${bi(locale, 'دور من عندك', 'of your own')}`)}</span></div>
+    <div class="table-wrap"><table class="table"><thead><tr>
+      <th>${esc(bi(locale, 'الدور', 'Role'))}</th><th>${esc(bi(locale, 'المصدر', 'Source'))}</th>
+      <th>${esc(bi(locale, 'الصلاحيات', 'Permissions'))}</th><th></th>
+    </tr></thead><tbody>${rows}</tbody></table></div></div>${creator}`;
+  return page(ctx, { title: bi(locale, 'الأدوار والصلاحيات', 'Roles and permissions'), active: 'roles', body });
+}
+
+
+function roleEditor(ctx, { detail, groups, canManage }) {
+  const locale = ctx.locale;
+  const { role, permissions, system } = detail;
+  const granted = new Set(permissions);
+  const groupLabel = (category) => (PERMISSION_GROUPS[category] ? (locale === 'en' ? PERMISSION_GROUPS[category].en : PERMISSION_GROUPS[category].ar) : category);
+  const editable = canManage && !system;
+  const boxes = Array.from(groups.entries())
+    .map(([category, rows]) => `<fieldset class="perm-group"><legend>${esc(groupLabel(category))}</legend>${rows
+      .map((row) => `<label class="perm-row"><input type="checkbox" name="permissions" value="${attr(row.key)}" ${granted.has(row.key) ? 'checked' : ''} ${editable ? '' : 'disabled'}><span><strong>${esc(locale === 'en' ? row.name_en : row.name_ar)}</strong></span></label>`)
+      .join('')}</fieldset>`)
+    .join('');
+
+  const body = `<div class="panel"><div class="panel-head"><h2>${esc(locale === 'en' ? role.name_en : role.name_ar)}</h2>${system ? `<span class="badge badge-muted">${esc(bi(locale, 'دور من المنصة', 'Built-in role'))}</span>` : ''}</div>
+    ${system ? `<p class="muted">${esc(bi(locale, 'ده دور جاهز من المنصة ومش بيتعدل. لو عايز نسخة تظبطها، اعمل دور جديد بنفس الصلاحيات.', 'This is a built-in role and is not edited. To change it, create your own role with the permissions you want.'))}</p>` : ''}
+  </div>
+  <form method="post" action="/app/roles/${attr(role.key)}">
+    ${csrfInput(ctx.csrf)}
+    ${editable ? `<div class="form-grid">${field({ name: 'name_ar', label: bi(locale, 'اسم الدور', 'Role name'), value: role.name_ar, locale })}</div>` : ''}
+    <div class="two-col"><div>${boxes}</div></div>
+    ${editable ? `<div class="form-actions"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'احفظ الدور', 'Save the role'))}</button></div>` : ''}
+  </form>
+  ${editable ? `<form method="post" action="/app/roles/${attr(role.key)}/remove" class="panel">${csrfInput(ctx.csrf)}
+      <div class="panel-head"><h2>${esc(bi(locale, 'امسح الدور', 'Delete the role'))}</h2></div>
+      <p class="muted">${esc(bi(locale, 'بيتمسح بس لو مفيش حد عليه.', 'Only removed when nobody holds it.'))}</p>
+      <div class="form-actions"><button class="btn btn-ghost" type="submit">${esc(bi(locale, 'امسح', 'Delete'))}</button></div>
+    </form>` : ''}
+  <p><a class="btn btn-secondary" href="/app/roles">${esc(bi(locale, 'رجوع للأدوار', 'Back to roles'))}</a></p>`;
+  return page(ctx, { title: bi(locale, 'الدور', 'Role'), active: 'roles', body });
+}
+
 module.exports = {
+  rolesPage,
+  roleEditor,
+  memberPermissions,
   accountHome: (ctx, data) => accountView.accountHome(page, ctx, data),
   clientAccount: (ctx, data) => accountView.clientAccount(page, ctx, data),
   supportPage,

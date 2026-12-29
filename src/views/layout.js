@@ -302,6 +302,7 @@ ${impersonating
     ${body}
   </main>
 </div>
+<script src="/assets/role-tiles.js" defer></script>
 <script src="/assets/app.js" defer></script>
 <script src="/assets/motion.js" defer></script>
 </body>

@@ -1298,3 +1298,39 @@ body.page-auth-client .client-door { min-width: 0; }
   .price-annual { font-size: 12.5px; }
   .price-offer { font-size: 11px; padding: 3px 8px; }
 }
+
+/* Append to src/public/styles.css */
+/* One permission per row: the tick, the name, and how it differs from the role. */
+.perm-row { display: flex; gap: 10px; align-items: flex-start; padding: 9px 4px; border-bottom: 1px solid var(--line); }
+.perm-row:last-child { border-bottom: 0; }
+.perm-row input[type="checkbox"] { margin-top: 4px; width: 16px; height: 16px; accent-color: var(--blue); }
+.perm-row > span:first-of-type { flex: 1; min-width: 0; }
+.row-actions { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+
+/* A role builder groups its permissions by area, never one long list. */
+.perm-group { border: 0; padding: 0; margin: 0 0 14px; }
+.perm-group legend { font-weight: 600; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+
+/* The authenticated surfaces are dark to the last pixel, however long the page. */
+body.shell { background: #0a1430; }
+html:has(body.shell) { background: #0a1430; }
+
+/* The role picker: one tile per door, selected state carried by our own blue. */
+.role-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 14px; }
+.role-tile { position: relative; display: block; cursor: pointer; }
+.role-tile input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.role-tile-face { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 74px; padding: 8px 4px; border-radius: 14px; border: 1px solid rgba(148, 178, 214, 0.28); background: rgba(255, 255, 255, 0.03); color: #9fb3cc; transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.role-tile-face svg { width: 22px; height: 22px; }
+.role-tile-label { font-size: 12px; font-weight: 600; }
+.role-tile input:checked + .role-tile-face { border-color: var(--electric, #2563eb); color: #fff; background: rgba(37, 99, 235, 0.16); box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.5) inset; }
+.role-tile input:focus-visible + .role-tile-face { outline: 2px solid var(--cyan, #67e8f9); outline-offset: 2px; }
+@media (max-width: 420px) { .role-tiles { gap: 6px; } .role-tile-face { min-height: 68px; border-radius: 12px; } .role-tile-label { font-size: 11px; } }
+
+/* Role tiles, measured from the reference: 94x66 at desktop, 72x66 on a phone,
+   radius 18, an 8px gap, and the selected state carried by fill and colour only. */
+.role-tiles { display: grid; grid-template-columns: repeat(4, 94px); gap: 8px; margin: 6px 0 16px; width: 400px; max-width: 100%; }
+.role-tile-face { min-height: 66px; padding: 10px 6px 8px; border-radius: 18px; border: 1px solid rgba(148, 178, 214, 0.22); background: rgba(255, 255, 255, 0.035); color: #8fa3bd; gap: 4px; }
+.role-tile-face svg { width: 20px; height: 20px; }
+.role-tile-label { font-size: 12px; font-weight: 600; }
+.role-tile input:checked + .role-tile-face { border-color: rgba(37, 99, 235, 0.55); background: rgba(37, 99, 235, 0.18); color: var(--cyan, #67e8f9); box-shadow: none; }
+@media (max-width: 420px) { .role-tiles { grid-template-columns: repeat(4, 72px); width: 358px; max-width: 100%; } }

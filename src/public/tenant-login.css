@@ -181,3 +181,8 @@
   .tlogin-body::before { height: 34vh; inset: auto -22% -20% -22%; opacity: 0.4; filter: blur(26px); }
   .tlogin-body::after { opacity: 0.14; }
 }
+
+/* Append to src/public/tenant-login.css */
+/* The door is one template; only the identity changes. A tenant's primary colour
+   paints the button and the selected tile when they have set one. */
+.tlogin-card .role-tile input:checked + .role-tile-face { border-color: var(--tb-accent, var(--cyan, #67e8f9)); background: color-mix(in srgb, var(--tb-primary, #2563eb) 22%, transparent); color: var(--tb-accent, var(--cyan, #67e8f9)); }

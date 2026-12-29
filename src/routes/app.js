@@ -168,6 +168,43 @@ router.use((req, res, next) => {
       });
     }
   }
+  // Person gate: the section is in the plan, but this account's role may not hold
+  // it. The menu hides it and the route refuses it - the same answer either way.
+  const rbacCore = require('../core/rbac');
+  const PAGE_PERMISSION = [
+    ['/app/users', 'app.users.manage'],
+    ['/app/roles', 'app.users.manage'],
+    ['/app/billing', 'app.billing.view'],
+    ['/app/wallet', 'app.billing.view'],
+    ['/app/reports', 'app.reports.view'],
+    ['/app/store/settings', 'app.store.settings'],
+    ['/app/store/products', 'app.store.products'],
+    ['/app/store/orders', 'app.store.orders'],
+    ['/app/inventory', 'app.inventory.view'],
+    ['/app/pos', 'app.pos.view'],
+    ['/app/company', 'app.company.manage'],
+    ['/app/subscription', 'app.subscription.view'],
+    ['/app/support', 'app.support.request']
+  ];
+  const needsPermission = PAGE_PERMISSION.find(([prefix]) => fullPath === prefix || fullPath.startsWith(`${prefix}/`));
+  if (needsPermission && !rbacCore.can(req, needsPermission[1])) {
+    try {
+      require('../core/audit').log(req, {
+        action: 'access.denied',
+        entityType: 'permission',
+        entityId: needsPermission[1],
+        outcome: 'denied',
+        meta: { permission: needsPermission[1], path: fullPath, role: req.membership ? req.membership.role_key : null }
+      });
+    } catch (err) { /* the refusal stands even if the trail cannot be written */ }
+    return errorView.send(res, 403, {
+      titleAr: 'مش من صلاحياتك',
+      titleEn: 'Not in your permissions',
+      messageAr: 'الشاشة دي مش ضمن صلاحياتك في الحساب. كلّم مالك الحساب لو محتاجها.',
+      messageEn: 'This screen is not in your permissions. Ask the account owner if you need it.'
+    });
+  }
+
   // Plan gate: the section exists in this system, but this tenant's plan may not
   // include it. A Basic store never reaches a coupon screen it cannot use.
   const planSections = require('../services/plan-sections');
@@ -843,6 +880,314 @@ router.post('/company', async (req, res, next) => {
     next(err);
   }
 });
+
+router.get('/roles', async (req, res, next) => {
+  try {
+    const identity = await page.me(req);
+    const ctx = await page.ctxFor(req, { identity });
+    const roles = require('../services/roles');
+    const members = require('../services/members');
+    res.type('html').send(
+      views.rolesPage(ctx, {
+        roles: roles.all(req.tenant.id, ctx.modules),
+        custom: roles.customRoles(req.tenant.id),
+        groups: members.catalogue(req.tenant.id, ctx.modules),
+        canManage: page.can(identity, 'app.users.manage')
+      })
+    );
+  } catch (err) { next(err); }
+});
+
+router.post('/roles', async (req, res, next) => {
+  try {
+    if (!require('../core/rbac').can(req, 'app.users.manage')) {
+      return errorView.send(res, 403, { titleAr: 'مش مسموح', titleEn: 'Not allowed', messageAr: 'مش من صلاحياتك تعمل أدوار.', messageEn: 'Building roles is not in your role.' });
+    }
+    const roles = require('../services/roles');
+    const raw = req.body.permissions;
+    const wanted = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    try {
+      const key = roles.create({ tenantId: req.tenant.id, nameAr: req.body.name_ar, permissions: wanted, system: String(req.body.system || '').trim() || null });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'الدور اتعمل.', 'The role was created.') });
+      return res.redirect(303, `/app/roles/${key}`);
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+      return res.redirect(303, '/app/roles');
+    }
+  } catch (err) { next(err); }
+});
+
+router.get('/roles/:key', async (req, res, next) => {
+  try {
+    const identity = await page.me(req);
+    const ctx = await page.ctxFor(req, { identity });
+    const roles = require('../services/roles');
+    const members = require('../services/members');
+    const detail = roles.get(req.tenant.id, req.params.key);
+    if (!detail) return errorView.send(res, 404, { titleAr: 'مش موجود', titleEn: 'Not found', messageAr: 'الدور ده مش موجود.', messageEn: 'That role does not exist.' });
+    res.type('html').send(
+      views.roleEditor(ctx, { detail, groups: members.catalogue(), canManage: page.can(identity, 'app.users.manage') })
+    );
+  } catch (err) { next(err); }
+});
+
+router.post('/roles/:key', async (req, res, next) => {
+  try {
+    if (!require('../core/rbac').can(req, 'app.users.manage')) {
+      return errorView.send(res, 403, { titleAr: 'مش مسموح', titleEn: 'Not allowed', messageAr: 'مش من صلاحياتك تعدّل الأدوار.', messageEn: 'Editing roles is not in your role.' });
+    }
+    const roles = require('../services/roles');
+    const raw = req.body.permissions;
+    const wanted = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    try {
+      if (req.body.name_ar) roles.rename({ tenantId: req.tenant.id, roleKey: req.params.key, nameAr: req.body.name_ar });
+      roles.setPermissions({ tenantId: req.tenant.id, roleKey: req.params.key, permissions: wanted });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'الدور اتحفظ.', 'The role was saved.') });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    res.redirect(303, `/app/roles/${req.params.key}`);
+  } catch (err) { next(err); }
+});
+
+router.post('/roles/:key/remove', async (req, res, next) => {
+  try {
+    if (!require('../core/rbac').can(req, 'app.users.manage')) {
+      return errorView.send(res, 403, { titleAr: 'مش مسموح', titleEn: 'Not allowed', messageAr: 'مش من صلاحياتك تمسح أدوار.', messageEn: 'Deleting roles is not in your role.' });
+    }
+    const roles = require('../services/roles');
+    try {
+      roles.remove({ tenantId: req.tenant.id, roleKey: req.params.key });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'الدور اتمسح.', 'The role was deleted.') });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    res.redirect(303, '/app/roles');
+  } catch (err) { next(err); }
+});
+
+router.get('/users/:id', async (req, res, next) => {
+  try {
+    const identity = await page.me(req);
+    const ctx = await page.ctxFor(req, { identity });
+    const members = require('../services/members');
+    const db = require('../db');
+    const detail = members.get(req.tenant.id, req.params.id);
+    if (!detail) return errorView.send(res, 404, { titleAr: 'مش موجود', titleEn: 'Not found', messageAr: 'العضو ده مش في حسابك.', messageEn: 'That member is not in your account.' });
+    res.type('html').send(
+      views.memberPermissions(ctx, {
+        detail,
+        groups: members.catalogue(),
+        roles: require('../services/roles').all(req.tenant.id, ctx.modules),
+        canManage: page.can(identity, 'app.users.manage')
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/users/:id/permissions', async (req, res, next) => {
+  try {
+    if (!require('../core/rbac').can(req, 'app.users.manage')) {
+      return errorView.send(res, 403, { titleAr: 'مش مسموح', titleEn: 'Not allowed', messageAr: 'مش من صلاحياتك تعدّل صلاحيات حد.', messageEn: 'Changing permissions is not in your role.' });
+    }
+    const members = require('../services/members');
+    const raw = req.body.permissions;
+    const wanted = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    try {
+      members.setPermissions({ tenantId: req.tenant.id, memberId: req.params.id, wanted, actorId: req.user && req.user.id });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'الصلاحيات اتحفظت.', 'Permissions saved.') });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    res.redirect(303, `/app/users/${req.params.id}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/users/:id/role', async (req, res, next) => {
+  try {
+    if (!require('../core/rbac').can(req, 'app.users.manage')) {
+      return errorView.send(res, 403, { titleAr: 'مش مسموح', titleEn: 'Not allowed', messageAr: 'مش من صلاحياتك تغيّر الأدوار.', messageEn: 'Changing roles is not in your role.' });
+    }
+    const members = require('../services/members');
+    try {
+      members.setRole({ tenantId: req.tenant.id, memberId: req.params.id, roleKey: req.body.role_key });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'الدور اتغير.', 'Role changed.') });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    res.redirect(303, `/app/users/${req.params.id}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/users/:id/remove', async (req, res, next) => {
+  try {
+    if (!require('../core/rbac').can(req, 'app.users.manage')) {
+      return errorView.send(res, 403, { titleAr: 'مش مسموح', titleEn: 'Not allowed', messageAr: 'مش من صلاحياتك تشيل أعضاء.', messageEn: 'Removing members is not in your role.' });
+    }
+    const members = require('../services/members');
+    try {
+      members.remove({ tenantId: req.tenant.id, memberId: req.params.id });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'العضو اتشال من الحساب.', 'The member was removed.') });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    res.redirect(303, '/app/users');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/subscription', async (req, res, next) => {
+  try {
+    const [sub, plansRes] = await Promise.all([
+      callPage(req, res, () => api.get(req, '/api/v1/tenant/subscription')),
+      api.get(req, '/api/v1/plans')
+    ]);
+    if (!sub) return;
+    const ctx = await page.ctxFor(req);
+    res.type('html').send(
+      views.subscription(ctx, {
+        subscription: sub.body.subscription,
+        entitlements: sub.body.entitlements,
+        events: sub.body.events,
+        plans: plansRes.body.plans
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/subscription/change', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () => api.post(req, '/api/v1/tenant/subscription/change', { plan_code: req.body.plan_code }));
+    if (!result) return;
+    const applied = result.status < 400 && result.body && result.body.applied === 'now';
+    http.setFlash(res, {
+      type: result.status < 400 ? 'ok' : 'error',
+      message:
+        result.status >= 400
+          ? (result.body.error && result.body.error.message_ar) || 'تعذر تغيير الباقة'
+          : applied
+            ? bi(req.locale, 'تمت الترقية. الموديولات والمزايا الجديدة اتفعّلت فورًا.', 'Upgraded. The new modules and features are active now.')
+            : bi(req.locale, 'التخفيض اتسجل وهيتطبق في آخر الفترة المدفوعة. بياناتك محفوظة زي ما هي.', 'Downgrade scheduled for the end of the paid period. Your data stays as it is.')
+    });
+    return res.redirect(303, '/app/subscription');
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/subscription/request', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () => api.post(req, '/api/v1/tenant/subscription/request', req.body));
+    if (!result) return;
+    http.setFlash(res, {
+      type: result.status < 400 ? 'ok' : 'error',
+      message:
+        result.status < 400
+          ? bi(req.locale, 'وصلنا طلبك وفريق ZENO هيتواصل معاك.', 'Request received. The ZENO team will follow up.')
+          : (result.body.error && result.body.error.message_ar) || 'تعذر إرسال الطلب'
+    });
+    res.redirect(303, '/app/subscription');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/billing', async (req, res, next) => {
+  try {
+    const [billingRes, plansRes] = await Promise.all([
+      callPage(req, res, () => api.get(req, '/api/v1/tenant/billing')),
+      api.get(req, '/api/v1/plans')
+    ]);
+    if (!billingRes) return;
+    const identity = await page.me(req);
+    const ctx = await page.ctxFor(req, { identity });
+    const billingViews = require('../views/billing');
+    res.type('html').send(
+      billingViews.tenantBilling(ctx, {
+        invoices: billingRes.body.invoices,
+        payments: billingRes.body.payments,
+        planChanges: billingRes.body.plan_changes,
+        subscription: billingRes.body.subscription,
+        plans: plansRes.body.plans,
+        canDeclare: page.can(identity, 'app.billing.declare')
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/billing/payments', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () =>
+      api.post(req, '/api/v1/tenant/billing/payments', {
+        invoice_id: req.body.invoice_id,
+        method: req.body.method || 'manual_bank_transfer',
+        reference: req.body.reference,
+        amount: req.body.amount
+      })
+    );
+    if (!result) return;
+    http.setFlash(res, {
+      type: result.status < 400 ? 'ok' : 'error',
+      message: result.status < 400
+        ? bi(req.locale, 'وصلنا إعلان الدفع. هيتراجع ويتأكد من فريق ZENO.', 'Payment declared. The ZENO team will verify and confirm it.')
+        : (result.body.error && result.body.error.message_ar) || 'تعذر تسجيل الدفعة'
+    });
+    res.redirect(303, '/app/billing');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/billing/plan-change', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () => api.post(req, '/api/v1/tenant/plan-changes', { to_plan: req.body.to_plan }));
+    if (!result) return;
+    if (result.status < 400) {
+      const quote = result.body.quote;
+      const kind = result.body.change.kind;
+      http.setFlash(res, {
+        type: 'ok',
+        message:
+          kind === 'downgrade'
+            ? bi(req.locale, 'تم جدولة التخفيض لنهاية الفترة الحالية.', 'The downgrade is scheduled for the end of the current period.')
+            : bi(
+                req.locale,
+                `الترقية جاهزة: المطلوب ${quote.amountDue} ج.م بعد خصم ${quote.credit} ج.م عن ${quote.remainingDays} يوم متبقية. الفاتورة صدرت.`,
+                `Upgrade ready: ${quote.amountDue} EGP due after a ${quote.credit} EGP credit for ${quote.remainingDays} remaining days. The invoice was issued.`
+              )
+      });
+    } else {
+      http.setFlash(res, { type: 'error', message: (result.body.error && result.body.error.message_ar) || 'تعذر تنفيذ التغيير' });
+    }
+    res.redirect(303, '/app/billing');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/notifications', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () => api.get(req, '/api/v1/tenant/notifications'));
+    if (!result) return;
+    const ctx = await page.ctxFor(req);
+    res.type('html').send(views.notifications(ctx, { rows: result.body.data }));
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;
 
 router.get('/users', async (req, res, next) => {
   try {
