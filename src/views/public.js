@@ -473,7 +473,7 @@ function registerPage({ locale, brand, errors = {}, values = {}, notice = '', cs
   <div class="wrap u-14">
     <div class="section-head u-15">
       <h2>${esc(bi(locale, 'اطلب حساب على ZENO', 'Request a ZENO account'))}</h2>
-      <p>${esc(bi(locale, 'الطلب بيتراجع من فريق ZENO. بعد الموافقة بتستلم رابط تفعيل على بريدك.', 'Requests are reviewed by the ZENO team. After approval you receive a setup link by email.'))}</p>
+      <p>${esc(bi(locale, 'الطلب بيتراجع من فريق ZENO. بعد الموافقة فريق ZENO هيسلّمك رابط التفعيل بنفسه، مفيش بريد ولا رسايل بتتبعت من النظام.', 'Requests are reviewed by the ZENO team. Once approved, the ZENO team hands you the setup link themselves; this build sends no email and no messages.'))}</p>
     </div>
     ${notice ? `<div class="alert alert-warn">${esc(notice)}</div>` : ''}
     <form method="post" action="/register?lang=${locale}" class="panel" novalidate>
@@ -520,8 +520,8 @@ function registerSuccess({ locale, brand, reference, autoApproved }) {
       <h2>${esc(bi(locale, 'وصلنا طلبك', 'We received your request'))}</h2>
       <p>${esc(
         autoApproved
-          ? bi(locale, 'تمت الموافقة على طلبك تلقائياً. رابط التفعيل بيتبعت على بريدك.', 'Your request was approved automatically. The setup link is sent to your email.')
-          : bi(locale, 'طلبك قيد المراجعة. هيتم التواصل معاك على البريد بعد المراجعة.', 'Your request is under review. We will contact you by email after review.')
+          ? bi(locale, 'طلبك اتوافق عليه. رابط التفعيل هيتسلّمك من فريق ZENO بنفسه، مفيش بريد ولا رسايل بتتبعت من النظام.', 'Your request was approved. The ZENO team hands you the setup link themselves; this build sends no email and no messages.')
+          : bi(locale, 'طلبك لسه تحت المراجعة. لما نوافق عليه، فريق ZENO هيسلّمك رابط التفعيل بنفسه، مفيش بريد ولا رسايل بتتبعت من النظام.', 'Your request is still under review. Once it is approved, the ZENO team hands you the setup link themselves; this build sends no email and no messages.')
       )}</p>
       <div class="detail u-19">
         <span>${esc(bi(locale, 'رقم الطلب', 'Reference'))}</span>
