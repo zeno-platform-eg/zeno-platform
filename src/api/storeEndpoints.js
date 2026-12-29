@@ -460,6 +460,10 @@ module.exports = function registerStoreEndpoints({ def, ApiError, store, securit
             theme_primary: shop.theme_primary,
             theme_accent: shop.theme_accent,
             shipping_fee: shop.shipping_fee,
+            // The shop's own cash-on-delivery switch. The checkout offers the
+            // method only when the shop takes it, and the server refuses a COD
+            // order either way.
+            cod_enabled: Number(shop.cod_enabled) === 1,
             // Whether the shop prices by zone. When it does there is no single
             // shipping number to print, and the page says the cost is
             // calculated at checkout instead of showing a price it won't charge.

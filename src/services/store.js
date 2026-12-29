@@ -945,6 +945,11 @@ function checkout(store, { token, customer, couponCode }) {
   // order.
   const shippingZones = require('./shipping');
   const paymentMethod = customer.payment_method === 'manual_transfer' ? 'manual_transfer' : 'cod';
+  // The merchant's own switch. A shop with cash on delivery turned off does not
+  // take a cash-on-delivery order just because an old page still offered it.
+  if (paymentMethod === 'cod' && Number(settings.cod_enabled) === 0) {
+    throw new Error('الدفع عند الاستلام مقفول في المتجر ده دلوقتي. اختار تحويل بنكي أو كلّم المتجر — Cash on delivery is turned off at this store');
+  }
   const priced = shippingZones.quote({
     tenantId: store.tenant_id,
     city,
@@ -963,14 +968,16 @@ function checkout(store, { token, customer, couponCode }) {
   const now = new Date().toISOString();
 
   db.tx(() => {
-    let customerRow = customer.email
-      ? db.get('SELECT * FROM store_customers WHERE tenant_id = ? AND email = ?', [store.tenant_id, String(customer.email).toLowerCase()])
-      : null;
+    // The shopper's own email, or the guest key built from his phone. Looked up
+    // before inserting, so a second order from the same person lands on the
+    // customer row he already has instead of failing on the unique key.
+    const customerEmail = String(customer.email || `${phone}@guest.local`).toLowerCase();
+    let customerRow = db.get('SELECT * FROM store_customers WHERE tenant_id = ? AND email = ?', [store.tenant_id, customerEmail]);
     if (!customerRow) {
       const customerId = security.randomId('cus');
       db.run(
         'INSERT INTO store_customers (id, tenant_id, email, full_name, phone, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [customerId, store.tenant_id, String(customer.email || `${phone}@guest.local`).toLowerCase(), name, phone, now, now]
+        [customerId, store.tenant_id, customerEmail, name, phone, now, now]
       );
       customerRow = db.get('SELECT * FROM store_customers WHERE id = ?', [customerId]);
     }

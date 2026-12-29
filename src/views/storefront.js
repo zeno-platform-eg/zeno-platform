@@ -83,7 +83,9 @@ ${toast ? `<div class="shop-toast" data-toast role="status">${esc(toast)}</div>`
       ${store.contact_email ? `<p><a href="mailto:${attr(store.contact_email)}" dir="ltr">${esc(store.contact_email)}</a></p>` : ''}
     </div>
     <div>
-      <p>${esc(bi(locale, 'الدفع عند الاستلام متاح لكل الطلبات.', 'Cash on delivery on every order.'))}</p>
+      <p>${esc(store.cod_enabled
+        ? bi(locale, 'الدفع عند الاستلام متاح لكل الطلبات.', 'Cash on delivery on every order.')
+        : bi(locale, 'الدفع بتحويل بنكي، والمتجر بيكلمك لتأكيد الطلب.', 'Payment by bank transfer; the shop calls you to confirm.'))}</p>
       ${deliveryLine(locale, store)}
       ${store.return_policy ? `<p class="muted">${esc(store.return_policy)}</p>` : ''}
     </div>
@@ -394,7 +396,7 @@ function checkoutPage({ locale, store, cart, error, csrf = '', cities = [], quot
         <div class="span-2"><label class="field"><span class="field-label">${esc(bi(locale, 'العنوان', 'Address'))} *</span><textarea name="address" rows="2" required></textarea></label></div>
         <label class="field"><span class="field-label">${esc(bi(locale, 'طريقة الدفع', 'Payment method'))}</span>
           <select name="payment_method">
-            <option value="cod">${esc(bi(locale, 'الدفع عند الاستلام', 'Cash on delivery'))}</option>
+            ${store.cod_enabled ? `<option value="cod">${esc(bi(locale, 'الدفع عند الاستلام', 'Cash on delivery'))}</option>` : ''}
             <option value="manual_transfer">${esc(bi(locale, 'تحويل بنكي', 'Bank transfer'))}</option>
           </select>
         </label>
@@ -419,7 +421,9 @@ function confirmation({ locale, store, order, cart }) {
     <div class="panel u-31">
       <div class="u-32"><svg class="done-mark" viewBox="0 0 48 48" width="46" height="46" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="none" stroke="rgba(52,211,153,.55)" stroke-width="2"/><path d="M15 24.5l6.2 6.2L33 18" fill="none" stroke="#34d399" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
       <h2>${esc(bi(locale, 'تم استلام طلبك', 'Your order is placed'))}</h2>
-      <p class="muted">${esc(bi(locale, 'هنكلمك لتأكيد التوصيل. الدفع عند الاستلام.', 'We will call to confirm delivery. Payment on delivery.'))}</p>
+      <p class="muted">${esc(order && order.payment_method === 'manual_transfer'
+        ? bi(locale, 'هنكلمك لتأكيد التوصيل. الدفع بتحويل بنكي.', 'We will call to confirm delivery. Payment by bank transfer.')
+        : bi(locale, 'هنكلمك لتأكيد التوصيل. الدفع عند الاستلام.', 'We will call to confirm delivery. Payment on delivery.'))}</p>
       <div class="detail u-33"><span>${esc(bi(locale, 'رقم الطلب', 'Order number'))}</span><strong class="mono">${esc(order.number)}</strong></div>
       <div class="kv"><span>${esc(bi(locale, 'الإجمالي', 'Total'))}</span><strong>${esc(money(order.total))}</strong></div>
       <a class="btn btn-secondary" href="/s/${attr(store.slug)}">${esc(bi(locale, 'رجوع للمتجر', 'Back to the shop'))}</a>
