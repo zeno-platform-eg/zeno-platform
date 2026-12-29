@@ -52,6 +52,8 @@ function save({ tenantId, courierId = null, data = {} }) {
     return get(tenantId, courierId);
   }
 
+  // A new rep counts against the plan's number; editing one does not.
+  require('./entitlements').assertWithin(tenantId, 'delivery_agents', 'مندوب');
   const id = security.randomId('cour');
   db.run(
     `INSERT INTO couriers (id, tenant_id, name, phone, phone_normalized, commission_per_order, opening_balance, is_active, created_at, updated_at)

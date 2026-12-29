@@ -461,6 +461,9 @@ function listCategories(tenantId, { activeOnly = false } = {}) {
 function createCategory({ tenantId, name, actor, req }) {
   const clean = validate.text(name, { min: 2, max: 80 });
   if (!clean) throw new Error('Category name is required');
+  // How many categories a plan carries is its own row, so the refusal names the
+  // plan and the number instead of hiding the screen.
+  require('./entitlements').assertWithin(tenantId, 'categories', 'قسم');
   if (db.get('SELECT 1 AS x FROM categories WHERE tenant_id = ? AND name = ?', [tenantId, clean])) {
     throw new Error('This category already exists');
   }

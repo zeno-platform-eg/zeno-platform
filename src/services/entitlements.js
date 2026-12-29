@@ -57,6 +57,12 @@ function usage(tenantId, key) {
   if (key === 'users') {
     return Number((db.get('SELECT COUNT(*) AS n FROM tenant_members WHERE tenant_id = ? AND status = ?', [tenantId, 'active']) || {}).n || 0);
   }
+  if (key === 'categories') {
+    return Number((db.get('SELECT COUNT(*) AS n FROM categories WHERE tenant_id = ?', [tenantId]) || {}).n || 0);
+  }
+  if (key === 'delivery_agents') {
+    return Number((db.get('SELECT COUNT(*) AS n FROM couriers WHERE tenant_id = ? AND is_active = 1', [tenantId]) || {}).n || 0);
+  }
   if (key === 'monthly_orders') {
     const from = new Date(Date.now() - 30 * DAY_MS).toISOString();
     return Number((db.get('SELECT COUNT(*) AS n FROM orders WHERE tenant_id = ? AND created_at >= ?', [tenantId, from]) || {}).n || 0);
