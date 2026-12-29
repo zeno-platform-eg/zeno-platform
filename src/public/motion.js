@@ -72,9 +72,16 @@
     requestAnimationFrame(frame);
   }
 
-  var counters = document.querySelectorAll('.stat-value, [data-count], .price-num');
+  // A price is not a decoration. Counting a figure up from zero shows a wrong
+  // number for a moment, and a wrong price can be screenshotted, quoted or
+  // compared before it lands. Prices, money and percentages are never animated;
+  // a plain count of things (orders, products, users) still is.
+  var MONEY = /\u2066|ج\.م|EGP|\$|%|ريال|درهم/;
+  var counters = document.querySelectorAll('.stat-value, [data-count]');
   var pending = [];
   Array.prototype.forEach.call(counters, function (el) {
+    if (el.closest('.price, .price-annual, .pkg-card, [data-no-count]')) return;
+    if (MONEY.test(el.textContent)) return;
     if (!/[0-9]/.test(el.textContent)) return;
     var box = el.getBoundingClientRect();
     if (box.top < vh && box.bottom > 0) return; // already visible: show the truth, do not animate
