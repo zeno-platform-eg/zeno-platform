@@ -135,7 +135,16 @@ router.post('/client/register', async (req, res, next) => {
       );
     }
     const id = clientsService.create({ name, phone, email, contact: req.body.contact });
-    return res.redirect(303, `/client/register/success?ref=${encodeURIComponent(id)}&lang=${req.locale}`);
+    // The same submission enters the Founder's queue: a person who fills this
+    // form is asking for an account, and nothing about that should be discarded.
+    let request = { created: false, reference: null };
+    try {
+      request = clientsService.ensureRequest({ name, phone, email, systemLink: req.body.contact });
+    } catch (err) {
+      req.log && req.log.warn && req.log.warn({ err }, 'client request not recorded');
+    }
+    const query = `ref=${encodeURIComponent(id)}&lang=${req.locale}${request.created ? '&queued=1' : '&queued=0'}`;
+    return res.redirect(303, `/client/register/success?${query}`);
   } catch (err) {
     return next(err);
   }

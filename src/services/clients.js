@@ -100,6 +100,54 @@ function list({ limit = 200 } = {}) {
   );
 }
 
+
+/**
+ * The client door enters the queue.
+ *
+ * A person who fills the client form is asking for an account, which is the same
+ * question the system form asks in more detail. So the submission writes a
+ * registration request of kind 'client' beside the client row, carrying only
+ * what he actually gave: no company, no password, no city. The Founder sees him
+ * in «طلبات التسجيل» and acts on him there; «العملاء» keeps the record.
+ *
+ * One person, one open request: a submission from a phone or email already
+ * waiting in the queue does not create a second row, and the success page says
+ * so instead of pretending.
+ */
+function ensureRequest({ name, phone, email = '', systemLink = '' }) {
+  const open = db.get(
+    `SELECT id, reference FROM registration_requests
+      WHERE status IN ('pending', 'info_requested')
+        AND ((? <> '' AND phone = ?) OR (? <> '' AND lower(email) = lower(?)))
+      ORDER BY created_at DESC LIMIT 1`,
+    [String(phone || ''), String(phone || ''), String(email || ''), String(email || '')]
+  );
+  if (open) return { created: false, reference: open.reference };
+
+  const id = security.randomId('reg');
+  const now = new Date().toISOString();
+  const reference = `ZR-${new Date().getFullYear()}-${security.randomId('').slice(-6).toUpperCase()}`;
+  db.run(
+    `INSERT INTO registration_requests (id, reference, full_name, company_name, email, email_normalized, phone,
+       password_hash, business_activity, requested_system, country, city, business_description, terms_accepted_at,
+       status, kind, created_at, updated_at)
+     VALUES (?, ?, ?, NULL, ?, ?, ?, NULL, NULL, NULL, 'EG', NULL, ?, ?, 'pending', 'client', ?, ?)`,
+    [
+      id,
+      reference,
+      String(name || '').trim().slice(0, 120),
+      String(email || '').trim().slice(0, 160),
+      String(email || '').trim().toLowerCase().slice(0, 160),
+      String(phone || '').trim().slice(0, 40),
+      String(systemLink || '').trim().slice(0, 400) || null,
+      now,
+      now,
+      now
+    ]
+  );
+  return { created: true, reference };
+}
+
 function count() {
   const row = db.get('SELECT count(*) AS c FROM client_registrations');
   return row ? row.c : 0;
@@ -124,4 +172,4 @@ function stateOf(row) {
   return 'account';
 }
 
-module.exports = { create, linkApproved, list, count, stateOf };
+module.exports = { create, ensureRequest, linkApproved, list, count, stateOf };
