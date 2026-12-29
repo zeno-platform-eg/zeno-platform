@@ -1450,25 +1450,55 @@ function systemsPage(ctx, { systems = [], modules = [], tenants = {} }) {
  */
 function clientsPage(ctx, { rows = [] } = {}) {
   const locale = ctx.locale;
-  const tableRows = rows.map((row) => [
-    esc(row.name),
-    `<span class="mono" dir="ltr">${esc(row.phone)}</span>`,
-    row.email ? `<span class="mono" dir="ltr">${esc(row.email)}</span>` : '—',
-    esc(row.contact || '—'),
-    row.system_link ? `<a class="mono" dir="ltr" href="${attr(row.system_link)}">${esc(row.system_link)}</a>` : '—',
-    esc(dateTime(row.created_at, locale))
-  ]);
+  const clientsService = require('../services/clients');
+  const STATE = {
+    registered: { tone: 'badge-muted', ar: 'سجل بس', en: 'Registered only' },
+    account: { tone: 'badge-warn', ar: 'عنده حساب', en: 'Has an account' },
+    running: { tone: 'badge-ok', ar: 'نظامه شغال', en: 'Running' },
+    ended: { tone: 'badge-muted', ar: 'منتهي', en: 'Ended' }
+  };
+  const dash = '—';
+  const tableRows = rows.map((row) => {
+    const state = STATE[clientsService.stateOf(row)] || STATE.registered;
+    const tenantName = row.tenant_name || '';
+    const plan = locale === 'en' ? row.plan_name_en : row.plan_name_ar;
+    const endsAt = row.current_period_end || row.trial_ends_at || null;
+    const action = row.tenant_id
+      ? `<a class="btn btn-secondary btn-sm" href="/control/tenants/${attr(row.tenant_id)}">${esc(bi(locale, 'افتح حسابه', 'Open his account'))}</a>`
+      : row.request_id
+        ? `<a class="btn btn-secondary btn-sm" href="/control/registrations">${esc(bi(locale, 'افتح طلبه', 'Open his request'))}</a>`
+        : `<span class="muted">${esc(dash)}</span>`;
+    return [
+      esc(row.name),
+      `<span class="mono" dir="ltr">${esc(row.phone)}</span>`,
+      row.email ? `<span class="mono" dir="ltr">${esc(row.email)}</span>` : esc(dash),
+      `<span class="badge ${state.tone}">${esc(bi(locale, state.ar, state.en))}</span>`,
+      row.user_id ? `<span class="badge badge-ok">${esc(bi(locale, 'فيه', 'Yes'))}</span>` : esc(dash),
+      tenantName ? esc(tenantName) : esc(dash),
+      plan ? esc(plan) : esc(dash),
+      row.sub_status ? esc(statusLabel(locale, row.sub_status)) : esc(dash),
+      Number(row.paid_count || 0) > 0 ? `<span class="badge badge-ok">${esc(bi(locale, 'دفع', 'Paid'))}</span>` : esc(dash),
+      endsAt ? esc(date(endsAt, locale)) : esc(dash),
+      action
+    ];
+  });
+
   const body = `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'العملاء', 'Clients'))}</h2><span class="badge badge-muted">${esc(String(rows.length))}</span></div>
-    <p class="muted">${esc(bi(locale, 'كل واحد سجّل حساب عميل من باب المنصة. ده شخص مش نظام: اسمه ورقمه وإزاي نوصله.', 'Everyone who registered a client account at the front door. A person, not a system: his name, his number and how to reach him.'))}</p>
+    <p class="muted">${esc(bi(locale, 'كل واحد سجّل من باب المنصة، وحالة حسابه جنبه: عنده حساب، ونظامه شغال ولا لأ، وباقة إيه، ودفع ولا لأ، وينتهي إمتى. مفيش هنا حاجة عن شغل العميل نفسه.', 'Everyone who registered at a platform door, with the state of the account beside him: has an account, is his system running, which plan, has he paid, and when it ends. Nothing here is about the client\'s own business.'))}</p>
     ${table({
       columns: [
         { label: bi(locale, 'الاسم', 'Name') },
         { label: bi(locale, 'الموبايل', 'Mobile') },
         { label: bi(locale, 'البريد', 'Email') },
-        { label: bi(locale, 'إزاي نوصله', 'How to reach him') },
-        { label: bi(locale, 'لينك نظام', 'System link') },
-        { label: bi(locale, 'سجّل في', 'Registered') }
+        { label: bi(locale, 'الحالة', 'State') },
+        { label: bi(locale, 'الحساب', 'Account') },
+        { label: bi(locale, 'النظام', 'System') },
+        { label: bi(locale, 'الباقة', 'Plan') },
+        { label: bi(locale, 'الاشتراك', 'Subscription') },
+        { label: bi(locale, 'دفع', 'Paid') },
+        { label: bi(locale, 'ينتهي', 'Ends') },
+        { label: '', align: 'end' }
       ],
       rows: tableRows,
       empty: bi(locale, 'مفيش عملاء لسه.', 'No clients yet.')
@@ -1476,24 +1506,3 @@ function clientsPage(ctx, { rows = [] } = {}) {
   </div>`;
   return page(ctx, { title: bi(locale, 'العملاء', 'Clients'), active: 'clients', body });
 }
-
-module.exports = {
-  clientsPage,
-  supportList,
-  supportThread,
-  systemsPage,
-  moneyPage,
-  nav,
-  page,
-  dashboard,
-  registrations,
-  registrationDetail,
-  tenants,
-  tenantDetail,
-  tenantNew,
-  plansPage,
-  planDetail,
-  settingsPage,
-  auditPage,
-  profilePage
-};

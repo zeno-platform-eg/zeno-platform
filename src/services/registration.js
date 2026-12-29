@@ -425,6 +425,13 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
       `UPDATE registration_requests SET status = 'approved', reviewed_by = ?, reviewed_at = ?, tenant_id = ?, review_note = ?, updated_at = ? WHERE id = ?`,
       [actor ? actor.id : null, now, tenantId, options.note || null, now, requestId]
     );
+    // The client list stops matching on strings: the account and the tenant it
+    // just made are written onto the person's client row, if he has one.
+    try {
+      require('./clients').linkApproved({ email: ownerEmail, phone: request.phone, userId, tenantId });
+    } catch (err) {
+      // the approval stands; a missing link is repaired the next time he registers
+    }
   });
 
   const setup = tokens.create(userId, 'account_setup', { ttlHours: 72, createdBy: actor ? actor.id : null });
