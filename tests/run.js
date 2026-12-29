@@ -613,6 +613,43 @@ async function main() {
     const audit = db.get("SELECT * FROM audit_logs WHERE action = 'access.denied' AND entity_id = 'app.users.manage'");
     assert(audit, 'denied access was not audited');
   });
+  await test('a member switched back on counts against the plan, like one added', async () => {
+    // The add-user screen refuses the member the plan does not cover. Switching
+    // a disabled member on raises the same count, so it answers the same way.
+    db.run("UPDATE plan_features SET limit_value = '5' WHERE plan_id = 'plan_store_starter' AND feature_key = 'users'");
+    const csrf = extractCsrf((await tenantOwner.get('/app/users')).text);
+    const added = await tenantOwner.post('/app/users', {
+      _csrf: csrf,
+      full_name: 'هند المبيعات',
+      email: 'hend@nour.test',
+      role_key: 'cashier'
+    });
+    equal(added.status, 303);
+    const member = db.get("SELECT m.* FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE u.email_normalized = 'hend@nour.test'");
+    assert(member, 'the third member was not created');
+
+    const off = await tenantOwner.post(`/app/users/${member.id}/status`, { _csrf: csrf, status: 'disabled' });
+    equal(off.status, 303);
+    equal(db.get('SELECT status FROM tenant_members WHERE id = ?', [member.id]).status, 'disabled');
+
+    // The owner and the cashier are the whole allowance now.
+    db.run("UPDATE plan_features SET limit_value = '2' WHERE plan_id = 'plan_store_starter' AND feature_key = 'users'");
+    const refused = await tenantOwner.post(`/app/users/${member.id}/status`, { _csrf: csrf, status: 'active' });
+    equal(refused.status, 303);
+    const page = await tenantOwner.get('/app/users');
+    assert(page.text.includes('وصلت للحد الأقصى'), 'switching a member on past the plan limit was not refused');
+    equal(db.get('SELECT status FROM tenant_members WHERE id = ?', [member.id]).status, 'disabled');
+
+    db.run("UPDATE plan_features SET limit_value = '5' WHERE plan_id = 'plan_store_starter' AND feature_key = 'users'");
+    await tenantOwner.post(`/app/users/${member.id}/status`, { _csrf: csrf, status: 'active' });
+    equal(db.get('SELECT status FROM tenant_members WHERE id = ?', [member.id]).status, 'active', 'a member under the ceiling could not be switched back on');
+
+    // The suite goes on with the account as it was.
+    db.run('DELETE FROM member_permissions WHERE member_id = ?', [member.id]);
+    db.run('DELETE FROM tenant_members WHERE id = ?', [member.id]);
+    db.run("DELETE FROM users WHERE email_normalized = 'hend@nour.test'");
+    db.run("UPDATE plan_features SET limit_value = '1' WHERE plan_id = 'plan_store_starter' AND feature_key = 'users'");
+  });
   await test('the platform staff role cannot manage platform settings', async () => {
     const staffId = 'usr_support_test';
     const hash = await security.hashPassword('SupportPass123');

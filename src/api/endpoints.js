@@ -1826,6 +1826,15 @@ def({
     if (!membership) throw new ApiError(404, 'not_found', 'User not in this tenant', 'المستخدم مش موجود في حسابك');
     if (membership.role_key === 'owner') throw new ApiError(409, 'owner_locked', 'The account owner cannot be disabled', 'مالك الحساب مش بيتوقف');
     const status = ctx.body.status === 'active' ? 'active' : 'disabled';
+    // Switching a member back on raises the count the plan's ceiling is read
+    // from, so the same refusal as the add-user screen applies here too.
+    if (status === 'active' && membership.status !== 'active') {
+      try {
+        require('../services/entitlements').assertWithin(ctx.tenant.id, 'users', 'مستخدم');
+      } catch (err) {
+        throw new ApiError(409, 'user_limit_reached', 'The user limit on this plan is reached', err.message);
+      }
+    }
     db.run('UPDATE tenant_members SET status = ?, updated_at = ? WHERE id = ? AND tenant_id = ?', [
       status,
       new Date().toISOString(),
