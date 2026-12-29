@@ -797,6 +797,14 @@ body.public .btn { border-radius: 999px; }
   .ship-main .two-col { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* The carrier-city chooser gets its own line. It is an inline-flex, so the select
+   shrinks to whatever the button beside it leaves and a city name is clipped
+   mid-word ("El Kalioubia" reads "bia"); the field takes the width and the
+   button follows it, on a phone and on a desktop alike. */
+.ship-main .carrier-district-city { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 0 0 10px; }
+.ship-main .carrier-district-city .field { flex: 1 1 200px; min-width: 0; margin: 0; }
+.ship-main .carrier-district-city select { width: 100%; min-width: 0; }
+
 /* On a phone the sign-in screen leads with the thing the person came to do:
    the card first, the brand block and the numbered lines after it. */
 @media (max-width: 860px) {
