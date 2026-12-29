@@ -36,10 +36,15 @@ function systemRoles(systems = null) {
  * platform role by accident, so they are out of his list and out of his editor.
  */
 function assignable(tenantId, modules = []) {
+  // A caller that passes a module list is asking about a tenant, and a tenant
+  // holding nothing can hand out no system role at all: an empty list is an
+  // answer, not a missing one. Only a caller with no list at all (a platform
+  // screen) sees every system.
+  const scoped = Array.isArray(modules);
   const systems = (modules || []).filter((m) => ['store', 'seller', 'ship'].includes(m));
   const builtIn = db
     .all("SELECT * FROM roles WHERE scope = 'tenant' AND tenant_id IS NULL AND system IS NOT NULL ORDER BY system, key")
-    .filter((row) => !systems.length || systems.includes(row.system));
+    .filter((row) => (scoped ? systems.includes(row.system) : true));
   return [...builtIn, ...customRoles(tenantId)];
 }
 
