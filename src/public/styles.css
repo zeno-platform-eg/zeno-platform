@@ -315,8 +315,12 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid
 
 /* ── Application shell ─────────────────────────────────────────────────── */
 .shell-wrap { display: flex; min-height: 100vh; }
+/* The impersonation bar is a strip above the whole workspace, so the sticky
+   sidebar starts below it instead of sliding under it: its own height is
+   published as --imp-bar-h by app.js, and the fallback is no bar at all. */
 .sidebar {
-  width: 264px; flex: none; position: sticky; top: 0; height: 100vh;
+  width: 264px; flex: none; position: sticky;
+  top: var(--imp-bar-h, 0px); height: calc(100vh - var(--imp-bar-h, 0px));
   display: flex; flex-direction: column; gap: 12px; padding: 18px 14px;
   background: linear-gradient(180deg, var(--navy), #0a2036 60%, #0c2742);
   color: #cdd9e6;
@@ -474,7 +478,7 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid
   .shell-wrap { flex-direction: column; }
   /* The sidebar stays a drawer below 860: it is never a horizontal strip that
      runs off the right edge of the page. */
-  .sidebar { position: fixed; inset-block: 0; inset-inline-start: 0; height: 100vh; width: 282px; }
+  .sidebar { position: fixed; inset-block-start: var(--imp-bar-h, 0px); inset-block-end: 0; inset-inline-start: 0; height: calc(100vh - var(--imp-bar-h, 0px)); width: 282px; }
   .nav { flex-direction: row; overflow-x: auto; }
   .nav-item { white-space: nowrap; }
   .main { padding: 18px 16px 48px; }
@@ -845,13 +849,13 @@ details.pkg-more ul li { font-size: 13.5px; color: var(--ink-2, #45596f); margin
   .nav-toggle { display: inline-flex; }
   .shell-wrap { position: relative; }
   .sidebar {
-    position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 40;
-    width: 282px; height: 100vh; transform: translateX(105%);
+    position: fixed; inset-block-start: var(--imp-bar-h, 0px); inset-block-end: 0; inset-inline-start: 0; z-index: 40;
+    width: 282px; height: calc(100vh - var(--imp-bar-h, 0px)); transform: translateX(105%);
     transition: transform 0.22s ease; box-shadow: 0 20px 60px rgba(6, 20, 38, 0.4);
   }
   html[dir="ltr"] .sidebar { transform: translateX(-105%); }
   body.nav-open .sidebar { transform: translateX(0); }
-  body.nav-open .nav-backdrop { display: block; position: fixed; inset: 0; z-index: 30; background: rgba(6, 20, 38, 0.45); }
+  body.nav-open .nav-backdrop { display: block; position: fixed; inset-block-start: var(--imp-bar-h, 0px); inset-inline: 0; inset-block-end: 0; z-index: 30; background: rgba(6, 20, 38, 0.45); }
   .main { width: 100%; }
 }
 
@@ -859,7 +863,7 @@ details.pkg-more ul li { font-size: 13.5px; color: var(--ink-2, #45596f); margin
 @media (max-width: 900px) {
   .sidebar .nav { flex-direction: column; overflow-x: visible; overflow-y: auto; gap: 2px; }
   .sidebar .nav-item { white-space: normal; width: 100%; }
-  .sidebar { position: fixed; inset-block: 0; inset-inline-start: 0; height: 100vh; width: 282px; }
+  .sidebar { position: fixed; inset-block-start: var(--imp-bar-h, 0px); inset-block-end: 0; inset-inline-start: 0; height: calc(100vh - var(--imp-bar-h, 0px)); width: 282px; }
 }
 
 /* ── Store identity: fonts, homepage sections, featured, announcement, domain ─

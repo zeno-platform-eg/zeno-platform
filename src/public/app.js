@@ -104,6 +104,24 @@ document.querySelectorAll('[data-upload]').forEach(function (box) {
   });
 });
 
+// The impersonation bar is a strip above the whole workspace. The sidebar is
+// sticky on a wide screen and a fixed drawer on a phone, and either one would
+// slide under that strip and take its first rows — or the way out of the client's
+// account — with it. Its measured height is published as --imp-bar-h so the
+// workspace starts below it at every width, including when the bar wraps to two
+// lines on a phone.
+(function () {
+  var bar = document.querySelector('.impersonation-bar');
+  var root = document.documentElement;
+  function sync() {
+    root.style.setProperty('--imp-bar-h', bar ? Math.round(bar.getBoundingClientRect().height) + 'px' : '0px');
+  }
+  sync();
+  if (bar && window.ResizeObserver) new ResizeObserver(sync).observe(bar);
+  window.addEventListener('resize', sync);
+  window.addEventListener('orientationchange', sync);
+})();
+
 // Small screens: the section list is a drawer. The toggle opens it, the
 // backdrop or Escape closes it, and it closes itself after a section is picked.
 (function () {

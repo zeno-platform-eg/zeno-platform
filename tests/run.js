@@ -5687,6 +5687,50 @@ async function main() {
     assert(control.text.includes(FOUNDER.email), 'Control no longer knows who he is');
   });
 
+  // The bar is a strip above the workspace, and the sidebar is sticky on a wide
+  // screen and a fixed drawer on a phone. Either one slides under the bar unless
+  // it is told how tall the bar is — which is how the way out of the client's
+  // account ended up behind it on a phone. Two things keep that from coming back:
+  // the bar is in the document before the workspace (so it takes its own space
+  // instead of floating over it), and both sidebar rules offset by the height the
+  // page publishes for it.
+  await test('the impersonation bar takes its own space, and the sidebar starts below it', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'public', 'styles.css'), 'utf8');
+    const js = fs.readFileSync(path.join(__dirname, '..', 'src', 'public', 'app.js'), 'utf8');
+
+    // The sticky sidebar (wide screen) and the fixed drawer (phone) both start
+    // below the bar and are measured against the space that is left.
+    assert(/\.sidebar \{[^}]*top: var\(--imp-bar-h, 0px\)/.test(css), 'the sticky sidebar still starts at the very top of the page');
+    const drawerStarts = (css.match(/inset-block-start: var\(--imp-bar-h, 0px\)/g) || []).length;
+    assert(drawerStarts >= 2, `the phone drawer does not start below the bar (${drawerStarts} rules)`);
+    assert(/\.sidebar \{[^}]*height: calc\(100vh - var\(--imp-bar-h, 0px\)\)/.test(css), 'the sidebar is still a full viewport tall under the bar');
+
+    // And the height is published from the bar as it is actually laid out, so a
+    // bar that wraps to two lines on a phone is measured, not guessed.
+    assert(js.includes("querySelector('.impersonation-bar')"), 'nothing measures the bar');
+    assert(js.includes("setProperty('--imp-bar-h'"), 'the measured height is not published for the stylesheet');
+
+    // In the document, the bar comes before the workspace: it is part of the page
+    // rather than something laid over it.
+    const boss = client();
+    const loginPage = await boss.get('/control/login');
+    await boss.post('/control/login', {
+      _csrf: extractCsrf(loginPage.text),
+      email: FOUNDER.email,
+      password: FOUNDER.password
+    });
+    const tenantPage = await boss.get(`/control/tenants/${tenantAId}`);
+    await boss.post(`/control/tenants/${tenantAId}/impersonate`, { _csrf: extractCsrf(tenantPage.text) });
+    const workspace = await boss.get('/app');
+    const barAt = workspace.text.indexOf('impersonation-bar');
+    const shellAt = workspace.text.indexOf('shell-wrap');
+    assert(barAt > -1 && shellAt > -1, 'the bar or the workspace is missing from the page');
+    assert(barAt < shellAt, 'the bar is rendered inside the workspace instead of above it');
+    await boss.post('/app/stop-impersonation', { _csrf: extractCsrf(workspace.text) });
+  });
+
   await test('the pooler list is read as a list, and session mode wins over transaction mode', async () => {
     const fake = async () => ({
       ok: true,
