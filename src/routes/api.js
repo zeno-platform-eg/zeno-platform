@@ -121,7 +121,20 @@ function register(endpoint) {
         // on every workspace screen, which is how impersonation showed him his
         // own identity and his own permissions inside the client's account.
         const asked = String(req.headers['x-zeno-surface'] || '');
-        const surfaceHint = asked === 'app' || asked === 'control' || asked === 'courier' ? asked : null;
+        // The browser's own requests carry no header, but they do say where they
+        // came from: a fetch made by a workspace page has a workspace referrer.
+        // Without this a founder holding both cookies reads his own identity from
+        // inside a client's account the moment anything in the page asks.
+        let fromReferer = null;
+        try {
+          const ref = req.headers.referer ? new URL(String(req.headers.referer)).pathname : '';
+          if (ref.startsWith('/app')) fromReferer = 'app';
+          else if (ref.startsWith('/control')) fromReferer = 'control';
+          else if (ref.startsWith('/ship') || ref.startsWith('/courier')) fromReferer = 'courier';
+        } catch (err) {
+          fromReferer = null;
+        }
+        const surfaceHint = asked === 'app' || asked === 'control' || asked === 'courier' ? asked : fromReferer;
         const preferred =
           endpoint.auth === 'tenant'
             ? ['app']
