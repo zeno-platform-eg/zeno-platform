@@ -14,9 +14,9 @@ function head({ locale, brand }) {
         <nav class="head-nav">
       <a href="/pricing?lang=${locale}">${esc(bi(locale, 'السيستمات', 'Systems'))}</a>
       <a href="/about?lang=${locale}">${esc(bi(locale, 'من نحن', 'About'))}</a>
-      <a class="btn btn-primary btn-sm" href="/register?lang=${locale}">${esc(bi(locale, 'سجل طلب سيستمك الآن', 'Request your system now'))}</a>
+      <a class="btn btn-primary btn-sm head-cta" href="/register?lang=${locale}"><span class="lbl-long">${esc(bi(locale, 'سجل طلب سيستمك الآن', 'Request your system now'))}</span><span class="lbl-short">${esc(bi(locale, 'اطلب سيستمك', 'Request a system'))}</span></a>
       <a class="btn btn-ghost btn-sm head-client" href="/client/register?lang=${locale}">${esc(bi(locale, 'تسجيل عميل', 'Register as a client'))}</a>
-      <a class="head-login" href="/app/login?lang=${locale}">${esc(bi(locale, 'دخول العميل', 'Client sign-in'))}</a>
+      <a class="head-login" href="/app/login?lang=${locale}"><span class="lbl-long">${esc(bi(locale, 'دخول العميل', 'Client sign-in'))}</span><span class="lbl-short">${esc(bi(locale, 'دخول', 'Sign in'))}</span></a>
     </nav>
   </div>
 </header>`;
