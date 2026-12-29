@@ -1643,9 +1643,9 @@ def({
     status: 200,
     body: {
       data: tenantsService.members(ctx.tenant.id),
-      roles: db.all(
-        "SELECT key, name_ar, name_en FROM roles WHERE scope = 'tenant' AND key <> 'owner' ORDER BY key"
-      )
+      roles: require('../services/roles')
+        .assignable(ctx.tenant.id, require('../services/modules').modulesFor(ctx.tenant.id))
+        .map((row) => ({ key: row.key, name_ar: row.name_ar, name_en: row.name_en }))
     }
   })
 });

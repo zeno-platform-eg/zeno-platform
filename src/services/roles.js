@@ -26,6 +26,23 @@ function systemRoles(systems = null) {
   return rows.filter((row) => !row.system || systems.includes(row.system));
 }
 
+/**
+ * The roles this tenant can hand to a person.
+ *
+ * His own system's built-in roles, and the ones he built himself. A built-in
+ * role with no system - the account owner, the platform's admin, a customer, a
+ * shipping company's owner - is the platform's own vocabulary, not something a
+ * shop hands to a member of staff. Showing them invited him to hand someone a
+ * platform role by accident, so they are out of his list and out of his editor.
+ */
+function assignable(tenantId, modules = []) {
+  const systems = (modules || []).filter((m) => ['store', 'seller', 'ship'].includes(m));
+  const builtIn = db
+    .all("SELECT * FROM roles WHERE scope = 'tenant' AND tenant_id IS NULL AND system IS NOT NULL ORDER BY system, key")
+    .filter((row) => !systems.length || systems.includes(row.system));
+  return [...builtIn, ...customRoles(tenantId)];
+}
+
 function customRoles(tenantId) {
   return db.all("SELECT * FROM roles WHERE scope = 'tenant' AND tenant_id = ? ORDER BY name_ar", [tenantId]);
 }
@@ -152,4 +169,4 @@ function loginDoors(tenantId, modules = []) {
 }
 
 module.exports = {
-  loginDoors, systemRoles, customRoles, all, permissionCatalogue, permissionsOf, get, create, setPermissions, rename, remove, definePermission };
+  loginDoors, systemRoles, customRoles, assignable, all, permissionCatalogue, permissionsOf, get, create, setPermissions, rename, remove, definePermission };

@@ -892,7 +892,7 @@ router.get('/roles', async (req, res, next) => {
     const members = require('../services/members');
     res.type('html').send(
       views.rolesPage(ctx, {
-        roles: roles.all(req.tenant.id, ctx.modules),
+        roles: roles.assignable(req.tenant.id, ctx.modules),
         custom: roles.customRoles(req.tenant.id),
         groups: members.catalogue(req.tenant.id, ctx.modules),
         canManage: page.can(identity, 'app.users.manage')
@@ -927,7 +927,10 @@ router.get('/roles/:key', async (req, res, next) => {
     const roles = require('../services/roles');
     const members = require('../services/members');
     const detail = roles.get(req.tenant.id, req.params.key);
-    if (!detail) return errorView.send(res, 404, { titleAr: 'مش موجود', titleEn: 'Not found', messageAr: 'الدور ده مش موجود.', messageEn: 'That role does not exist.' });
+    // His own system's roles and his own, nothing else: a platform role is not
+    // his to edit, and opening one by URL must fail the same way a missing one does.
+    const his = new Set(roles.assignable(req.tenant.id, ctx.modules).map((row) => row.key));
+    if (!detail || !his.has(detail.role.key)) return errorView.send(res, 404, { titleAr: 'مش موجود', titleEn: 'Not found', messageAr: 'الدور ده مش موجود.', messageEn: 'That role does not exist.' });
     res.type('html').send(
       views.roleEditor(ctx, { detail, groups: members.catalogue(), canManage: page.can(identity, 'app.users.manage') })
     );
@@ -981,7 +984,7 @@ router.get('/users/:id', async (req, res, next) => {
       views.memberPermissions(ctx, {
         detail,
         groups: members.catalogue(),
-        roles: require('../services/roles').all(req.tenant.id, ctx.modules),
+        roles: require('../services/roles').assignable(req.tenant.id, ctx.modules),
         canManage: page.can(identity, 'app.users.manage')
       })
     );
