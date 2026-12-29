@@ -1369,7 +1369,7 @@ function settingsPage(ctx, { settings, errors = {}, supabaseApp = null, redirect
         locale
       })}
       ${field({ name: 'trial_default_days', label: bi(locale, 'مدة التجربة الافتراضية (أيام)', 'Default trial length (days)'), type: 'number', value: val('trial.default_days'), locale })}
-      ${field({ name: 'trial_reminder_days', label: bi(locale, 'تذكيرات قبل الانتهاء (أيام)', 'Reminder days before expiry'), value: JSON.stringify(val('trial.reminder_days', [3, 1, 0])), hint: '3,1,0', locale })}
+      ${field({ name: 'trial_reminder_days', label: bi(locale, 'تذكيرات قبل الانتهاء (أيام)', 'Reminder days before expiry'), type: 'number', value: val('trial_reminder_days', 3), hint: bi(locale, 'رقم واحد: عدد الأيام قبل الانتهاء اللي يتكتب فيها التذكير.', 'One number: how many days before the end the reminder is written.'), locale })}
       ${field({
         name: 'trial_expiry_behavior',
         label: bi(locale, 'سلوك انتهاء التجربة', 'Trial expiry behaviour'),

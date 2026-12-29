@@ -1524,11 +1524,14 @@ def({
         throw new ApiError(422, 'invalid_trial_days', 'Invalid trial length', 'مدة غير صحيحة');
       }
       if (Number.isFinite(days)) updates['trial.default_days'] = Math.round(days);
-      const reminders = String(b.trial_reminder_days || '3,1,0')
-        .split(',')
-        .map((x) => Number(x.trim()))
-        .filter((x) => Number.isFinite(x) && x >= 0);
-      updates['trial.reminder_days'] = reminders.length ? reminders : [3, 1, 0];
+      // The reminder job reads one number of days before the end, so the screen
+      // writes one number to the key that job reads. A list here was a setting
+      // nothing acted on.
+      const reminderDays = Number(b.trial_reminder_days);
+      if (b.trial_reminder_days !== undefined && (!Number.isFinite(reminderDays) || reminderDays < 0 || reminderDays > 60)) {
+        throw new ApiError(422, 'invalid_reminder_days', 'Reminder days must be between 0 and 60', 'أيام التذكير لازم تكون من ٠ لـ ٦٠');
+      }
+      if (b.trial_reminder_days !== undefined) updates['trial_reminder_days'] = Math.round(reminderDays);
       updates['trial.expiry_behavior'] = ['read_only', 'suspend'].includes(b.trial_expiry_behavior) ? b.trial_expiry_behavior : 'read_only';
       const grace = Number(b.subscription_grace_days);
       updates['subscription.grace_days'] = Number.isFinite(grace) && grace >= 0 ? Math.round(grace) : 0;
