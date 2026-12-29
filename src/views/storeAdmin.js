@@ -437,25 +437,41 @@ function productForm(ctx, { product, categories, error , notice = "" }) {
 
 function ordersPage(ctx, { rows, meta, filters, saved }) {
   const locale = ctx.locale;
-  const list = table({
-    columns: [
-      { label: bi(locale, 'الطلب', 'Order') },
-      { label: bi(locale, 'العميل', 'Customer') },
-      { label: bi(locale, 'الإجمالي', 'Total') },
-      { label: t(locale, 'label.status') },
-      { label: bi(locale, 'التاريخ', 'Date') },
-      { label: '', align: 'end' }
-    ],
-    rows: rows.map((o) => [
-      `<span class="mono">${esc(o.number)}</span>${o.channel === 'counter' ? `<br><span class="badge badge-info">${esc(bi(locale, 'كاشير', 'Counter'))}</span>` : ''}`,
-      `${esc(o.customer_name)}<br><span class="muted mono">${esc(o.phone)}</span>`,
-      `${esc(money(o.total))}${o.discount ? `<br><span class="muted">${esc(bi(locale, 'خصم', 'Discount'))} -${esc(money(o.discount))}${o.discount_kind === 'percent' ? ` (${o.discount_value}%)` : ''}</span>` : ''}`,
-      orderBadge(locale, o.status),
-      esc(dateTime(o.created_at, locale)),
-      `<a class="btn btn-secondary btn-sm" href="/app/store/orders/${attr(o.id)}">${esc(t(locale, 'btn.view'))}</a>`
-    ]),
-    empty: bi(locale, 'مفيش طلبات لسه.', 'No orders yet.')
-  });
+  // One compact line per order: the number, the status chip and what was
+  // ordered. Everything else opens in place under it, because a list of orders
+  // is scanned for two things and read for the rest only once.
+  const whatWasOrdered = (order) => {
+    const items = Array.isArray(order.items) ? order.items : [];
+    if (!items.length) return esc(bi(locale, 'بدون منتجات', 'No products'));
+    const first = items[0];
+    const firstLine = `${esc(first.name)}${Number(first.quantity) > 1 ? ` × ${Number(first.quantity)}` : ''}`;
+    const rest = items.length - 1;
+    return rest > 0 ? `${firstLine} <span class="muted">+ ${rest} ${esc(bi(locale, 'منتج كمان', 'more'))}</span>` : firstLine;
+  };
+  const list = rows.length
+    ? `<div class="order-list">${rows
+        .map(
+          (o) => `<details class="order-item">
+        <summary>
+          <span class="mono order-num">${esc(o.number)}</span>
+          ${orderBadge(locale, o.status)}
+          ${o.channel === 'counter' ? `<span class="badge badge-info">${esc(bi(locale, 'كاشير', 'Counter'))}</span>` : ''}
+          <span class="order-what">${whatWasOrdered(o)}</span>
+          <span class="order-toggle"><span class="when-closed">${esc(bi(locale, 'عرض مزيد', 'Show more'))}</span><span class="when-open">${esc(bi(locale, 'عرض أقل', 'Show less'))}</span></span>
+        </summary>
+        <div class="order-more">
+          <div class="detail"><span>${esc(bi(locale, 'العميل', 'Customer'))}</span><strong>${esc(o.customer_name)}</strong><br><span class="muted mono">${esc(o.phone)}</span></div>
+          ${o.address ? `<div class="detail"><span>${esc(bi(locale, 'العنوان', 'Address'))}</span><strong>${esc(o.address)}</strong></div>` : ''}
+          <div class="detail"><span>${esc(bi(locale, 'الإجمالي', 'Total'))}</span><strong>${esc(money(o.total))}</strong>${o.discount ? `<br><span class="muted">${esc(bi(locale, 'خصم', 'Discount'))} -${esc(money(o.discount))}</span>` : ''}</div>
+          <div class="detail"><span>${esc(bi(locale, 'الدفع', 'Payment'))}</span><strong>${esc(o.payment_method === 'manual_transfer' ? bi(locale, 'تحويل بنكي', 'Bank transfer') : bi(locale, 'عند الاستلام', 'Cash on delivery'))}</strong></div>
+          <div class="detail"><span>${esc(bi(locale, 'التاريخ', 'Date'))}</span><strong>${esc(dateTime(o.created_at, locale))}</strong></div>
+          <ul class="order-lines">${(o.items || []).map((i) => `<li>${esc(i.name)} × ${Number(i.quantity)}</li>`).join('')}</ul>
+          <a class="btn btn-secondary btn-sm" href="/app/store/orders/${attr(o.id)}">${esc(t(locale, 'btn.view'))}</a>
+        </div>
+      </details>`
+        )
+        .join('')}</div>`
+    : `<div class="empty">${esc(bi(locale, 'مفيش طلبات لسه.', 'No orders yet.'))}</div>`;
   return `<div class="panel">
     ${filterBar({
       locale,

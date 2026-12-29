@@ -1102,6 +1102,23 @@ function listOrders(tenantId, { status = 'all', q = '', from = '', to = '', page
     perPage,
     (page - 1) * perPage
   ]);
+  // What each order contains, in one query for the whole page: the list shows
+  // the first product and a count, and the expander shows the rest.
+  if (rows.length) {
+    const marks = rows.map(() => '?').join(', ');
+    const items = db.all(
+      `SELECT order_id, name, quantity FROM order_items WHERE tenant_id = ? AND order_id IN (${marks}) ORDER BY order_id, rowid`,
+      [tenantId, ...rows.map((row) => row.id)]
+    );
+    const byOrder = new Map();
+    for (const item of items) {
+      if (!byOrder.has(item.order_id)) byOrder.set(item.order_id, []);
+      byOrder.get(item.order_id).push(item);
+    }
+    for (const row of rows) row.items = byOrder.get(row.id) || [];
+  } else {
+    for (const row of rows) row.items = [];
+  }
   return { rows, total, page, perPage, pages: Math.max(1, Math.ceil(total / perPage)) };
 }
 
