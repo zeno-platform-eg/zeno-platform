@@ -328,12 +328,20 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO ${RUNTIME_RO
  */
 async function poolerConfig(ref, accessToken, fetchImpl = null) {
   const res = await apiGet(`/v1/projects/${encodeURIComponent(ref)}/config/database/pooler`, accessToken, fetchImpl);
-  if (!res.ok || !res.body || !res.body.db_host) return { ok: false };
+  if (!res.ok || !res.body) return { ok: false };
+  // The endpoint answers with a list — one entry per pooler the project runs.
+  // Session mode is the one that keeps a transaction whole, so it wins when it
+  // is there; transaction mode is the fallback.
+  const rows = (Array.isArray(res.body) ? res.body : [res.body]).filter((row) => row && row.db_host);
+  if (!rows.length) return { ok: false };
+  const session = rows.find((row) => String(row.pool_mode || '').toLowerCase() === 'session' || Number(row.db_port) === 5432);
+  const picked = session || rows[0];
   return {
     ok: true,
-    host: res.body.db_host,
-    port: Number(res.body.db_port) || 5432,
-    database: res.body.db_name || 'postgres'
+    host: picked.db_host,
+    port: Number(picked.db_port) || 5432,
+    database: picked.db_name || 'postgres',
+    mode: picked.pool_mode || null
   };
 }
 

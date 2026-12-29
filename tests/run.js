@@ -5501,6 +5501,25 @@ async function main() {
     assert(landed.text.includes('مشروع Supabase بتاعه'), 'the page does not say the data lives in his own project');
   });
 
+  await test('the pooler list is read as a list, and session mode wins over transaction mode', async () => {
+    const fake = async () => ({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify([
+          { db_host: 'aws-1-eu-west-1.pooler.supabase.com', db_port: 6543, db_name: 'postgres', pool_mode: 'transaction' },
+          { db_host: 'aws-0-eu-west-1.pooler.supabase.com', db_port: 5432, db_name: 'postgres', pool_mode: 'session' }
+        ])
+    });
+    const config = await supabaseConnect.poolerConfig('abcdefghijklmnopqrst', 'token', fake);
+    equal(config.ok, true, 'a list answer was not read as a pooler');
+    equal(config.host, 'aws-0-eu-west-1.pooler.supabase.com', 'transaction mode won over session mode');
+    equal(config.port, 5432);
+    // And a project that reports none is not treated as one.
+    const none = await supabaseConnect.poolerConfig('abcdefghijklmnopqrst', 'token', async () => ({ ok: true, status: 200, text: async () => '[]' }));
+    equal(none.ok, false);
+  });
+
   await test('the connection string goes through the pooler when the project reports one', async () => {
     const direct = await supabaseConnect.connectionStringFor({
       ref: 'abcdefghijklmnopqrst',
@@ -5508,11 +5527,12 @@ async function main() {
       password: 'secret'
     });
     assert(direct.startsWith('postgresql://zeno_app:'), `wrong direct user: ${direct.slice(0, 40)}`);
+    const pooledRow = { ok: true, host: 'aws-0-eu-west-1.pooler.supabase.com', port: 5432, database: 'postgres', mode: 'session' };
     const pooled = await supabaseConnect.connectionStringFor({
       ref: 'abcdefghijklmnopqrst',
       project: { database: { host: 'db.abcdefghijklmnopqrst.supabase.co' } },
       password: 'secret',
-      pooler: { ok: true, host: 'aws-0-eu-west-1.pooler.supabase.com', port: 5432, database: 'postgres' }
+      pooler: pooledRow
     });
     // Supavisor wants the role qualified with the project ref, and the host it
     // gives is the one that answers over IPv4.
