@@ -33,6 +33,28 @@ body.public.page-auth {
   text-rendering: optimizeLegibility;
 }
 
+/*
+ * Ship's ground covers the page, not the viewport.
+ *
+ * The fixed attachment paints the gradient against the viewport, so everything
+ * past the first screen of a long shipping page fell through to the canvas
+ * underneath: a white band carrying the dark theme's light type, which is what
+ * a printed page and a screenshot of a long screen both showed. Element-sized,
+ * the ground reaches the last row of the last table.
+ */
+body.ship {
+  background-attachment: scroll;
+}
+
+/* The stacked table on a phone. Ship never picked up the workspace's dark
+   stacked rows, so a wide table became pale-bordered cards with light values on
+   them; these are the same rows in Ship's own ink. */
+body.ship .table-wide tr {
+  border-color: var(--z-line);
+  background: var(--z-glass-1);
+}
+body.ship .table-wide td::before { color: var(--z-ink-3); }
+
 /* The faint grid that used to sit over everything reads as noise on a phone.
    One hairline of light at the top of the page is enough depth. */
 .shell::before,
