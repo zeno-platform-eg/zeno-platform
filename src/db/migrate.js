@@ -72,6 +72,77 @@ function applyBaseline(files) {
   }
 }
 
+/**
+ * What a migration leaves behind, so the runner can tell the truth about the
+ * schema instead of trusting its own bookkeeping.
+ *
+ * schema_migrations is a record of what this runner did. It is not the schema.
+ * A database that was built by an older runner — one that recorded every file as
+ * applied the moment it applied the baseline — can list a migration it never ran,
+ * and then this runner skips it and the app boots against a schema older than the
+ * code. Each entry below answers one question against the live catalogue: is this
+ * migration's effect here? If it is not, the migration runs whether or not the
+ * table claims it did, and the run says so.
+ */
+const EFFECTS = [
+  { version: '049_impersonation', sql: "SELECT 1 FROM information_schema.columns WHERE table_name = 'sessions' AND column_name = 'impersonated_by'" },
+  { version: '054_clients', sql: "SELECT 1 FROM information_schema.tables WHERE table_name = 'client_registrations'" },
+  { version: '055_member_permissions', sql: "SELECT 1 FROM information_schema.tables WHERE table_name = 'member_permissions'" },
+  { version: '056_tenant_roles', sql: "SELECT 1 FROM information_schema.columns WHERE table_name = 'roles' AND column_name = 'tenant_id'" },
+  { version: '057_action_permissions', sql: "SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'username'" },
+  { version: '058_system_roles', sql: "SELECT 1 FROM information_schema.columns WHERE table_name = 'roles' AND column_name = 'system'" },
+  { version: '059_plan_limits', sql: "SELECT 1 FROM plan_features WHERE plan_id = 'plan_store_starter' AND feature_key = 'categories' AND limit_value = '5'" },
+  { version: '060_store_image_quota', sql: "SELECT 1 FROM plan_features WHERE feature_key = 'store_images' LIMIT 1" },
+  { version: '061_tenant_supabase', sql: "SELECT 1 FROM information_schema.columns WHERE table_name = 'tenant_databases' AND column_name = 'copy_report'" },
+  { version: '062_action_permissions_seed', sql: "SELECT 1 FROM permissions WHERE key = 'app.store.products.create'" },
+  { version: '063_tenant_purge_permission', sql: "SELECT 1 FROM permissions WHERE key = 'control.tenants.purge'" },
+  { version: '064_client_links', sql: "SELECT 1 FROM information_schema.columns WHERE table_name = 'client_registrations' AND column_name = 'user_id'" },
+  { version: '065_client_requests', sql: "SELECT 1 FROM information_schema.columns WHERE table_name = 'registration_requests' AND column_name = 'kind'" },
+  { version: '066_request_shape', sql: "SELECT 1 FROM pg_constraint WHERE conname = 'registration_requests_kind_shape'" }
+];
+
+/** True when this migration's effect is in the catalogue. */
+function effectPresent(effect) {
+  try {
+    return Boolean(db.get(effect.sql));
+  } catch (err) {
+    return false; // a table that does not exist yet is an effect that is absent
+  }
+}
+
+/**
+ * The second pass: the schema itself decides, not the bookkeeping. A migration
+ * the table calls applied but whose effect is missing is run again — every file
+ * from 046 up is written to be safe to re-run — and recorded. A migration whose
+ * effect still is not there after that stops the boot with the file named,
+ * because a server on a schema that does not match its code fails later, in
+ * front of a customer, and says nothing useful.
+ */
+function reconcile(files, { silent = false } = {}) {
+  const repaired = [];
+  for (const effect of EFFECTS) {
+    if (effectPresent(effect)) continue;
+    const file = files.find((f) => f.replace(/\.sql$/, '') === effect.version);
+    if (!file) continue;
+    if (!silent) console.log(`schema is missing ${effect.version}; running it again`);
+    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
+    db.exec('BEGIN');
+    try {
+      db.exec(sql);
+      record([effect.version]);
+      db.exec('COMMIT');
+      repaired.push(effect.version);
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw new Error(`schema is missing ${effect.version} and re-running it failed: ${err.message}`);
+    }
+    if (!effectPresent(effect)) {
+      throw new Error(`schema still does not match ${effect.version} after running it: the database and the code disagree`);
+    }
+  }
+  return repaired;
+}
+
 function migrate({ silent = false } = {}) {
   ensureTable();
   const files = migrationFiles();
@@ -100,8 +171,10 @@ function migrate({ silent = false } = {}) {
       throw new Error(`migration ${version} failed: ${err.message}`);
     }
   }
-  if (!silent && done.length === 0) console.log('database is up to date');
-  return done;
+  const repaired = reconcile(files, { silent });
+  if (repaired.length && !silent) console.log(`repaired ${repaired.length} migration(s) the table already claimed`);
+  if (!silent && done.length === 0 && repaired.length === 0) console.log('database is up to date');
+  return { applied: done, repaired, alreadyApplied: applied.size };
 }
 
 if (require.main === module) {
