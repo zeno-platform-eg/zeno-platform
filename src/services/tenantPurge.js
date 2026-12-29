@@ -72,7 +72,7 @@ function inspect(tenantId) {
     blockers.push({ code: 'live_orders', ar: `فيه ${liveOrders} أوردر مش ملغي. اقفلهم الأول.`, en: `${liveOrders} order(s) not cancelled. Close them first.` });
   }
   if (remote) {
-    blockers.push({ code: 'remote_project', ar: 'العميل على مشروع Supabase خاص بيه. امسح المشروع من حساب Supabase بنفسك الأول؛ المنصة مش هتمسح مشروع بره.', en: 'The tenant is attached to his own Supabase project. Remove that project from Supabase yourself first; the platform will not delete a project outside itself.' });
+    blockers.push({ code: 'remote_project', ar: 'العميل على مشروع Supabase خاص بيه. افصله الأول من زرار «افصل القاعدة» في صفحته — والفصل بينقل بياناته للمنصة قبل ما يشيل الربط — وبعدها ارجع امسح الحساب.', en: 'The tenant is attached to his own Supabase project. Detach him first with «افصل القاعدة» on his page — detaching brings his rows back to the platform before it clears the link — then come back and remove the account.' });
   }
 
   const orphanCounts = {};

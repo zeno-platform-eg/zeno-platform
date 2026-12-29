@@ -853,6 +853,8 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
     none: { tone: 'badge-muted', ar: 'مش مربوطة', en: 'Not linked' }
   }[dbRow.status] || { tone: 'badge-muted', ar: String(dbRow.status), en: String(dbRow.status) };
   const test = dbRow.last_test;
+  // Linked at all — attached now, or pointed at a project and not switched yet.
+  const linked = Boolean(dbRow && (dbRow.project_url || (dbRow.status && dbRow.status !== 'none')) && dbRow.provider !== 'shared');
   const report = dbRow.copy_report;
   const dbUrl = `/control/tenants/${attr(tenant.id)}`;
   /**
@@ -985,6 +987,36 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
     ${dbRow.last_error ? `<div class="alert alert-danger">${esc(dbRow.last_error)}</div>` : ''}
     ${reportBlock}
     ${testBlock}
+    ${linked ? `<div class="split-actions">
+      <form method="post" action="${dbUrl}/database/detach" data-confirm="${attr(
+        bi(
+          locale,
+          'الفصل بيرجّع العميل لقاعدة المنصة ويشيل الربط بمشروعه. لو المشروع فيه صفوف مش على المنصة، الفصل هيرفض ويقولك أنهي جداول — وبعدها تقدر تنقلها. نكمل؟',
+          'Detaching returns him to the platform database and clears the link to his project. If the project holds rows the platform does not, it refuses and names the tables — then you can bring them back. Continue?'
+        )
+      )}">
+        ${csrfInput(ctx.csrf)}
+        <button class="btn btn-danger-soft" type="submit">${esc(bi(locale, 'افصل القاعدة', 'Detach the database'))}</button>
+      </form>
+      <form method="post" action="${dbUrl}/database/detach" data-confirm="${attr(
+        bi(
+          locale,
+          'هينقل صفوف العميل من مشروعه لقاعدة المنصة الأول، ويتأكد إنها وصلت، وبعدها يفصل. نكمل؟',
+          'This brings his rows back from his project first, checks they landed, and only then detaches. Continue?'
+        )
+      )}">
+        ${csrfInput(ctx.csrf)}
+        <input type="hidden" name="copy_back" value="true">
+        <button class="btn btn-secondary" type="submit">${esc(bi(locale, 'انقل بياناته للمنصة وافصل', 'Bring his rows back, then detach'))}</button>
+      </form>
+    </div>
+    <p class="muted">${esc(
+      bi(
+        locale,
+        'الفصل مش بيمسح حاجة من مشروعه — بس بيشيل الربط ويرجّعه لقاعدة المنصة. المشروع نفسه بيتشال من حساب Supabase بتاعك.',
+        'Detaching deletes nothing in his project — it clears the link and puts him back on the platform database. The project itself is removed from your Supabase account.'
+      )
+    )}</p>` : ''}
     ${
       attached
         ? `<p class="muted">${esc(

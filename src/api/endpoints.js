@@ -959,6 +959,26 @@ def({
 
 def({
   method: 'POST',
+  path: '/tenants/:id/database/detach',
+  tags: ['tenants'],
+  summary: "Detach a tenant from his own project and return him to the platform database",
+  auth: 'platform',
+  permission: 'control.tenants.manage',
+  csrf: true,
+  body: { copy_back: 'boolean' },
+  handler: async (ctx) => ({
+    status: 200,
+    body: await tenantDb.detach({
+      tenantId: ctx.params.id,
+      actor: ctx.user,
+      req: ctx.req,
+      copyBack: ctx.body.copy_back === true || ctx.body.copy_back === 'true'
+    })
+  })
+});
+
+def({
+  method: 'POST',
   path: '/tenants/:id/database/oauth/project',
   tags: ['tenants'],
   summary: "Attach the project he picked: read its key, create ZENO's role, then verify, copy and switch",

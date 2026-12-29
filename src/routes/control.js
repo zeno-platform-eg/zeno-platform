@@ -979,6 +979,48 @@ router.get('/supabase/callback', async (req, res, next) => {
   }
 });
 
+/**
+ * «افصل القاعدة»: give the tenant back to the platform database.
+ *
+ * A refusal is an answer, not an error: when the project holds rows the platform
+ * does not, the flash names the tables and offers the copy-back press.
+ */
+router.post('/tenants/:id/database/detach', async (req, res, next) => {
+  try {
+    const copyBack = String(req.body.copy_back || '') === 'true';
+    const result = await callPage(req, res, () =>
+      api.post(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/database/detach`, { copy_back: copyBack })
+    );
+    if (!result) return;
+    const body = result.body || {};
+    if (result.status >= 400) {
+      http.setFlash(res, {
+        type: 'error',
+        message: (result.body.error && result.body.error.message_ar) || bi(req.locale, 'الفصل فشل', 'The detach failed')
+      });
+    } else if (body.ok && body.detached) {
+      const moved = (body.copied || []).reduce((n, row) => n + (row.landed || 0), 0);
+      http.setFlash(res, {
+        type: 'ok',
+        message: bi(
+          req.locale,
+          moved
+            ? `اتفصل العميل ورجع لقاعدة المنصة، واتنقل ${moved} صف من مشروعه قبل الفصل.`
+            : 'اتفصل العميل ورجع لقاعدة المنصة. مفيش صفوف كانت محتاجة رجوع.',
+          moved
+            ? `Detached, and ${moved} rows were brought back to the platform database before the link was cleared.`
+            : 'Detached. He is on the platform database again, and nothing needed bringing back.'
+        )
+      });
+    } else {
+      http.setFlash(res, { type: 'error', message: body.reason || bi(req.locale, 'الفصل فشل', 'The detach failed') });
+    }
+    res.redirect(303, `/control/tenants/${req.params.id}#database`);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/tenants/:id/database/oauth/project', async (req, res, next) => {
   try {
     const result = await callPage(req, res, () =>

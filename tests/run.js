@@ -5631,6 +5631,69 @@ async function main() {
     assert(pooled.includes('@aws-0-eu-west-1.pooler.supabase.com:5432/'), `the pooler host was not used: ${pooled.slice(0, 80)}`);
   });
 
+  await test('detaching refuses while the project holds rows the platform does not, and names them', async () => {
+    // The tenant is attached from the test above. Put a category in his project
+    // that the platform database has never seen.
+    const writer = new Client({ connectionString: projectUrl.toString(), ssl: false });
+    await writer.connect();
+    await writer.query(
+      "INSERT INTO categories (id, tenant_id, name, slug, sort_order, is_active, created_at) VALUES ($1,$2,$3,$4,0,1,$5) ON CONFLICT DO NOTHING",
+      ['cat_only_in_project', tenantAId, 'تصنيف في المشروع', 'only-in-project', new Date().toISOString()]
+    );
+    await writer.end();
+
+    const refused = await tenantDb.detach({ tenantId: tenantAId });
+    equal(refused.ok, false, 'detach went ahead with rows it would have stranded');
+    equal(refused.needs_copy, true);
+    assert((refused.tables || []).some((t) => t.table === 'categories' && t.in_project > t.on_platform), 'the refusal does not name the table');
+    assert(/مش موجودة على قاعدة المنصة/.test(refused.reason), `wrong reason: ${refused.reason}`);
+    // Nothing changed by the refusal.
+    equal(tenantDb.state(tenantAId).status, 'attached', 'the refusal still changed the link');
+  });
+
+  await test('bringing the rows back and detaching puts the tenant on the platform database again', async () => {
+    const done = await tenantDb.detach({ tenantId: tenantAId, copyBack: true });
+    equal(done.ok, true, `detach failed: ${done.reason}`);
+    equal(done.detached, true);
+    assert((done.copied || []).some((row) => row.table === 'categories' && row.landed >= 1), 'nothing was copied back');
+    // The row really is on the platform side now.
+    const back = db.sharedGet('SELECT id FROM categories WHERE id = ?', ['cat_only_in_project']);
+    assert(back && back.id === 'cat_only_in_project', 'the copied row is not in the platform database');
+    const st = tenantDb.state(tenantAId);
+    equal(st.status, 'none');
+    equal(st.where, 'shared');
+    equal(st.project_url, null);
+    equal(st.oauth_connected, false);
+    const row = db.get('SELECT * FROM tenant_databases WHERE tenant_id = ?', [tenantAId]);
+    assert(!row.conn_cipher && !row.key_cipher && !row.oauth_refresh_cipher, 'a credential survived the detach');
+    const routerNow = require('../src/db/router');
+    routerNow.invalidate(tenantAId);
+    equal(routerNow.homeOf(tenantAId).kind, 'shared', 'the router still sends him to his project');
+    const audit = db.all("SELECT * FROM audit_logs WHERE action = 'tenant.db.detached'");
+    assert(audit.length > 0, 'the detach is not in the audit log');
+  });
+
+  await test('a link with nothing left behind detaches on the first press, without the copy', async () => {
+    // Back on through the one press, since detaching cleared the credentials by
+    // design — there is nothing left to paste or reuse.
+    const started = tenantDb.startOAuth({ tenantId: tenantAId, actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    const state = new URL(started.url).searchParams.get('state');
+    const attachedAgain = await tenantDb.finishOAuth({ state, code: 'stub-code', actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(attachedAgain.ok, true, `re-attach failed: ${attachedAgain.reason}`);
+    equal(tenantDb.state(tenantAId).status, 'attached', 'the re-attach did not switch him');
+    const plain = await tenantDb.detach({ tenantId: tenantAId });
+    equal(plain.ok, true, `plain detach refused: ${plain.reason}`);
+    equal(plain.detached, true);
+    equal(plain.copied.length, 0, 'it copied something when there was nothing to copy');
+    equal(tenantDb.state(tenantAId).status, 'none');
+  });
+
+  await test('a tenant with nothing linked has nothing to detach', async () => {
+    const res = await tenantDb.detach({ tenantId: tenantAId });
+    equal(res.ok, false);
+    assert(/مش مربوط/.test(res.reason), `wrong reason: ${res.reason}`);
+  });
+
   await test('without the app configured, the button says so instead of failing mid-flow', async () => {
     settings.set(supabaseConnect.APP_SETTING, null, null);
     db.run("DELETE FROM platform_settings WHERE key = 'supabase.oauth_app'");

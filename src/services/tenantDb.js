@@ -855,6 +855,171 @@ async function completeOAuthProject({ tenantId, ref, actor = null, req = null, f
   };
 }
 
+// ── Detaching: giving a tenant back to the platform database ───────────────
+//
+// A tenant who leaves cannot be deleted while he is on his own project, and a
+// link with no way off it is a locked door. Detaching is that way off, and it
+// is built around one rule: nobody may make a client's data disappear by
+// pressing a button.
+//
+//   · if the project holds rows the platform database does not, detach refuses
+//     and says which tables, unless it is asked to copy them back;
+//   · copying back is counted before the link is cleared, and a copy that does
+//     not land refuses and leaves the link exactly as it was;
+//   · only then does the row return to the platform database, and the audit
+//     trail records who did it and when.
+
+/** How many rows of this tenant each side holds, table by table. */
+async function compareSides({ tenantId, client }) {
+  const present = await client.query(`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`);
+  const ownTables = new Set(present.rows.map((r) => r.table_name));
+  const out = [];
+  for (const table of merchantTables()) {
+    if (!ownTables.has(table)) continue;
+    const whole = table === 'shipment_status_catalog' || table === 'cart_items';
+    const remote = whole
+      ? Number((await client.query(`SELECT count(*)::int AS n FROM ${quoteIdent(table)}`)).rows[0].n || 0)
+      : Number((await client.query(`SELECT count(*)::int AS n FROM ${quoteIdent(table)} WHERE tenant_id = $1`, [tenantId])).rows[0].n || 0);
+    const shared = sharedRowsFor(table, tenantId).length;
+    out.push({ table, remote, shared, whole });
+  }
+  return out;
+}
+
+/** Bring the rows the project holds and the platform database does not. */
+async function copyBackRows({ client, sides, tenantId }) {
+  const copied = [];
+  for (const side of sides) {
+    if (side.remote <= side.shared) continue;
+    const rows = side.whole
+      ? (await client.query(`SELECT * FROM ${quoteIdent(side.table)}`)).rows
+      : (await client.query(`SELECT * FROM ${quoteIdent(side.table)} WHERE tenant_id = $1`, [tenantId])).rows;
+    if (!rows.length) continue;
+    const columns = Object.keys(rows[0]);
+    const chunk = 200;
+    let landed = 0;
+    for (let start = 0; start < rows.length; start += chunk) {
+      const slice = rows.slice(start, start + chunk);
+      const values = [];
+      const tuples = slice.map((row) => {
+        const marks = columns.map((column) => {
+          values.push(row[column] === undefined ? null : row[column]);
+          return `$${values.length}`;
+        });
+        return `(${marks.join(', ')})`;
+      });
+      const sql = `INSERT INTO ${quoteIdent(side.table)} (${columns.map(quoteIdent).join(', ')})
+                   VALUES ${tuples.join(', ')} ON CONFLICT DO NOTHING`;
+      // Deliberately the platform side: a statement naming a merchant table
+      // would otherwise be routed straight back to the project it came from.
+      const result = db.sharedRun(sql, values);
+      // The platform-side helper answers with `changes`; the project client
+      // answers with `rowCount`. Both mean the same thing here.
+      landed += Number((result && (result.changes !== undefined ? result.changes : result.rowCount)) || 0);
+    }
+    copied.push({ table: side.table, from_project: side.remote, landed });
+  }
+  return copied;
+}
+
+/**
+ * «افصل القاعدة»: return the tenant to the platform database.
+ *
+ * Refuses while the project holds rows the platform does not, unless copyBack
+ * is set; and a copy that does not land leaves everything as it was.
+ */
+async function detach({ tenantId, actor = null, req = null, copyBack = false, clientFactory = null }) {
+  const found = row(tenantId);
+  if (!found || found.provider === 'shared' || (!found.project_url && (!found.status || found.status === 'none'))) {
+    return { ok: false, reason: 'العميل مش مربوط بمشروع خارجي — مفيش حاجة نفصلها' };
+  }
+  const tenant = db.get('SELECT id, name, slug FROM tenants WHERE id = ?', [tenantId]);
+  if (!tenant) return { ok: false, reason: 'العميل مش موجود' };
+
+  const connectionString = decrypt(found.conn_cipher);
+  if (!connectionString) {
+    // Never reached the point of holding data there: clearing the link strands
+    // nothing.
+    clearLink({ tenantId, actor, req, copied: [] });
+    return { ok: true, detached: true, copied: [] };
+  }
+
+  let client = null;
+  let sides = [];
+  try {
+    client = clientFactory ? clientFactory(connectionString) : pgClient(withTimeout(connectionString));
+    if (client.connect) await client.connect();
+    sides = await compareSides({ tenantId, client });
+  } catch (err) {
+    return {
+      ok: false,
+      reason: `تعذر قراءة المشروع عشان نتأكد إن مفيش بيانات هتضيع: ${err.message}. مفيش حاجة اتغيرت.`
+    };
+  }
+
+  const missing = sides.filter((side) => side.remote > side.shared);
+  let copied = [];
+  if (missing.length) {
+    if (!copyBack) {
+      try {
+        if (client && client.end) await client.end();
+      } catch (err) {
+        /* the refusal is what matters */
+      }
+      return {
+        ok: false,
+        needs_copy: true,
+        tables: missing.map((side) => ({ table: side.table, in_project: side.remote, on_platform: side.shared })),
+        reason: `المشروع فيه صفوف مش موجودة على قاعدة المنصة (${missing.map((side) => side.table).join('، ')}). لو فصلنا دلوقتي البيانات دي هتضيع — انقلها الأول.`
+      };
+    }
+    try {
+      copied = await copyBackRows({ client, sides: missing, tenantId });
+      const after = await compareSides({ tenantId, client });
+      const stillShort = after.filter((side) => side.remote > side.shared);
+      if (stillShort.length) {
+        return {
+          ok: false,
+          reason: `النقل للمنصة ما كملش (${stillShort.map((side) => `${side.table} ${side.shared}/${side.remote}`).join('، ')}). المشروع زي ما هو ومفيش حاجة اتغيرت.`
+        };
+      }
+    } catch (err) {
+      return { ok: false, reason: `تعذر نقل البيانات للمنصة: ${err.message}. المشروع زي ما هو ومفيش حاجة اتغيرت.` };
+    }
+  }
+
+  try {
+    if (client && client.end) await client.end();
+  } catch (err) {
+    /* the rows are on the platform side now */
+  }
+  clearLink({ tenantId, actor, req, copied });
+  return { ok: true, detached: true, copied, tables: sides.map((side) => ({ table: side.table, in_project: side.remote, on_platform: side.shared })) };
+}
+
+/** The switch back, and the audit line that says who did it. */
+function clearLink({ tenantId, actor = null, req = null, copied = [] }) {
+  const now = new Date().toISOString();
+  db.run(
+    `UPDATE tenant_databases
+        SET provider = 'shared', status = 'none', project_url = NULL, key_cipher = NULL, key_last4 = NULL,
+            conn_cipher = NULL, supabase_ref = NULL, supabase_org = NULL, supabase_region = NULL,
+            oauth_access_cipher = NULL, oauth_refresh_cipher = NULL, oauth_expires_at = NULL, oauth_scope = NULL,
+            oauth_projects = NULL, attached_at = NULL, copy_report = NULL, last_error = NULL,
+            updated_at = ?, updated_by = ?
+      WHERE tenant_id = ?`,
+    [now, actor ? actor.id : null, tenantId]
+  );
+  router.invalidate(tenantId);
+  audit.log(req, {
+    action: 'tenant.db.detached',
+    entityType: 'tenant_database',
+    entityId: tenantId,
+    tenantId,
+    meta: { copied: copied.length }
+  });
+}
+
 module.exports = {
   state,
   saveCredentials,
@@ -870,6 +1035,7 @@ module.exports = {
   startOAuth,
   finishOAuth,
   completeOAuthProject,
+  detach,
   oauthRedirectUri,
   randomId: () => security.randomId('tdb')
 };
