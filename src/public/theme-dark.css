@@ -1744,18 +1744,18 @@ body.shop .btn-primary::after {
 .notice-item p { margin: 4px 0 6px; font-size: 13.5px; line-height: 1.75; color: #dbe6f7; white-space: pre-wrap; }
 .notice-item time { font-size: 11.5px; color: #9fb4d4; }
 
-/* The landing header on a phone: one row, and the two doors do not both shout.
+/* The public header on a phone: one row, and the two doors do not both shout.
    The system request keeps the filled button with a shorter word, the client
    door moves to the hero where it has room, and the sign-in stays a link.
-   Nothing wraps onto the hero. */
+   Nothing wraps onto the page below it. */
 .head-nav .lbl-short { display: none; }
 @media (max-width: 480px) {
-  body.page-landing .site-head .wrap { flex-wrap: nowrap; gap: 4px; }
-  body.page-landing .site-head .head-brand .lockup { transform: scale(0.8); transform-origin: right center; }
-  body.page-landing .site-head .head-nav { gap: 0; margin-inline-start: auto; }
-  body.page-landing .site-head .head-nav .lbl-long { display: none; }
-  body.page-landing .site-head .head-nav .lbl-short { display: inline; }
-  body.page-landing .site-head .head-nav a.head-cta { padding: 7px 10px; font-size: 12.5px; box-shadow: none; }
-  body.page-landing .site-head .head-nav a.head-client { display: none; }
-  body.page-landing .site-head .head-nav a.head-login { padding: 7px 5px; font-size: 12.5px; }
+  body .site-head .wrap { flex-wrap: nowrap; gap: 4px; }
+  body .site-head .head-brand .lockup { transform: scale(0.8); transform-origin: right center; }
+  body .site-head .head-nav { gap: 0; margin-inline-start: auto; }
+  body .site-head .head-nav .lbl-long { display: none; }
+  body .site-head .head-nav .lbl-short { display: inline; }
+  body .site-head .head-nav a.head-cta { padding: 7px 10px; font-size: 12.5px; box-shadow: none; }
+  body .site-head .head-nav a.head-client { display: none; }
+  body .site-head .head-nav a.head-login { padding: 7px 5px; font-size: 12.5px; }
 }

@@ -57,7 +57,6 @@ function landing({ locale, brand, plans }) {
       <div class="hero-cta">
         <a class="btn btn-primary" href="/register?lang=${locale}">${esc(bi(locale, 'سجل طلب سيستمك الآن', 'Request your system now'))}</a>
         <a class="btn btn-secondary" href="/client/register?lang=${locale}">${esc(bi(locale, 'تسجيل عميل', 'Register as a client'))}</a>
-        <a class="btn btn-ghost" href="/app/login?lang=${locale}">${esc(bi(locale, 'دخول العميل', 'Client sign-in'))}</a>
       </div>
       <p class="hero-note">${esc(founderLine(locale))}</p>
     </div>
