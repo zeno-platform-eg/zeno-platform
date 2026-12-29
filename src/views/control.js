@@ -1313,6 +1313,46 @@ function planDetail(ctx, { plan, features, catalog }) {
   return page(ctx, { title: `${bi(locale, 'حدود الباقة', 'Plan limits')} · ${plan.code}`, active: 'plans', body });
 }
 
+/**
+ * «الموافقة على Supabase» — the step between pressing the button and Supabase.
+ *
+ * The connect used to answer with a bare 302 to api.supabase.com. When that hop
+ * is swallowed — a blocked window, a browser that will not follow a cross-site
+ * redirect from a POST, a connection that dies between the two — the founder
+ * landed back on the tenant page with nothing to press and no idea whether the
+ * attempt had started. The attempt has started: the state is already stored. So
+ * the step is now a page of its own: it says where he is going, opens Supabase
+ * by itself, and carries the same URL as a button and as a copyable line, so a
+ * blocked or refused hop still leaves him a way forward.
+ */
+function oauthGoPage(ctx, { url, tenantId, tenantName = '' }) {
+  const locale = ctx.locale;
+  const back = `/control/tenants/${tenantId}#database`;
+  const who = tenantName
+    ? bi(locale, ` للعميل ${tenantName}`, ` for ${tenantName}`)
+    : '';
+  const lead = bi(
+    locale,
+    `هنفتح صفحة الموافقة على Supabase${who}. الصفحة بتفتح لوحدها كمان ٣ ثواني — لو مافتحتش، اضغط الزرار تحت، أو انسخ الرابط وافتحه في تاب جديد.`,
+    `Opening the Supabase approval page${who}. It opens by itself in 3 seconds — if it does not, press the button below, or copy the link into a new tab.`
+  );
+  const body = `<meta http-equiv="refresh" content="3;url=${attr(url)}">
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الموافقة على Supabase', 'Approve on Supabase'))}</h2></div>
+    <p class="muted">${esc(lead)}</p>
+    <div class="form-actions">
+      <a class="btn btn-primary" href="${attr(url)}" rel="noopener">${esc(bi(locale, 'افتح صفحة الموافقة على Supabase', 'Open the Supabase approval page'))}</a>
+      <a class="btn btn-ghost" href="${attr(back)}">${esc(bi(locale, 'رجوع', 'Back'))}</a>
+    </div>
+    <div class="copy-row copy-url"><code class="copy-value mono" dir="ltr">${esc(url)}</code><button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(url)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button></div>
+  </div>`;
+  return page(ctx, {
+    title: bi(locale, 'الموافقة على Supabase', 'Approve on Supabase'),
+    active: 'tenants',
+    body
+  });
+}
+
 function settingsPage(ctx, { settings, errors = {}, supabaseApp = null, redirectUri = '' }) {
   const locale = ctx.locale;
   const val = (key, fallback = '') => (settings[key] === undefined || settings[key] === null ? fallback : settings[key]);
@@ -1729,6 +1769,7 @@ module.exports = {
   tenantNew,
   plansPage,
   planDetail,
+  oauthGoPage,
   settingsPage,
   auditPage,
   profilePage

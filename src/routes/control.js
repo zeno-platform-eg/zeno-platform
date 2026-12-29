@@ -923,8 +923,16 @@ router.post('/tenants/:id/database/oauth/start', async (req, res, next) => {
       });
       return res.redirect(303, `/control/tenants/${req.params.id}#database`);
     }
-    // Off to Supabase's own consent screen. Nothing has changed on the tenant.
-    return res.redirect(302, result.body.url);
+    // Not a bare 302 any more: a swallowed cross-site hop left him on the same
+    // screen with nothing to press. The state is already stored, so the step is
+    // shown as a page that opens Supabase by itself and carries the same URL as
+    // a button and a copyable line. Nothing has changed on the tenant.
+    const ctx = await page.ctxFor(req);
+    const tenantRow = require('../db').get('SELECT name FROM tenants WHERE id = ?', [req.params.id]);
+    return res
+      .status(200)
+      .type('html')
+      .send(views.oauthGoPage(ctx, { url: result.body.url, tenantId: req.params.id, tenantName: (tenantRow && tenantRow.name) || '' }));
   } catch (err) {
     next(err);
   }

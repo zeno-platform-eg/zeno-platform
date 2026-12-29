@@ -444,6 +444,12 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid
 .copy-row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
 .copy-row .input { flex: 1 1 320px; min-width: 0; }
 .copy-row .code-box { flex: 1; }
+/* An address is read whole. A single-line text box cuts it at its edge, so the
+   approval URL is a block that wraps onto as many lines as it needs, with the
+   copy button kept at its end rather than pushed off the row. */
+.copy-url { align-items: flex-start; }
+.copy-url .copy-value { flex: 1 1 320px; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(148, 163, 184, 0.10); font-size: 12px; line-height: 1.55; }
+.copy-url .btn { flex: 0 0 auto; }
 
 .pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 14px; }
 .pager a, .pager span { padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line); font-size: 13px; background: #fff; }

@@ -5570,11 +5570,17 @@ async function main() {
     const started = await boss.post(`/control/tenants/${tenantAId}/database/oauth/start`, {
       _csrf: extractCsrf(tenantPage.text)
     });
-    equal(started.status, 302, `the button did not send him to Supabase: ${started.status}`);
-    const authorize = new URL(started.location);
-    equal(authorize.origin, stubOrigin, 'the redirect does not point at Supabase');
+    // The step is a page, not a bare 302: it opens Supabase by itself and carries
+    // the same URL as a button and a copyable line, so a swallowed hop still
+    // leaves the founder something to press.
+    equal(started.status, 200, `the approval step did not render: ${started.status}`);
+    assert(/http-equiv="refresh"/.test(started.text), 'the approval step does not open Supabase by itself');
+    const link = (started.text.match(/href="(https?:\/\/[^"]*\/oauth\/authorize[^"]*)"/) || [])[1];
+    assert(link, 'the approval step carries no link to Supabase');
+    const authorize = new URL(link.replace(/&amp;/g, '&'));
+    equal(authorize.origin, stubOrigin, 'the approval step does not point at Supabase');
     const state = authorize.searchParams.get('state');
-    assert(state, 'the redirect carries no state');
+    assert(state, 'the approval step carries no state');
 
     // A callback with a state nobody issued lands back on the tenant list, and
     // changes nothing.
@@ -5596,8 +5602,10 @@ async function main() {
     const started2 = await boss.post(`/control/tenants/${tenantAId}/database/oauth/start`, {
       _csrf: extractCsrf(tenantPage2.text)
     });
-    equal(started2.status, 302);
-    const state2 = new URL(started2.location).searchParams.get('state');
+    equal(started2.status, 200, `the approval step did not render on the second attempt: ${started2.status}`);
+    const link2 = (started2.text.match(/href="(https?:\/\/[^"]*\/oauth\/authorize[^"]*)"/) || [])[1];
+    assert(link2, 'the second attempt carries no link to Supabase');
+    const state2 = new URL(link2.replace(/&amp;/g, '&')).searchParams.get('state');
     const callback = await boss.get(`/control/supabase/callback?state=${encodeURIComponent(state2)}&code=stub-code`);
     const landed0 = await boss.get(String(callback.location || '/control/tenants'));
     const flashHint = (landed0.text.match(/alert[^>]*>([\s\S]{0,200})/i) || [])[1] || '';
