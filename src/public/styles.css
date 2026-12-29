@@ -1278,3 +1278,23 @@ body.page-auth-client .client-door { min-width: 0; }
 @media (min-width: 760px) {
   body.page-auth-client .client-doors { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 }
+
+/* ---------- The annual option: the two free months, said out loud ---------- */
+.price-annual {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  margin: 6px 0 0; font-size: 13.5px; color: var(--muted);
+}
+.price-annual-sum { color: var(--ink); font-weight: 700; }
+.price-annual small { color: var(--muted); }
+.price-offer {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 9px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 700; line-height: 1.5;
+  color: #062033; background: linear-gradient(180deg, #67e8f9, #38bdf8);
+  white-space: normal;
+}
+.pkg-save-neutral { color: var(--muted); font-weight: 600; }
+@media (max-width: 480px) {
+  .price-annual { font-size: 12.5px; }
+  .price-offer { font-size: 11px; padding: 3px 8px; }
+}

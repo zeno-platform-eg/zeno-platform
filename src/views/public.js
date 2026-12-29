@@ -151,6 +151,46 @@ function featureLine(locale, feature) {
 const SYSTEM_NAME = { store: 'ZENO Store', seller: 'ZENO Seller', ship: 'ZENO Ship' };
 
 /**
+ * The annual option on a card: the year's price, then the offer it carries.
+ * It is one row that wraps on a phone rather than a second price block, so the
+ * card keeps its shape at every width.
+ */
+function annualLine({ locale, plan }) {
+  const offer = annualOffer(plan);
+  const sum = `<span class="price-annual-sum">${esc(money(plan.price_annual, plan.currency))}</span>`;
+  const per = `<small>${esc(bi(locale, 'سنوياً', 'a year'))}</small>`;
+  if (!offer) return `<p class="price-annual">${sum} ${per}</p>`;
+  const freeLabel =
+    offer.freeMonths === 2
+      ? bi(locale, 'شهرين مجاناً', 'Two months free')
+      : bi(locale, `${offer.freeMonths} شهور مجاناً`, `${offer.freeMonths} months free`);
+  return `<p class="price-annual">${sum} ${per}
+    <span class="price-offer">${esc(`${freeLabel} · ${bi(locale, 'توفير', 'save')} `)}${esc(money(offer.saving, plan.currency))}</span>
+  </p>`;
+}
+
+/**
+ * What a bundle saves against buying its systems separately.
+ *
+ * When the bundle is not actually cheaper than its own parts, printing
+ * «توفير ٠ ج.م» reads as a bug on the page. It says what the bundle is instead,
+ * and the Founder sees the real numbers in the report rather than a zero.
+ */
+function bundleSavingLine({ locale, plan, byCode }) {
+  const saving = bundleSaving(plan, byCode);
+  if (saving > 0) {
+    return `<p class="pkg-save">${bi(
+      locale,
+      `توفير ${money(saving, plan.currency)} شهرياً عن الشراء المنفصل`,
+      `Saves ${money(saving, plan.currency)} a month over buying separately`
+    )}</p>`;
+  }
+  return `<p class="pkg-save pkg-save-neutral">${esc(
+    bi(locale, 'الأنظمة دي مع بعض في حساب واحد وفاتورة واحدة', 'These systems together, in one account and one invoice')
+  )}</p>`;
+}
+
+/**
  * The systems a bundle is built from, in the order the appendix names them.
  * The product names are Latin, so they are isolated LTR inside an RTL sentence;
  * without that, "ZENO Store + ZENO Seller" renders with the plus signs and the
@@ -175,6 +215,23 @@ function bundleSaving(plan, byCode) {
 }
 
 /**
+ * The annual offer, stated from the numbers instead of assumed.
+ *
+ * Every plan is priced so a year costs ten months, which means the annual option
+ * hands back two months. Rather than trust that, the saving is the difference
+ * between twelve monthly payments and the annual price, so a plan priced
+ * differently would say a different thing and never a wrong one.
+ */
+function annualOffer(plan) {
+  const monthly = Number(plan.price_monthly || 0);
+  const annual = Number(plan.price_annual || 0);
+  if (!monthly || !annual || annual >= monthly * 12) return null;
+  const saving = monthly * 12 - annual;
+  const freeMonths = Math.round((saving / monthly) * 10) / 10;
+  return { saving, freeMonths, months: 10 };
+}
+
+/**
  * A bundle card: what you get in systems first, price, saving, and the full
  * feature list behind "عرض المزيد". It is a native <details>, so it opens with
  * no JavaScript and cannot break the layout; each card is aligned to the top of
@@ -185,13 +242,9 @@ function packageCard({ locale, plan, byCode }) {
   return `<article class="card pkg-card">
     <span class="plan-tag">${esc(locale === 'en' ? plan.name_en : plan.name_ar)}</span>
     <div class="price"><span class="price-num">${esc(money(plan.price_monthly, plan.currency))}</span> <small>${esc(bi(locale, '/ شهر', '/ month'))}</small></div>
-    <p class="muted pkg-annual">${esc(money(plan.price_annual, plan.currency))} ${esc(bi(locale, 'سنوياً', 'annually'))}</p>
+    ${annualLine({ locale, plan })}
     <p class="pkg-systems"><span class="pkg-label">${esc(bi(locale, 'تشمل:', 'Includes:'))}</span> ${bundleSystems(locale, plan, byCode)}</p>
-    <p class="pkg-save">${bi(
-      locale,
-      `توفير ${esc(money(bundleSaving(plan, byCode), plan.currency))} شهرياً عن الشراء المنفصل`,
-      `Saves ${esc(money(bundleSaving(plan, byCode), plan.currency))} a month over buying separately`
-    )}</p>
+    ${bundleSavingLine({ locale, plan, byCode })}
     <details class="pkg-more">
       <summary><span class="lbl-more">${esc(bi(locale, 'عرض المزيد', 'Show more'))}</span><span class="lbl-less">${esc(bi(locale, 'عرض أقل', 'Show less'))}</span></summary>
       <ul>${features.map((f) => `<li>${esc(featureLine(locale, f))}</li>`).join('')}</ul>
@@ -233,7 +286,7 @@ function pricing({ locale, brand, plans }) {
                   : `<article class="card">
                   <span class="plan-tag">${esc(locale === 'en' ? p.name_en : p.name_ar)}</span>
                   <div class="price"><span class="price-num">${esc(money(p.price_monthly, p.currency))}</span> <small>${esc(bi(locale, '/ شهر', '/ month'))}</small></div>
-                  <p class="muted">${esc(money(p.price_annual, p.currency))} ${esc(bi(locale, 'سنوياً', 'annually'))}</p>
+                  ${annualLine({ locale, plan: p })}
                   <ul>${p.features
                     .filter((f) => f.enabled)
                     .map((f) => `<li>${esc(featureLine(locale, f))}</li>`)
