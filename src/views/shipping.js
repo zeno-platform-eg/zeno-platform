@@ -532,6 +532,100 @@ function partialPage(ctx, report) {
     </div>`;
 }
 
+/**
+ * الاسكان والإسناد: pick the courier, scan the parcels, hand the run over.
+ *
+ * The screen is built for a scanner in one hand: the barcode field takes focus
+ * on load, every scan posts and comes back to the same page with the run one
+ * row longer, and the hand-over is a single button that names the count.
+ */
+function assignPage(ctx, desk) {
+  const locale = ctx.locale;
+  const chosen = desk.couriers.find((row) => row.id === desk.chosen) || null;
+  const courierOptions = desk.couriers
+    .map((row) => `<option value="${attr(row.id)}"${row.id === desk.chosen ? ' selected' : ''}>${esc(`${row.name} — ${row.load} ${bi(locale, 'شحنة معاه', 'on him')}`)}</option>`)
+    .join('');
+
+  const scanLog = table({
+    columns: [
+      { label: bi(locale, 'الباركود', 'Barcode') },
+      { label: bi(locale, 'الطلب', 'Order') },
+      { label: bi(locale, 'العميل', 'Customer') },
+      { label: bi(locale, 'التحصيل', 'COD'), align: 'end' },
+      { label: '' }
+    ],
+    rows: desk.scans.map((row) => [
+      `<strong class="mono" dir="ltr">${esc(row.barcode || row.tracking_number || '—')}</strong>`,
+      esc(row.order_number || '—'),
+      `${esc(row.customer_name || '—')}<br><span class="muted">${esc(row.city || '')}</span>`,
+      esc(money(row.cod_amount || 0)),
+      `<form method="post" action="/ship/assign/remove" class="inline-form">
+        ${csrfInput(ctx.csrf)}
+        <input type="hidden" name="scan_id" value="${attr(row.id)}">
+        <button class="btn btn-ghost btn-sm" type="submit">${esc(bi(locale, 'شيل', 'Remove'))}</button>
+      </form>`
+    ]),
+    empty: bi(locale, 'مفيش شحنة ممسوحة لسه.', 'Nothing scanned yet.')
+  });
+
+  const queueTable = table({
+    columns: [
+      { label: bi(locale, 'الشحنة', 'Shipment') },
+      { label: bi(locale, 'الطلب', 'Order') },
+      { label: bi(locale, 'العميل', 'Customer') },
+      { label: bi(locale, 'التحصيل', 'COD'), align: 'end' }
+    ],
+    rows: desk.queue.map((row) => [
+      `<strong class="mono" dir="ltr">${esc(row.tracking_number || '—')}</strong>`,
+      esc(row.order_number || '—'),
+      `${esc(row.customer_name || '—')}<br><span class="muted">${esc(row.city || '')}</span>`,
+      esc(money(row.cod_amount || 0))
+    ]),
+    empty: bi(locale, 'مفيش شحنات مستنية مندوب.', 'No parcels waiting for a courier.')
+  });
+
+  return `<div class="stats">
+      ${statCard({ label: bi(locale, 'اتمسح', 'Scanned'), value: desk.counters.scanned, hint: bi(locale, 'في القايمة دي', 'in this run') })}
+      ${statCard({ label: bi(locale, 'لسه مستنية مندوب', 'Still waiting'), value: desk.counters.waiting, hint: bi(locale, 'في طابور الاسناد', 'in the assignment queue'), tone: desk.counters.waiting ? 'warn' : '' })}
+      ${statCard({ label: bi(locale, 'المندوب', 'Courier'), value: chosen ? chosen.name : '—', hint: chosen ? `${chosen.load} ${bi(locale, 'شحنة معاه', 'on him')}` : bi(locale, 'اختار مندوب', 'pick a courier') })}
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>${esc(bi(locale, 'المندوب والمسح', 'Courier and scanning'))}</h2><span class="muted">${esc(bi(locale, 'اختار المندوب، وبعدين امسح باركود كل شحنة.', 'Pick the courier, then scan each parcel.'))}</span></div>
+      <form method="get" action="/ship/assign" class="form-grid">
+        ${field({ name: 'courier', label: bi(locale, 'المندوب', 'Courier'), type: 'select', value: desk.chosen || '', options: desk.couriers.map((row) => ({ value: row.id, label: `${row.name} — ${row.load} ${bi(locale, 'شحنة معاه', 'on him')}` })), locale })}
+        <div class="form-actions span-2">
+          <button class="btn btn-secondary" type="submit">${esc(bi(locale, 'اختار', 'Choose'))}</button>
+        </div>
+      </form>
+      ${desk.couriers.length === 0 ? `<div class="empty">${esc(bi(locale, 'مفيش مناديب شغالين. ضيف مندوب من صفحة المناديب الأول.', 'No active couriers. Add one from the couriers page first.'))}</div>` : `<form method="post" action="/ship/assign/scan" class="form-grid" data-scan-form>
+        ${csrfInput(ctx.csrf)}
+        <input type="hidden" name="courier" value="${attr(desk.chosen || '')}">
+        ${field({ name: 'barcode', label: bi(locale, 'باركود الشحنة', 'Parcel barcode'), value: '', placeholder: bi(locale, 'امسح هنا', 'Scan here'), locale })}
+        <div class="form-actions span-2">
+          <button class="btn btn-primary" type="submit">${esc(bi(locale, 'سجّل المسح', 'Add the scan'))}</button>
+        </div>
+      </form>`}
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>${esc(bi(locale, 'القايمة اللي هتتسلّم', 'The run'))}</h2><span class="muted">${esc(bi(locale, `${desk.counters.scanned} شحنة`, `${desk.counters.scanned} parcel(s)`))}</span></div>
+      ${scanLog}
+      ${desk.counters.scanned
+        ? `<form method="post" action="/ship/assign/commit" class="form-actions">
+            ${csrfInput(ctx.csrf)}
+            <input type="hidden" name="courier" value="${attr(desk.chosen || '')}">
+            <button class="btn btn-primary" type="submit">${esc(bi(locale, `سلّم ${desk.counters.scanned} شحنة للمندوب`, `Hand ${desk.counters.scanned} parcel(s) to the courier`))}</button>
+          </form>`
+        : ''}
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>${esc(bi(locale, 'مستنية مندوب', 'Waiting for a courier'))}</h2><span class="muted">${esc(bi(locale, `${desk.counters.waiting} شحنة`, `${desk.counters.waiting} parcel(s)`))}</span></div>
+      ${queueTable}
+    </div>`;
+}
+
 function codPage(ctx, report) {
   const locale = ctx.locale;
   const t = report.totals;
@@ -795,6 +889,7 @@ module.exports = {
   branchesPage,
   codPage,
   partialPage,
+  assignPage,
   reportsPage,
   incomingPage,
   settlementsPage, zonesPage };

@@ -1769,6 +1769,80 @@ async function main() {
     db.run('DELETE FROM orders WHERE id = ?', [orderId]);
   });
 
+  await test('the assignment desk scans parcels and hands the whole run over at once', async () => {
+    const couriersService = require('../src/services/couriers');
+    const now = new Date().toISOString();
+    const courier = couriersService.save({ tenantId: tenantAId, data: { name: 'مندوب الاسناد', phone: '01055551111' } });
+    const made = [];
+    for (const [number, tracking] of [['77021', 'SCAN-1'], ['77022', 'SCAN-2']]) {
+      const orderId = `ord_scan_${number}`;
+      db.run(
+        `INSERT INTO orders (id, tenant_id, number, status, subtotal, shipping_fee, total, customer_name, phone, address, city, created_at, updated_at)
+         VALUES (?, ?, ?, 'preparing', 100, 20, 120, 'عميل اسناد', '01000000031', 'شارع 3', 'طنطا', ?, ?)`,
+        [orderId, tenantAId, number, now, now]
+      );
+      const shipment = shippingService.createShipment({ tenantId: tenantAId, orderId, data: { carrier_name: 'شركة النقل', tracking_number: tracking, cost: 10 } });
+      made.push({ orderId, shipmentId: shipment.id, tracking });
+    }
+
+    const before = shippingService.assignmentDesk(tenantAId, courier.id);
+    assert(before.queue.some((row) => row.tracking_number === 'SCAN-1'), 'a waiting parcel is missing from the desk queue');
+    equal(before.counters.scanned, 0);
+
+    // An unknown barcode is refused, and so is scanning the same parcel twice.
+    let unknown = null;
+    try {
+      shippingService.scanParcel({ tenantId: tenantAId, courierId: courier.id, barcode: 'NOPE-999' });
+    } catch (err) {
+      unknown = err;
+    }
+    assert(unknown, 'an unknown barcode was accepted');
+    shippingService.scanParcel({ tenantId: tenantAId, courierId: courier.id, barcode: 'SCAN-1' });
+    let twice = null;
+    try {
+      shippingService.scanParcel({ tenantId: tenantAId, courierId: courier.id, barcode: 'SCAN-1' });
+    } catch (err) {
+      twice = err;
+    }
+    assert(twice, 'the same parcel was scanned into the run twice');
+
+    // Scanning assigns nothing yet.
+    const mid = shippingService.assignmentDesk(tenantAId, courier.id);
+    equal(mid.counters.scanned, 1);
+    assert(!mid.queue.some((row) => row.tracking_number === 'SCAN-1'), 'a scanned parcel is still counted as waiting');
+    equal(db.get('SELECT courier_id FROM shipments WHERE id = ?', [made[0].shipmentId]).courier_id, null, 'a scan assigned the parcel before the hand-over');
+    equal(mid.scans[0].tracking_number, 'SCAN-1');
+
+    // The order number works as a barcode too, and the hand-over assigns both.
+    shippingService.scanParcel({ tenantId: tenantAId, courierId: courier.id, barcode: '77022' });
+    const handed = shippingService.commitAssignment({ tenantId: tenantAId, courierId: courier.id, actorId: 'usr_founder_test' });
+    equal(handed.assigned, 2);
+    for (const row of made) {
+      equal(db.get('SELECT courier_id FROM shipments WHERE id = ?', [row.shipmentId]).courier_id, courier.id, 'a scanned parcel was not handed to the courier');
+    }
+    equal(db.get("SELECT count(*) AS n FROM shipment_scans WHERE tenant_id = ? AND courier_id = ?", [tenantAId, courier.id]).n, 0, 'the run was not cleared after the hand-over');
+    const after = shippingService.assignmentDesk(tenantAId, courier.id);
+    equal(after.counters.scanned, 0);
+    assert(!after.queue.some((row) => row.tracking_number === 'SCAN-1'), 'an assigned parcel stayed in the waiting queue');
+
+    // A parcel already with a courier cannot be pulled into another run.
+    let taken = null;
+    try {
+      shippingService.scanParcel({ tenantId: tenantAId, courierId: courier.id, barcode: 'SCAN-1' });
+    } catch (err) {
+      taken = err;
+    }
+    assert(taken, 'a parcel already with a courier was scanned again');
+
+    // The rest of the suite keeps the account it had.
+    for (const row of made) {
+      db.run('DELETE FROM shipment_scans WHERE shipment_id = ?', [row.shipmentId]);
+      db.run('DELETE FROM shipments WHERE id = ?', [row.shipmentId]);
+      db.run('DELETE FROM orders WHERE id = ?', [row.orderId]);
+    }
+    db.run('DELETE FROM couriers WHERE id = ?', [courier.id]);
+  });
+
   await test('delivering the shipment delivers the order', async () => {
     const shipment = db.get('SELECT * FROM shipments WHERE order_id = ?', [shipOrderId]);
     shippingService.setShipmentStatus({ tenantId: tenantAId, shipmentId: shipment.id, status: 'delivered', note: 'اتسلّم' });

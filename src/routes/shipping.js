@@ -309,6 +309,82 @@ router.get('/cod', async (req, res, next) => {
   }
 });
 
+router.get('/assign', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    const ctx = await page.ctxFor(req);
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'الاسكان والإسناد', 'Assignment desk'),
+        active: 'assign',
+        subtitle: bi(req.locale, 'اختار المندوب، امسح الشحنات، وسلّمه القايمة مرة واحدة.', 'Pick the courier, scan the parcels, hand the run over once.'),
+        body: views.assignPage(ctx, shipping.assignmentDesk(req.tenant.id, String(req.query.courier || '') || null))
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/assign/scan', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    const courierId = String(req.body.courier || '');
+    try {
+      const out = shipping.scanParcel({
+        tenantId: req.tenant.id,
+        courierId,
+        barcode: req.body.barcode,
+        actorId: req.user ? req.user.id : null
+      });
+      http.setFlash(res, {
+        type: 'ok',
+        message: bi(req.locale, `اتمسح: ${out.shipment.tracking_number || req.body.barcode}`, `Scanned: ${out.shipment.tracking_number || req.body.barcode}`)
+      });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    return res.redirect(303, `/ship/assign?courier=${encodeURIComponent(courierId)}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/assign/remove', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    shipping.removeScan({ tenantId: req.tenant.id, scanId: String(req.body.scan_id || '') });
+    http.setFlash(res, { type: 'ok', message: bi(req.locale, 'اتشالت من القايمة.', 'Removed from the run.') });
+    return res.redirect(303, `/ship/assign?courier=${encodeURIComponent(String(req.body.courier || ''))}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/assign/commit', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    const courierId = String(req.body.courier || '');
+    try {
+      const out = shipping.commitAssignment({
+        tenantId: req.tenant.id,
+        courierId,
+        actorId: req.user ? req.user.id : null,
+        req
+      });
+      http.setFlash(res, {
+        type: 'ok',
+        message: bi(req.locale, `اتسلّمت ${out.assigned} شحنة لـ ${out.courier.name}.`, `${out.assigned} parcel(s) handed to ${out.courier.name}.`)
+      });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    return res.redirect(303, `/ship/assign?courier=${encodeURIComponent(courierId)}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/partial', async (req, res, next) => {
   try {
     const ctx = await page.ctxFor(req);

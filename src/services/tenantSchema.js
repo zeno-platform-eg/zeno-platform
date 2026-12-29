@@ -140,7 +140,13 @@ const SUPPLEMENT = [
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, merchant_name TEXT NOT NULL, pickup_date TEXT NOT NULL,
     window_from TEXT, window_to TEXT, parcels INTEGER NOT NULL DEFAULT 1, courier_id TEXT,
     status TEXT NOT NULL DEFAULT 'scheduled', notes TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
-  `CREATE INDEX IF NOT EXISTS idx_pickups_tenant ON shipping_pickups (tenant_id, pickup_date)`
+  `CREATE INDEX IF NOT EXISTS idx_pickups_tenant ON shipping_pickups (tenant_id, pickup_date)`,
+  // The assignment desk's scanned run: the parcels a clerk has scanned for one
+  // courier before the whole run is handed over.
+  `CREATE TABLE IF NOT EXISTS shipment_scans (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, shipment_id TEXT NOT NULL, courier_id TEXT NOT NULL,
+    barcode TEXT NOT NULL, scanned_by TEXT, scanned_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_shipment_scans_courier ON shipment_scans (tenant_id, courier_id, scanned_at)`
 ];
 
 /** Statements from SUPPLEMENT whose table the baseline does not already create. */

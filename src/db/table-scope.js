@@ -56,6 +56,10 @@ const TENANT = [
   'shipping_pickups',
   'warehouses', 'inventory_levels', 'inventory_movements',
   'shipments', 'shipment_events', 'shipment_transitions', 'shipping_zones',
+  // shipment_scans — the parcels a clerk has scanned for one courier before the
+  // run is handed over. It is the office's own working state about its own
+  // parcels, so it lives and dies with the merchant's database.
+  'shipment_scans',
   'carrier_connections', 'carrier_coverage', 'carrier_logs', 'carrier_settlements',
   'settlement_lines', 'carrier_webhooks',
   'couriers', 'delivery_attempts',

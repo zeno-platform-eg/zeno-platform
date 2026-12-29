@@ -536,6 +536,131 @@ function recordPartialPayment({ tenantId, shipmentId, amount, note = null, req =
   return { paid: next, remaining: Math.max(0, cod - next), complete: next >= cod };
 }
 
+/**
+ * الاسكان والإسناد: the office's assignment desk.
+ *
+ * A clerk picks the courier, then scans parcels one after another. Nothing is
+ * assigned while he scans: the scans are a list he can see, correct and hand
+ * over in one go, so a wrong parcel is deleted rather than pulled back off a
+ * man who has already left with it.
+ */
+function assignmentDesk(tenantId, courierId = null) {
+  const courierRows = db.all(
+    `SELECT c.id, c.name, c.phone,
+            (SELECT COUNT(*) FROM shipments s
+              WHERE s.tenant_id = c.tenant_id AND s.courier_id = c.id
+                AND s.status IN ('pending', 'out_for_delivery', 'postponed')) AS load
+       FROM couriers c
+      WHERE c.tenant_id = ? AND c.is_active = 1
+      ORDER BY c.name`,
+    [tenantId]
+  );
+  const chosen = courierId && courierRows.some((row) => row.id === courierId) ? courierId : courierRows[0] ? courierRows[0].id : null;
+  const scans = chosen
+    ? db.all(
+        `SELECT sc.id, sc.barcode, sc.scanned_at, s.id AS shipment_id, s.tracking_number, s.status, s.cod_amount,
+                o.number AS order_number, o.customer_name, o.city
+           FROM shipment_scans sc
+           JOIN shipments s ON s.id = sc.shipment_id
+           LEFT JOIN orders o ON o.id = s.order_id
+          WHERE sc.tenant_id = ? AND sc.courier_id = ?
+          ORDER BY sc.scanned_at DESC`,
+        [tenantId, chosen]
+      )
+    : [];
+  const queue = db.all(
+    `SELECT s.id, s.tracking_number, s.status, s.cod_amount, s.created_at,
+            o.number AS order_number, o.customer_name, o.city
+       FROM shipments s
+       LEFT JOIN orders o ON o.id = s.order_id
+      WHERE s.tenant_id = ? AND s.courier_id IS NULL AND s.status IN ('pending', 'postponed')
+        -- A parcel already scanned into a run is not waiting any more: it is on
+        -- the clerk's list, and counting it twice would make the desk look like
+        -- it has more work than it has.
+        AND s.id NOT IN (SELECT shipment_id FROM shipment_scans WHERE tenant_id = s.tenant_id)
+      ORDER BY s.created_at
+      LIMIT 200`,
+    [tenantId]
+  );
+  return {
+    couriers: courierRows,
+    chosen,
+    scans,
+    queue,
+    counters: { scanned: scans.length, waiting: queue.length }
+  };
+}
+
+/** One barcode into the run. It assigns nothing: the hand-over does that. */
+function scanParcel({ tenantId, courierId, barcode, actorId = null }) {
+  const code = String(barcode || '').trim();
+  if (!code) throw new Error('امسح الباركود الأول');
+  const courier = db.get('SELECT * FROM couriers WHERE id = ? AND tenant_id = ? AND is_active = 1', [courierId, tenantId]);
+  if (!courier) throw new Error('اختار المندوب اللي بتسلّمه الأول');
+  const shipment = db.get(
+    `SELECT * FROM shipments
+      WHERE tenant_id = ?
+        AND (tracking_number = ? OR order_id IN (SELECT id FROM orders WHERE tenant_id = ? AND number = ?))
+      LIMIT 1`,
+    [tenantId, code, tenantId, code]
+  );
+  if (!shipment) throw new Error(`مفيش شحنة بالباركود ${code}`);
+  if (shipment.courier_id === courierId) throw new Error('الشحنة دي مع المندوب ده بالفعل');
+  if (shipment.courier_id) {
+    const holder = db.get('SELECT name FROM couriers WHERE id = ?', [shipment.courier_id]);
+    throw new Error(`الشحنة دي مع ${holder ? holder.name : 'مندوب تاني'}، ومش هتتسحب منه بالمسح`);
+  }
+  if (shipment.status !== 'pending' && shipment.status !== 'postponed') {
+    throw new Error('الشحنة دي مش في انتظار مندوب');
+  }
+  const already = db.get('SELECT id FROM shipment_scans WHERE tenant_id = ? AND shipment_id = ?', [tenantId, shipment.id]);
+  if (already) throw new Error('الشحنة دي متسجلة في القايمة خلاص');
+  db.run('INSERT INTO shipment_scans (id, tenant_id, shipment_id, courier_id, barcode, scanned_by, scanned_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+    security.randomId('scn'),
+    tenantId,
+    shipment.id,
+    courierId,
+    code,
+    actorId,
+    new Date().toISOString()
+  ]);
+  return { shipment, courier };
+}
+
+/** Take one parcel back out of the run before it is handed over. */
+function removeScan({ tenantId, scanId }) {
+  db.run('DELETE FROM shipment_scans WHERE id = ? AND tenant_id = ?', [scanId, tenantId]);
+}
+
+/** Hand the whole run over: every scanned parcel gets the courier, in one go. */
+function commitAssignment({ tenantId, courierId, actorId = null, req = null }) {
+  const courier = db.get('SELECT * FROM couriers WHERE id = ? AND tenant_id = ?', [courierId, tenantId]);
+  if (!courier) throw new Error('المندوب مش موجود');
+  const scans = db.all('SELECT * FROM shipment_scans WHERE tenant_id = ? AND courier_id = ?', [tenantId, courierId]);
+  if (!scans.length) throw new Error('مفيش شحنات ممسوحة تسلّمها');
+  const now = new Date().toISOString();
+  db.tx(() => {
+    for (const scan of scans) {
+      db.run('UPDATE shipments SET courier_id = ?, assigned_at = ?, updated_at = ? WHERE id = ? AND tenant_id = ?', [
+        courierId,
+        now,
+        now,
+        scan.shipment_id,
+        tenantId
+      ]);
+    }
+    db.run('DELETE FROM shipment_scans WHERE tenant_id = ? AND courier_id = ?', [tenantId, courierId]);
+  });
+  audit.log(req, {
+    action: 'shipment.assigned_batch',
+    entityType: 'courier',
+    entityId: courierId,
+    tenantId,
+    meta: { count: scans.length, parcels: scans.map((scan) => scan.barcode) }
+  });
+  return { assigned: scans.length, courier };
+}
+
 /** The company's branches: the places a parcel is handed over. */
 function listBranches(tenantId) {
   return db.all('SELECT * FROM shipping_branches WHERE tenant_id = ? ORDER BY name', [tenantId]);
@@ -713,6 +838,10 @@ module.exports = {
   saveBranch,
   codReport,
   partialQueue,
+  assignmentDesk,
+  scanParcel,
+  removeScan,
+  commitAssignment,
   recordPartialPayment,
   report,
   quote,
