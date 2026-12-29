@@ -538,8 +538,7 @@ function loginPage({ locale, brand, surface = 'app', next = '', error = '', emai
   ];
   const body = `<div class="auth-door">
   <div class="auth-lockup">
-    <img src="/brand/zeno-mark-flat.svg" alt="" width="32" height="32" decoding="async">
-    <span class="auth-word">ZENO</span>
+    <img class="lockup lockup-img lk-auth" src="/brand/zeno-lockup.jpg" alt="ZENO — زينو للبرمجة — POWER YOUR BUSINESS." width="1072" height="1072" decoding="async">
   </div>
   <section class="auth-card">
     <h1>${esc(title)}</h1>

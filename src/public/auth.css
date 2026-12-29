@@ -37,7 +37,7 @@ body.public.page-auth::before {
   position: fixed;
   inset: 0 0 auto 0;
   height: 640px;
-  z-index: 0;
+  z-index: -1;
   pointer-events: none;
   background: radial-gradient(60% 50% at 50% 0%, rgba(37, 99, 235, 0.45), transparent 70%);
   mask-image: none;
@@ -48,8 +48,6 @@ body.public.page-auth .site-foot { display: none; }
 
 /* ── The column ─────────────────────────────────────────────────────────── */
 .auth-door {
-  position: relative;
-  z-index: 1;
   width: 100%;
   max-width: 448px;
   display: flex;
@@ -57,34 +55,26 @@ body.public.page-auth .site-foot { display: none; }
   align-items: stretch;
 }
 
-/* The lockup: a flat 32px cut of the mark, then the wordmark, centred, with
-   32px of air under it and nothing above it. */
+/* The lockup: the founder's own badge, the same asset the landing and the
+   public header carry, centred with 32px of air under it and nothing above it.
+   The JPEG carries a near-black plate behind the neon frame. Screen blending
+   drops that plate — black leaves the backdrop untouched — so the frame floats
+   on our navy the way it does over the hero, with no new asset and nothing
+   redrawn. The column above it must stay out of its own stacking context or
+   there is nothing behind the image but transparency and the plate stays. */
 .auth-lockup {
-  direction: ltr;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
   margin: 0 auto 32px;
-  text-decoration: none;
-  color: var(--auth-ink);
 }
-.auth-lockup:hover { text-decoration: none; }
-.auth-lockup img {
-  width: 32px;
-  height: 32px;
+.auth-lockup .lk-auth {
   display: block;
-  border-radius: 9px;
-}
-.auth-lockup .auth-word {
-  font-family: "Zeno Word", "IBM Plex Sans Arabic", "Segoe UI", sans-serif;
-  font-size: 18px;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: 3.6px;
-  direction: ltr;
-  text-transform: uppercase;
-  color: var(--auth-ink);
+  height: 112px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  mix-blend-mode: screen;
 }
 
 /* ── The card ───────────────────────────────────────────────────────────── */
@@ -300,6 +290,7 @@ body.public.page-auth .auth-card .btn-primary::after {
   body.public.page-auth { padding: 40px 16px 32px; }
   body.public.page-auth .auth-card { padding: 24px; }
   .auth-lockup { margin-bottom: 32px; }
+  .auth-lockup .lk-auth { height: 96px; }
   body.public.page-auth .auth-card input[type="text"],
   body.public.page-auth .auth-card input[type="email"],
   body.public.page-auth .auth-card input[type="password"] {
