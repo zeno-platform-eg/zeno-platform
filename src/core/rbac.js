@@ -76,13 +76,31 @@ function permissionsForMember(memberId, roleKey) {
   return base;
 }
 
-/** Effective permission set for the current request context. */
+/** Every action a tenant account can hold, from the permissions table itself. */
+function allTenantPermissions() {
+  try {
+    return new Set(db.all("SELECT key FROM permissions WHERE scope = 'tenant'").map((row) => row.key));
+  } catch (err) {
+    return new Set();
+  }
+}
+
+/**
+ * Effective permission set for the current request context.
+ *
+ * The owner holds every action inside his own tenant, and this is the one place
+ * that says so. canAction() has always answered that way, but the screens ask
+ * this function (through /auth/me) and the menu is built from its answer, so a
+ * tenant whose owner role rows were incomplete showed an owner a two-item
+ * sidebar while every button behind it still worked. One answer, everywhere.
+ */
 function effectivePermissions(req) {
   if (!req || !req.user) return new Set();
   if (req.surface === 'control') {
     return req.user.isPlatform ? permissionsForRole(req.user.platformRole) : new Set();
   }
   if (req.surface === 'app' && req.membership) {
+    if (isOwner(req)) return allTenantPermissions();
     return permissionsForMember(req.membership.id, req.membership.role_key);
   }
   return new Set();

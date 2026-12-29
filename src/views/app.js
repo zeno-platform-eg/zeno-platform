@@ -7,7 +7,7 @@
  */
 const L = require('./layout');
 const { esc, attr, shell, table, field, badge, money, cycleLabel, date, dateTime, statCard, csrfInput, ICONS } = L;
-const { t, bi, systemKind, modulesLabel } = require('../core/i18n');
+const { t, bi, systemLabel, modulesLabel } = require('../core/i18n');
 
 /**
  * The third gate: what this person may open, on top of the system the tenant
@@ -144,7 +144,7 @@ function subscriptionCard(ctx, { subscription, entitlements }) {
   return `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'اشتراكك', 'Your subscription'))}</h2>${badge(locale, subscription.status)}</div>
     <div class="kv"><span>${esc(t(locale, 'label.plan'))}</span><strong>${esc(locale === 'en' ? subscription.plan_name_en : subscription.plan_name_ar)}</strong></div>
-    <div class="kv"><span>${esc(bi(locale, 'النظام', 'System'))}</span><strong>${esc(systemKind(locale, subscription.plan_system))}</strong></div>
+    <div class="kv"><span>${esc(bi(locale, 'النظام', 'System'))}</span><strong>${esc(systemLabel(locale, subscription.plan_system))}</strong></div>
     <div class="kv"><span>${esc(bi(locale, 'السعر', 'Price'))}</span><strong>${esc(money(subscription.price_amount, subscription.currency))}${cycleLabel(locale, subscription.billing_cycle) ? ` · ${esc(cycleLabel(locale, subscription.billing_cycle))}` : ''}</strong></div>
     ${subscription.status === 'trial' ? `<div class="kv"><span>${esc(bi(locale, 'التجربة تنتهي', 'Trial ends'))}</span><strong>${esc(dateTime(subscription.trial_ends_at, locale))}</strong></div>` : ''}
     ${entitlements.daysLeft !== null && entitlements.daysLeft !== undefined ? `<div class="kv"><span>${esc(bi(locale, 'أيام متبقية', 'Days left'))}</span><strong>${entitlements.daysLeft}</strong></div>` : ''}
@@ -350,6 +350,32 @@ function subscriptionEndedPage(ctx, { tenant, subscription }) {
   </div>`;
   return page(ctx, {
     title: bi(locale, 'الاشتراك انتهى', 'Subscription ended'),
+    active: 'dashboard',
+    subtitle: esc(tenant ? tenant.name : ''),
+    body
+  });
+}
+
+/**
+ * The workspace of a tenant that holds no system at all.
+ *
+ * Not a broken sidebar and not an error: a page that says why there is nothing
+ * here and the two ways out. It shows for every role in the tenant, because a
+ * staff member whose shop stopped paying needs to know that is the reason.
+ */
+function noSystemsPage(ctx, { tenant }) {
+  const locale = ctx.locale;
+  const body = `
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'حسابك مش مفعّل على أي نظام', "Your account isn't active on any system"))}</h2></div>
+    <p>${esc(bi(locale, 'الاشتراك بتاعك مش شغال، عشان كده مفيش حاجة ظاهرة. راجع الاشتراك أو راسل الدعم وهنرجّعهالك.', "Your subscription isn't running, which is why nothing is showing. Check the subscription or message support and we'll bring it back for you."))}</p>
+    <div class="copy-row">
+      <a class="btn btn-primary" href="/app/subscription">${esc(bi(locale, 'راجع الاشتراك', 'Check the subscription'))}</a>
+      <a class="btn btn-secondary" href="/app/support">${esc(bi(locale, 'راسل الدعم', 'Message support'))}</a>
+    </div>
+  </div>`;
+  return page(ctx, {
+    title: bi(locale, 'حسابك مش مفعّل على أي نظام', "Your account isn't active on any system"),
     active: 'dashboard',
     subtitle: esc(tenant ? tenant.name : ''),
     body
@@ -1102,6 +1128,7 @@ module.exports = {
   clientAccount: (ctx, data) => accountView.clientAccount(page, ctx, data),
   supportPage,
   subscriptionEndedPage,
+  noSystemsPage,
   paymentLockPage,
   storeSimplePanel,
   inboxPage,

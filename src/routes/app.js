@@ -121,6 +121,17 @@ router.use('/store', require('./storeMedia'));
 
 router.use(page.pageCsrf);
 
+/**
+ * The pages that stay open whatever state the account is in.
+ *
+ * This router is mounted at /app, so req.path is the section name - '/subscription',
+ * not '/app/subscription'. The earlier lists compared full addresses, which never
+ * matched, so the page telling a merchant to renew was itself replaced by the page
+ * telling him to renew. One list, one comparison, used by every closed state.
+ */
+const ALWAYS_OPEN = ['/subscription', '/support', '/logout', '/login'];
+const isAlwaysOpen = (path) => ALWAYS_OPEN.some((open) => path === open || path.startsWith(`${open}/`));
+
 router.use((req, res, next) => {
   if (!req.user || !req.tenant || !req.membership) return res.redirect('/app/login');
   // An account whose subscription has ended stays closed: the merchant sees what
@@ -128,8 +139,7 @@ router.use((req, res, next) => {
   const subsService = require('../services/subscriptions');
   const sub = subsService.currentForTenant(req.tenant.id);
   const ended = sub && (sub.status === 'expired' || sub.status === 'suspended');
-  const stillOpen = ['/app/subscription', '/app/logout', '/app/login'];
-  if (ended && !stillOpen.some((p) => req.path === p || req.path.startsWith(`${p}/`))) {
+  if (ended && !isAlwaysOpen(req.path)) {
     return page.ctxFor(req).then((ctx) => {
       res.status(402).type('html').send(views.subscriptionEndedPage(ctx, { tenant: req.tenant, subscription: sub }));
     }).catch(next);
@@ -139,8 +149,7 @@ router.use((req, res, next) => {
   // the merchant can see why and ask to settle.
   const lockUntil = req.tenant && req.tenant.payment_lock_until;
   if (lockUntil && new Date(lockUntil).getTime() > Date.now()) {
-    const open = ['/app/subscription', '/app/logout', '/app/login'];
-    if (!open.some((p) => req.path === p || req.path.startsWith(`${p}/`))) {
+    if (!isAlwaysOpen(req.path)) {
       return page
         .ctxFor(req)
         .then((ctx) => {
@@ -153,14 +162,17 @@ router.use((req, res, next) => {
   // Module entitlement, enforced where the data is: a route belonging to a
   // module this tenant does not hold is refused, not merely missing from a menu.
   const modulesService = require('../services/modules');
+  // One answer for "which systems does this tenant hold", asked once here and
+  // used by the empty state, the route guard and (through ctx.modules) the
+  // sidebar and the roles list. No screen decides it for itself.
+  const heldModules = modulesService.modulesFor(req.tenant.id);
   const fullPath = String(req.originalUrl || req.url || '').split('?')[0];
   const required = modulesService.routeModule(fullPath);
   if (required) {
     // A section can belong to more than one system (the shipping desk serves
     // the Seller system and the Ship system); holding any of them opens it.
     const needs = Array.isArray(required) ? required : [required];
-    const held = modulesService.modulesFor(req.tenant.id);
-    if (!needs.some((module) => held.includes(module))) {
+    if (!needs.some((module) => heldModules.includes(module))) {
       const names = { store: bi(req.locale, 'نظام المتجر', 'the Store system'), seller: bi(req.locale, 'نظام البيع', 'the Seller system'), ship: bi(req.locale, 'نظام الشحن', 'the Ship system') };
       const owners = needs.map((module) => names[module] || bi(req.locale, 'نظام تاني', 'another system'));
       return errorView.send(res, 403, {
@@ -170,6 +182,20 @@ router.use((req, res, next) => {
         messageEn: `This section belongs to ${owners.join(' or ')}, which is not part of your current subscription.`
       });
     }
+  }
+  // A tenant holding no system gets the page that says so, not a two-item
+  // sidebar. It sits after the module guard on purpose: a section that belongs
+  // to a system the tenant does not hold keeps its own explicit refusal, and
+  // the empty state answers the pages that would otherwise be a dead menu. The
+  // two ways out stay open, so the buttons go somewhere real.
+  const isPageRequest = req.method === 'GET' || req.method === 'HEAD';
+  if (isPageRequest && !heldModules.length && !isAlwaysOpen(req.path)) {
+    return page
+      .ctxFor(req)
+      .then((ctx) => {
+        res.status(200).type('html').send(views.noSystemsPage(ctx, { tenant: req.tenant }));
+      })
+      .catch(next);
   }
   // Person gate: the section is in the plan, but this account's role may not hold
   // it. The menu hides it and the route refuses it - the same answer either way.
