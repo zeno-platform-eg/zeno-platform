@@ -39,11 +39,45 @@ function createApp({ migrateOnBoot = true } = {}) {
       maxAge: config.isProd ? '7d' : 0
     })
   );
+  // A URL that carries the file's own hash can be cached for a year: its bytes
+  // cannot change without the URL changing. Anything unversioned, or carrying a
+  // hash the file no longer has, is revalidated on every request so a stale
+  // reference heals instead of sticking.
+  const assets = require('./core/assets');
+  app.use('/assets', (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    const file = decodeURIComponent(req.path).replace(/^\/+/, '');
+    res.setHeader(
+      'cache-control',
+      assets.current(file, req.query.v) ? 'public, max-age=31536000, immutable' : 'no-cache'
+    );
+    // The pre-compressed copy is served here rather than by a later middleware,
+    // because express.static below answers first with the plain file.
+    if (!/\.(css|js|svg|json)$/.test(file)) return next();
+    if (!String(req.headers['accept-encoding'] || '').includes('gzip')) return next();
+    const plain = path.join(__dirname, 'public', file);
+    const gz = `${plain}.gz`;
+    if (!fs.existsSync(gz)) return next();
+    try {
+      if (fs.statSync(plain).mtimeMs > fs.statSync(gz).mtimeMs) return next();
+    } catch (err) {
+      return next();
+    }
+    res.setHeader('content-encoding', 'gzip');
+    res.setHeader('vary', 'Accept-Encoding');
+    res.setHeader('content-type', file.endsWith('.css') ? 'text/css; charset=utf-8' : file.endsWith('.js') ? 'application/javascript; charset=utf-8' : file.endsWith('.svg') ? 'image/svg+xml' : 'application/json');
+    return res.sendFile(gz);
+  });
   app.use(
     '/assets',
     express.static(path.join(__dirname, 'public'), {
       index: false,
-      maxAge: config.isProd ? '1h' : 0
+      maxAge: config.isProd ? '1h' : 0,
+      setHeaders: (res) => {
+        // The version decides, not the file extension: keep what the middleware above set.
+        const decided = res.getHeader('cache-control');
+        if (decided) res.setHeader('cache-control', decided);
+      }
     })
   );
   app.use(
@@ -64,6 +98,25 @@ function createApp({ migrateOnBoot = true } = {}) {
   app.use(express.urlencoded({ extended: false, limit: `${config.limits.bodyLimitKb}kb` }));
   app.use(express.json({ limit: `${config.limits.bodyLimitKb}kb` }));
   app.use(httpCore.localeMiddleware);
+
+  // The page carries the asset URLs, so the page is never cached; the assets it
+  // names are cached forever. Stamping happens on the way out, which covers every
+  // template in the app without editing each one.
+  app.use((req, res, next) => {
+    const send = res.send.bind(res);
+    res.send = function stamped(body) {
+      try {
+        if (typeof body === 'string' && String(res.getHeader('content-type') || '').includes('text/html')) {
+          res.setHeader('cache-control', 'no-store');
+          body = assets.stampHtml(body);
+        }
+      } catch (err) {
+        // a page that cannot be stamped is still a page
+      }
+      return send(body);
+    };
+    next();
+  });
 
   // Serve the pre-compressed copy when the browser accepts gzip. A 72 KB
   // stylesheet is what a slow tunnel truncates first; the gzipped one is 12 KB
@@ -87,7 +140,7 @@ function createApp({ migrateOnBoot = true } = {}) {
     res.setHeader('content-encoding', 'gzip');
     res.setHeader('vary', 'Accept-Encoding');
     res.setHeader('content-type', file.endsWith('.css') ? 'text/css; charset=utf-8' : file.endsWith('.js') ? 'application/javascript; charset=utf-8' : file.endsWith('.svg') ? 'image/svg+xml' : 'application/json');
-    res.setHeader('cache-control', 'public, max-age=300');
+    if (!res.getHeader('cache-control')) res.setHeader('cache-control', 'public, max-age=300');
     return res.sendFile(gz);
   });
   // The design system's own surface: its token sheet and the component page.
