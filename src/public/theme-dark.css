@@ -255,6 +255,14 @@ body.ship .btn-secondary:hover { border-color: var(--accent-hover); color: #fff;
 .page-auth label,
 body.ship label { color: var(--ink-2); font-weight: 700; }
 
+/* A field with no type attribute is a text field, and must look like one: the
+   selectors below are attribute selectors, so an input written without a type
+   fell through to the browser's own white box on a dark card. */
+.shell input:not([type]),
+/* A field with no type attribute is a text field, and must look like one: the
+   selectors below are attribute selectors, so an input written without a type
+   fell through to the browser's own white box on a dark card. */
+.shell input:not([type]),
 .shell input[type="text"],
 .shell input[type="email"],
 .shell input[type="password"],
@@ -275,6 +283,19 @@ body.ship textarea {
   border-radius: 12px;
   color: var(--ink);
 }
+/* A labelled field is a field: the padding and size the filter bar uses, for
+   every input that sits under its own label. Without it a form added after the
+   theme settled got the browser's own two-pixel padding and rendered as a
+   hairline box next to the fields around it. */
+.shell label > input:not([type="checkbox"]):not([type="radio"]),
+.shell label > select,
+.shell label > textarea {
+  padding: 10px 12px;
+  font-size: 13.5px;
+  width: 100%;
+  min-height: 42px;
+}
+
 .shell input::placeholder,
 .page-auth input::placeholder,
 body.ship input::placeholder { color: #64748b; }
