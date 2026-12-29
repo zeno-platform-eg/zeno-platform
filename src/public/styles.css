@@ -553,6 +553,11 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid
 .shop-nav { display: flex; gap: 16px; align-items: center; }
 .shop-nav a { color: rgba(255, 255, 255, 0.88); font-size: 14px; font-weight: 600; }
 .shop-nav a:hover { color: #fff; text-decoration: none; }
+/* The door into the client's own system. It belongs to the shop, so it carries
+   the shop's own weight: the same size and colour as «المتجر» and «السلة», never
+   a filled call to action. */
+.shop-nav .shop-door { color: rgba(255, 255, 255, 0.88); }
+.shop-nav .shop-door:hover { color: #fff; }
 .shop-hero { background: linear-gradient(160deg, var(--shop-primary, #0F2A47), #0b1b2c); color: #fff; padding: 46px 0; }
 .shop-hero h1 { font-size: 34px; margin-bottom: 8px; }
 .shop-hero p { color: rgba(255, 255, 255, 0.85); max-width: 60ch; }

@@ -19,3 +19,13 @@
     display: inline-flex; align-items: center; min-height: 40px;
   }
 }
+
+/* A phone header keeps three things: the shop, the cart and the door into the
+   client's own account. The phone number moves to the footer, where there is
+   room for it, so the door is never pushed off the header. */
+@media (max-width: 560px) {
+  .shop-head .shop-nav .shop-phone { display: none; }
+  .shop-head-inner { height: auto; min-height: 58px; padding: 9px 14px; }
+  .shop-nav { gap: 12px; }
+  .shop-nav a { font-size: 13px; }
+}

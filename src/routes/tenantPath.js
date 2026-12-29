@@ -24,14 +24,18 @@ const http = require('../core/http');
 const api = require('../core/internalApi');
 const publicViews = require('../views/public');
 const errorView = require('../views/error');
+const neutral = require('../views/neutral');
+const { tenantLoginPath } = require('../core/tenant-paths');
 
 const router = express.Router();
 
-/** Resolve :slug to a tenant, or stop. */
+/** Resolve :slug to a tenant, or stop on a page that is not ours. */
 function resolve(req, res, next) {
   const slug = String(req.params.slug || '').trim().toLowerCase();
   const tenant = slug ? tenants.getBySlug(slug) : null;
-  if (!tenant) return next('router');
+  // An address under a tenant path that belongs to no tenant never reaches the
+  // platform's own 404: the visitor sees a plain page with nothing of ours on it.
+  if (!tenant) return neutral.send(res, { locale: req.locale, tenant: null, status: 404 });
   req.pathTenant = tenant;
   return next();
 }
@@ -59,13 +63,13 @@ function bound(surface) {
     const path = String(req.path || '');
     if (path === '/login' || path === '/logout' || path.startsWith('/login')) return next();
     if (!req.session || !req.session.tenantId) {
-      return res.redirect(302, `/${tenant.slug}/${surface}/login`);
+      return res.redirect(302, tenantLoginPath(tenant.slug, surface));
     }
     if (String(req.session.tenantId) !== String(tenant.id)) {
       // A session for another tenant is not a login here: it is sent to this
       // address's own sign-in, and it is not told why.
       sessions.clearSessionCookie(res, cookieFor(surface));
-      return res.redirect(302, `/${tenant.slug}/${surface}/login`);
+      return res.redirect(302, tenantLoginPath(tenant.slug, surface));
     }
     return next();
   };
@@ -74,7 +78,11 @@ function bound(surface) {
 function mount(surface, viewRouter) {
   // The session is loaded before the guard: the guard's whole job is to compare
   // the session's tenant with the address's tenant, so it cannot run first.
-  router.use(`/:slug/${surface}`, resolve, sessions.load(cookieFor(surface)), bound(surface), viewRouter);
+  // The last handler answers whatever the surface router did not: a path under
+  // this tenant's own address is that tenant's page, not the platform's.
+  router.use(`/:slug/${surface}`, resolve, sessions.load(cookieFor(surface)), bound(surface), viewRouter, (req, res) =>
+    neutral.send(res, { locale: req.locale, tenant: req.pathTenant, status: 404 })
+  );
 }
 
 /** The branded sign-in page of one tenant, on that tenant's own address. */

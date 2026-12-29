@@ -116,7 +116,7 @@ function updateSettings({ tenantId, data, actor, req }) {
 
 function storeBySlug(slug) {
   return db.get(
-    `SELECT s.*, t.id AS tenant_id, t.name AS tenant_name, t.status AS tenant_status
+    `SELECT s.*, t.id AS tenant_id, t.name AS tenant_name, t.slug AS tenant_slug, t.status AS tenant_status
        FROM store_settings s JOIN tenants t ON t.id = s.tenant_id
       WHERE s.slug = ?`,
     [String(slug || '')]

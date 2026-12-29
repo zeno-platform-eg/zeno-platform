@@ -4225,6 +4225,98 @@ async function main() {
   });
 
   // ── Passwords: Control sets one, the owner changes his own ──────────────
+  suite('An address that is not there');
+  const registrationService = require('../src/services/registration');
+
+  await test('an Arabic company name becomes a readable address instead of a random one', async () => {
+    equal(registrationService.transliterate('مخبز الأمل'), 'makhbaz alamal');
+    const slug = registrationService.uniqueSlug('مخبز الأمل');
+    assert(slug.startsWith('makhbaz-alamal'), `the Arabic name did not become a readable address: ${slug}`);
+    assert(!/^tenant-/.test(slug), 'the name still falls back to a random token');
+    assert(/^[a-z0-9-]+$/.test(slug), `the address is not a clean slug: ${slug}`);
+  });
+
+  await test('a latin company name keeps the address it has always had', async () => {
+    equal(registrationService.uniqueSlug('Zahra Textiles'), 'zahra-textiles');
+  });
+
+  await test('a name already taken gets a suffix rather than a collision', async () => {
+    const taken = db.get("SELECT slug FROM tenants WHERE slug LIKE 'matajar-alnoor%' ORDER BY length(slug), slug LIMIT 1");
+    if (taken) {
+      const again = registrationService.uniqueSlug('متجر النور');
+      assert(again !== taken.slug, 'the second company with the same name got the same address');
+      assert(again.startsWith('matajar-alnoor'), `the suffix broke the reading: ${again}`);
+    }
+  });
+
+  await test('a store address that does not exist is not the platform 404', async () => {
+    const res = await client().get('/s/no-such-shop-9x/login');
+    equal(res.status, 404);
+    assert(!/ZENO/.test(res.text), 'the page carries the platform name');
+    assert(!res.text.includes('/brand/'), 'the page carries a platform image');
+    assert(!res.text.includes('دخول الإدارة'), 'the page carries the platform footer');
+    assert(/الصفحة مش موجودة|Page not found/.test(res.text), 'the page does not say what happened');
+  });
+
+  await test('a tenant path under a slug nobody owns is not the platform 404 either', async () => {
+    const res = await client().get('/no-such-shop-9x/app/login');
+    equal(res.status, 404);
+    assert(!/ZENO/.test(res.text), 'the page carries the platform name');
+    assert(!res.text.includes('/brand/'), 'the page carries a platform image');
+  });
+
+  await test('an unknown path under a real store stays that store\'s page, with its name on it', async () => {
+    const tenant = db.get('SELECT slug, name FROM tenants WHERE id = ?', [tenantAId]);
+    const res = await client().get(`/s/${tenant.slug}/login`);
+    equal(res.status, 404);
+    assert(!/ZENO/.test(res.text), 'the page carries the platform name');
+    assert(res.text.includes(tenant.name), 'the store name is not on its own 404');
+    assert(res.text.includes(`/${tenant.slug}/app/login`), 'the store 404 does not offer its own sign-in');
+  });
+
+  await test('an unknown path under a real tenant workspace is that tenant\'s page', async () => {
+    const tenant = db.get('SELECT slug, name FROM tenants WHERE id = ?', [tenantAId]);
+    const res = await client().get(`/${tenant.slug}/app/no-such-page`);
+    assert(res.status === 302 || res.status === 404, `unexpected status ${res.status}`);
+    if (res.status === 404) {
+      assert(!/ZENO/.test(res.text), 'the page carries the platform name');
+      assert(res.text.includes(tenant.name), 'the tenant name is not on its own 404');
+    }
+  });
+
+  await test("the shop header carries the door into the client's own sign-in", async () => {
+    const tenant = db.get('SELECT slug FROM tenants WHERE id = ?', [tenantAId]);
+    const shop = await client().get(`/s/${storeSlug}`);
+    equal(shop.status, 200);
+    const door = require('../src/core/paths').tenantLoginPath(tenant.slug);
+    assert(shop.text.includes(`href="${door}"`), `the shop header has no door to ${door}`);
+    assert(/>دخول</.test(shop.text), 'the door is not labelled in Arabic');
+  });
+
+  await test("the shop door points at the tenant's address, not the shop's own slug", async () => {
+    const tenant = db.get('SELECT slug FROM tenants WHERE id = ?', [tenantAId]);
+    const original = db.get('SELECT slug FROM store_settings WHERE tenant_id = ?', [tenantAId]).slug;
+    db.run('UPDATE store_settings SET slug = ? WHERE tenant_id = ?', ['shop-only-9x', tenantAId]);
+    try {
+      const shop = await client().get('/s/shop-only-9x');
+      equal(shop.status, 200);
+      const door = require('../src/core/paths').tenantLoginPath(tenant.slug);
+      assert(shop.text.includes(`href="${door}"`), `the door follows the shop slug instead of the tenant: expected ${door}`);
+      assert(!shop.text.includes('href="/shop-only-9x/app/login"'), 'the door was built from the storefront slug');
+    } finally {
+      db.run('UPDATE store_settings SET slug = ? WHERE tenant_id = ?', [original, tenantAId]);
+    }
+  });
+
+  await test('the shop door and the copyable link on the tenant page are the same path', async () => {
+    const tenant = db.get('SELECT slug FROM tenants WHERE id = ?', [tenantAId]);
+    const expected = require('../src/core/paths').tenantLoginPath(tenant.slug);
+    const page = await founder.get(`/control/tenants/${tenantAId}`);
+    equal(page.status, 200);
+    assert(page.text.includes('id="tenant-login-url"'), 'the copyable link is gone from the tenant page');
+    assert(page.text.includes(expected), 'the copyable link is not the path the shop door uses');
+  });
+
   suite('The admin screens');
 
   // A form inside a form is not HTML: the browser drops the inner tag, and its

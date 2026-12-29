@@ -445,6 +445,9 @@ module.exports = function registerStoreEndpoints({ def, ApiError, store, securit
           store: {
             name: shop.store_name,
             slug: shop.slug,
+            // The shop's own address is /s/<store slug>; the door into the
+            // client's system is his tenant address, which is a different slug.
+            tenant_slug: shop.tenant_slug,
             tagline: shop.tagline,
             about: shop.about,
             theme_primary: shop.theme_primary,
@@ -508,6 +511,7 @@ module.exports = function registerStoreEndpoints({ def, ApiError, store, securit
           store: {
             name: shop.store_name,
             slug: shop.slug,
+            tenant_slug: shop.tenant_slug,
             theme_primary: shop.theme_primary,
             theme_accent: shop.theme_accent,
             theme_font: shop.theme_font || 'default',

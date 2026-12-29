@@ -24,8 +24,73 @@ function reference() {
   return `ZR-${year}-${rand}`;
 }
 
+// Arabic does not survive slugify(): every Arabic letter is dropped, so a company
+// named in Arabic reached the platform with no address of its own and had to be
+// given a random one. A name is read into latin here, at creation only; slugs
+// already written are never touched. The reading is a letter mapping plus the
+// long vowels و/ي and a short 'a' between two consonants, because a name that
+// reads like the company's name is worth more than a bare consonant skeleton.
+const ARABIC_LATIN = {
+  'ا': 'a', 'أ': 'a', 'إ': 'i', 'آ': 'aa', 'ٱ': 'a',
+  'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'j', 'ح': 'h', 'خ': 'kh',
+  'د': 'd', 'ذ': 'dh', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh',
+  'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': 'a', 'غ': 'gh',
+  'ف': 'f', 'ق': 'q', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n',
+  'ه': 'h', 'و': 'w', 'ي': 'y', 'ى': 'a', 'ة': 'a', 'ء': '',
+  'ئ': 'e', 'ؤ': 'o'
+};
+const ARABIC_DIGITS = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9' };
+// A letter that carries a vowel sound: no short 'a' is written after it.
+const VOWEL_LETTERS = new Set(['ا', 'أ', 'إ', 'آ', 'ٱ', 'ى', 'ة', 'ء']);
+// Letters whose latin reading is two letters and ends in a consonant.
+const DIGRAPHS = new Set(['ث', 'خ', 'ش', 'ذ', 'غ']);
+const isConsonant = (ch) => !!ch && ARABIC_LATIN[ch] !== undefined && ARABIC_LATIN[ch] !== '' && !VOWEL_LETTERS.has(ch) && ch !== 'و' && ch !== 'ي';
+
+function readWord(word) {
+  let out = '';
+  for (let i = 0; i < word.length; i += 1) {
+    const ch = word[i];
+    const next = word[i + 1] || '';
+    if (ch === 'و' || ch === 'ي') {
+      // Between two consonants it is a long vowel, not a consonant of its own.
+      const long = i > 0 && isConsonant(next);
+      out += ch === 'و' ? (long ? 'oo' : 'w') : (long ? 'ee' : 'y');
+      continue;
+    }
+    const latin = ARABIC_LATIN[ch];
+    if (latin === undefined) {
+      out += ch; // latin letters, digits and anything else pass straight through
+      continue;
+    }
+    out += latin;
+    // A short 'a' between two consonants so the name reads: «متجر» is not mtjr. A
+    // digraph already ends in a consonant of its own (kh, sh, th, dh, gh), so it
+    // takes no vowel after it («مخبز» is makhbaz, not makhabaz), unless it opens
+    // the word, where the vowel is what makes it readable: «شركة» is sharaka.
+    if (isConsonant(ch) && isConsonant(next) && !(DIGRAPHS.has(ch) && i > 0)) out += 'a';
+  }
+  return out;
+}
+
+/** An Arabic company name, read into latin. Latin input comes back unchanged. */
+function transliterate(value) {
+  return String(value || '')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '') // التشكيل والتطويل
+    .replace(/[٠-٩]/g, (digit) => ARABIC_DIGITS[digit] || digit)
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => {
+      // «ال» is read as the article, so «النور» is al-noor and not alnwr.
+      if (word.length > 2 && word.startsWith('ال')) return `al${readWord(word.slice(2))}`;
+      return readWord(word);
+    })
+    .join(' ')
+    // Three vowels in a row are a reading artefact, not a name.
+    .replace(/([aeiou])\1{2,}/g, '$1$1');
+}
+
 function uniqueSlug(companyName) {
-  let base = validate.slugify(companyName).slice(0, 40);
+  let base = validate.slugify(transliterate(companyName)).slice(0, 40).replace(/-+$/, '');
   // Arabic company names slugify to nothing useful: fall back to a short token.
   if (base === 'tenant') base = `tenant-${security.randomToken(3).replace(/[^a-z0-9]/gi, '').slice(0, 4).toLowerCase()}`;
   let candidate = base;
@@ -500,4 +565,4 @@ function requestSystemForUser({ user, system = '', plan = '', link = '', note = 
   return { ok: true, reference: ref, requestId: id };
 }
 
-module.exports = { submit, list, get, approve, reject, requestInfo, statusCounts, uniqueSlug, requestSystemForUser };
+module.exports = { submit, list, get, approve, reject, requestInfo, statusCounts, uniqueSlug, requestSystemForUser, transliterate };

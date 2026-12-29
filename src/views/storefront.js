@@ -5,6 +5,7 @@
  */
 const { esc, attr, money, tenantIcon, hexOr } = require('./layout');
 const { bi } = require('../core/i18n');
+const { tenantLoginPath } = require('../core/tenant-paths');
 
 function deliveryLine(locale, store) {
   const delivery = store.delivery || {};
@@ -63,7 +64,8 @@ ${announceOn
     <nav class="shop-nav">
       <a href="/s/${attr(store.slug)}">${esc(bi(locale, 'المتجر', 'Shop'))}</a>
       <a class="shop-cart-link${toast ? ' is-bumped' : ''}" href="/s/${attr(store.slug)}/cart">${esc(bi(locale, 'السلة', 'Cart'))}${cart && cart.count ? ` (${cart.count})` : ''}</a>
-      ${store.contact_phone ? `<a href="tel:${attr(store.contact_phone)}" dir="ltr">${esc(store.contact_phone)}</a>` : ''}
+      ${store.contact_phone ? `<a class="shop-phone" href="tel:${attr(store.contact_phone)}" dir="ltr">${esc(store.contact_phone)}</a>` : ''}
+      <a class="shop-door" href="${attr(tenantLoginPath(store.tenant_slug || store.slug))}">${esc(bi(locale, 'دخول', 'Sign in'))}</a>
     </nav>
   </div>
 </header>

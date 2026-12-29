@@ -4,6 +4,7 @@ const express = require('express');
 const api = require('../core/internalApi');
 const http = require('../core/http');
 const views = require('../views/storefront');
+const neutral = require('../views/neutral');
 const errorView = require('../views/error');
 const { bi } = require('../core/i18n');
 
@@ -220,6 +221,14 @@ router.post('/:slug/reviews', async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+// A path under a store that this router does not serve is still that store's
+// address, so the answer is a plain page of its own and never the platform's 404.
+router.use('/:slug', (req, res) => {
+  const slug = String(req.params.slug || '').trim().toLowerCase();
+  const tenant = slug ? require('../services/tenants').getBySlug(slug) : null;
+  return neutral.send(res, { locale: req.locale, tenant, status: 404 });
 });
 
 module.exports = router;

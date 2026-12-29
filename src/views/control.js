@@ -4,6 +4,7 @@ const { actionLabel } = require('../core/auditLabels');
 const L = require('./layout');
 const { esc, attr, shell, table, field, badge, money, cycleLabel, date, dateTime, statCard, csrfInput, filterBar, ICONS } = L;
 const { t, bi, systemLabel } = require('../core/i18n');
+const { tenantPath, tenantLoginPath } = require('../core/tenant-paths');
 
 function nav(locale, counts = {}) {
   return [
@@ -730,6 +731,7 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
     if (status === 'suspended') return { tone: 'badge-danger', ar: 'موقوف', en: 'Suspended' };
     return { tone: 'badge-muted', ar: status, en: status };
   })();
+  const base = String(require('../config').publicBaseUrl || '').replace(/\/+$/, '');
   const identity = `<div class="detail-grid">
     <div class="detail"><span>${esc(bi(locale, 'الاسم', 'Name'))}</span><strong>${esc(tenant.name)}</strong></div>
     <div class="detail"><span>${esc(t(locale, 'label.status'))}</span><strong><span class="badge ${subscriptionState.tone}">${esc(locale === 'en' ? subscriptionState.en : subscriptionState.ar)}</span></strong><br><span class="muted">${esc(`${bi(locale, 'حالة الحساب', 'Account row')}: ${statusLabel(locale, tenant.status)}`)}</span></div>
@@ -746,7 +748,16 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
     })()}
     <div class="detail"><span>${esc(bi(locale, 'واتساب', 'WhatsApp'))}</span><strong>${owner && owner.phone ? `<a class="mono" dir="ltr" href="https://wa.me/${attr(String(owner.phone).replace(/[^0-9]/g, ''))}" target="_blank" rel="noopener">${esc(owner.phone)}</a>` : esc('—')}</strong></div>
     <div class="detail"><span>${esc(bi(locale, 'رقم الطلب', 'Request ref'))}</span><strong class="mono">${esc(registration ? registration.reference : '—')}</strong></div>
-    <div class="detail"><span>${esc(bi(locale, 'رابط الدخول', 'Access URL'))}</span><strong class="mono" dir="ltr">${esc(tenant.access_url || `/${tenant.slug}/app`)}</strong><br><span class="muted">${esc(bi(locale, 'ده الرابط اللي العميل اتسلمه حسب النظام اللي اتوافق عليه.', 'This is the address the customer was handed, for the system that was approved.'))}</span></div>
+    <div class="detail"><span>${esc(bi(locale, 'رابط الدخول', 'Access URL'))}</span><strong class="mono" dir="ltr">${esc(tenantPath(tenant.slug))}</strong><br><span class="muted">${esc(bi(locale, 'ده عنوان العميل على المنصة. أي رابط قديم متخزن مش بيتعرض هنا.', 'This is the tenant address on the platform. A stored old URL is not shown here.'))}</span></div>
+    <div class="detail"><span>${esc(bi(locale, 'صفحة دخول العميل', 'His sign-in page'))}</span>
+      <div class="copy-row"><input class="input" readonly dir="ltr" value="${attr(base + tenantLoginPath(tenant.slug))}" id="tenant-login-url">
+      <a class="btn btn-secondary btn-sm" href="${attr(tenantLoginPath(tenant.slug))}" target="_blank" rel="noopener">${esc(bi(locale, 'افتح', 'Open'))}</a></div>
+      <span class="muted">${esc(bi(locale, 'ده اللينك اللي تبعته للعميل. صفحة دخول باسمه وشعاره، من غير أي علامة زينو.', 'This is the link you hand the client: his own name and logo, with no ZENO mark on it.'))}</span>
+    </div>
+    <div class="detail"><span>${esc(bi(locale, 'صفحة دخول الشحن', 'Shipping sign-in'))}</span>
+      <div class="copy-row"><input class="input" readonly dir="ltr" value="${attr(base + tenantLoginPath(tenant.slug, 'ship'))}" id="tenant-ship-url">
+      <a class="btn btn-secondary btn-sm" href="${attr(tenantLoginPath(tenant.slug, 'ship'))}" target="_blank" rel="noopener">${esc(bi(locale, 'افتح', 'Open'))}</a></div>
+    </div>
   </div>`;
 
   // What the Founder told this customer, and whether he has seen it.
