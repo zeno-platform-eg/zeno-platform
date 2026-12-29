@@ -1648,6 +1648,11 @@ async function main() {
 
   await test('a tenant entitled to everything sees the full section map', async () => {
     const modulesService = require('../src/services/modules');
+    // The suite's tenant ends the billing suite on the entry store package,
+    // which carries the storefront alone. This test is about what a tenant who
+    // holds both merchant systems sees, so it holds both here.
+    modulesService.setModule(tenantAId, 'store', 'active', 'store_professional');
+    modulesService.setModule(tenantAId, 'seller', 'active', 'store_professional');
     const held = modulesService.modulesFor(tenantAId);
     assert(held.includes('store') && held.includes('seller'), `unexpected modules: ${held.join(',')}`);
     const page = await tenantOwner.get('/app');

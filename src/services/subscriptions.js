@@ -100,12 +100,12 @@ function createForTenant({ tenantId, plan, mode, trialDays, actorId = null, pric
       now.toISOString()
     ]
   );
-  // The subscription carries entitlements with it: the plan's system decides
-  // which modules the tenant holds from this moment, so the menu and the route
-  // guards agree with what was actually bought.
+  // The subscription carries entitlements with it: the plan's own code decides
+  // which modules the tenant holds from this moment, through the same table a
+  // plan change reads, so the menu and the route guards agree with what was
+  // actually bought and a tenant never keeps a module its plan does not carry.
   const modulesService = require('./modules');
-  const granted = { store: ['store', 'seller'], seller: ['seller'], ship: ['ship'],
-    business: ['store', 'seller', 'ship'], business_pro: ['store', 'seller', 'ship'], enterprise: ['store', 'seller', 'ship'] }[plan.system] || [];
+  const granted = modulesForPlan(plan);
   for (const module of granted) modulesService.setModule(tenantId, module, status === 'pending' ? 'suspended' : 'active', plan.code);
 
   recordEvent({

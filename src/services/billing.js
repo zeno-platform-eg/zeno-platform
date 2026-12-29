@@ -347,6 +347,14 @@ function applyPlanChange({ changeId, actorId = null, nowIso = new Date().toISOSt
       sub.id
     ]);
     db.run("UPDATE plan_changes SET status = 'applied', applied_at = ? WHERE id = ?", [nowIso, changeId]);
+    // The modules move with the plan, by the same table every other grant reads:
+    // the new tier's systems open now and the ones it does not carry are
+    // suspended, never deleted, so the menu and the route guards follow.
+    const keep = subscriptions.modulesForPlan(toPlan);
+    const modulesService = require('./modules');
+    for (const module of modulesService.MODULES) {
+      modulesService.setModule(change.tenant_id, module, keep.includes(module) ? 'active' : 'suspended', toPlan.code);
+    }
     subscriptions.recordEvent({
       subscriptionId: sub.id,
       tenantId: change.tenant_id,
