@@ -1199,8 +1199,9 @@ body.page-landing .hero h1 .grad {
   body.page-landing .head-nav { gap: 0; }
   body.page-landing .head-nav a { font-size: 13px; padding: 8px 9px; }
   body.page-landing .head-nav a.head-login { margin-inline-start: 4px; padding: 8px 11px; }
-  body.page-landing .hero-lockup { margin-bottom: 22px; }
-  body.page-landing .hero-lockup img { height: 48px; width: 48px; border-radius: 13px; }
+  /* On a phone the mark sits straight under the header logo: the same artwork
+   * twice, one below the other. The hero opens on the headline instead. */
+  body.page-landing .hero-lockup { display: none; }
   body.page-landing .hero::after { opacity: 0.7; }
 }
 
