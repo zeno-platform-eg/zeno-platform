@@ -102,6 +102,69 @@ function inDependencyOrder(statements) {
   return out.concat(rest);
 }
 
+
+/**
+ * Tables the generated baseline predates.
+ *
+ * The merchant baseline is produced from the live schema by
+ * scripts/build-baselines.js, which still walks the old SQLite catalogue and so
+ * has not been regenerated since the inbox, branch and pickup migrations
+ * landed. Without these six, a tenant's own project would be missing the tables
+ * those features write to, and moving his rows would silently skip them. They
+ * are plain tables with no foreign keys, they are idempotent, and they are
+ * filtered out below if the baseline ever catches up.
+ */
+const SUPPLEMENT = [
+  `CREATE TABLE IF NOT EXISTS customer_threads (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, customer_id TEXT, customer_name TEXT NOT NULL,
+    customer_phone TEXT, channel TEXT NOT NULL DEFAULT 'in_app', subject TEXT, last_message_at TEXT,
+    last_message_preview TEXT, unread_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_customer_threads_tenant ON customer_threads (tenant_id, last_message_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS customer_messages (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, thread_id TEXT NOT NULL, direction TEXT NOT NULL,
+    body TEXT NOT NULL, author_name TEXT, created_at TEXT NOT NULL, read_at TEXT)`,
+  `CREATE INDEX IF NOT EXISTS idx_customer_messages_thread ON customer_messages (thread_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS support_tickets (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id TEXT, subject TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS support_messages (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, ticket_id TEXT NOT NULL, author TEXT NOT NULL,
+    author_name TEXT, body TEXT NOT NULL, created_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_support_tickets_tenant ON support_tickets (tenant_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_support_messages_ticket ON support_messages (ticket_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS shipping_branches (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT NOT NULL, phone TEXT, governorates TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_shipping_branches_tenant ON shipping_branches (tenant_id, name)`,
+  `CREATE TABLE IF NOT EXISTS shipping_pickups (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, merchant_name TEXT NOT NULL, pickup_date TEXT NOT NULL,
+    window_from TEXT, window_to TEXT, parcels INTEGER NOT NULL DEFAULT 1, courier_id TEXT,
+    status TEXT NOT NULL DEFAULT 'scheduled', notes TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_pickups_tenant ON shipping_pickups (tenant_id, pickup_date)`
+];
+
+/** Statements from SUPPLEMENT whose table the baseline does not already create. */
+function supplementFor(statements) {
+  const present = new Set();
+  for (const statement of statements) {
+    const created = /create\s+table\s+(?:if\s+not\s+exists\s+)?"?([\w.]+)"?/i.exec(statement);
+    if (created) present.add(created[1].toLowerCase());
+  }
+  const tables = new Set();
+  for (const statement of SUPPLEMENT) {
+    const created = /create\s+table\s+(?:if\s+not\s+exists\s+)?"?([\w.]+)"?/i.exec(statement);
+    if (created) tables.add(created[1].toLowerCase());
+  }
+  const needed = [...tables].filter((name) => !present.has(name));
+  return SUPPLEMENT.filter((statement) => {
+    const created = /create\s+table\s+(?:if\s+not\s+exists\s+)?"?([\w.]+)"?/i.exec(statement);
+    if (created) return needed.includes(created[1].toLowerCase());
+    // An index belongs with its table; keep it only if that table is new.
+    const on = /\bon\s+"?([\w.]+)"?/i.exec(statement);
+    return on ? needed.includes(on[1].toLowerCase()) : true;
+  });
+}
+
 function statementsOf(sql) {
   return String(sql)
     .split(/;\s*(?:\r?\n|$)/)
@@ -120,7 +183,7 @@ function plan({ from = 0, files = migrationFiles(), useBaseline = true, side = '
 
   const baseline = useBaseline ? baselineStatements(side) : null;
   if (baseline) {
-    inDependencyOrder(baseline).slice(from).forEach((statement, offset) => {
+    inDependencyOrder(baseline.concat(supplementFor(baseline))).slice(from).forEach((statement, offset) => {
       if (DESTRUCTIVE.test(statement)) {
         refused.push({ file: 'tenant-baseline.sql', statement: statement.slice(0, 120) });
         return;
@@ -176,4 +239,4 @@ async function apply({ client, from = 0, files = migrationFiles(), onStep = null
   return { ok: true, applied, schemaVersion: lastIndex + 1, source };
 }
 
-module.exports = { inDependencyOrder, plan, apply, migrationFiles, baselineStatements, MERCHANT_BASELINE, PLATFORM_BASELINE, statementsOf, DESTRUCTIVE, HISTORICAL_REBUILDS, BASELINE };
+module.exports = { inDependencyOrder, plan, apply, migrationFiles, baselineStatements, statementsOf, supplementFor, SUPPLEMENT, MERCHANT_BASELINE, PLATFORM_BASELINE, DESTRUCTIVE, HISTORICAL_REBUILDS, BASELINE };

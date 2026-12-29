@@ -114,12 +114,41 @@ function updateSettings({ tenantId, data, actor, req }) {
   return getSettings(tenantId);
 }
 
+/**
+ * A storefront by its address.
+ *
+ * The store's own settings live in the merchant's database once he has one, and
+ * his workspace row lives on the platform. A join across the two is impossible
+ * on purpose, so the workspace is read first and the settings are read through
+ * the router, which sends them to his own project when he has one.
+ *
+ * tenant_slug rides along: the shop header links to the tenant's own sign-in,
+ * which is the workspace address and not the shop's.
+ */
+function withTenant(settings, tenant) {
+  if (!settings) return null;
+  return { ...settings, tenant_id: tenant.id, tenant_name: tenant.name, tenant_slug: tenant.slug, tenant_status: tenant.status };
+}
+
 function storeBySlug(slug) {
+  const clean = String(slug || '');
+  const tenant = db.get('SELECT id, name, slug, status FROM tenants WHERE slug = ?', [clean]);
+  if (tenant) {
+    const settings = db.get('SELECT * FROM store_settings WHERE tenant_id = ?', [tenant.id]);
+    if (settings && settings.slug === clean) return withTenant(settings, tenant);
+  }
+  // The store was given its own address, which can differ from the workspace
+  // slug. Ask each merchant who keeps his own database, then the shared table.
+  for (const tenantId of require('../db/router').attachedIds()) {
+    const owner = db.get('SELECT id, name, slug, status FROM tenants WHERE id = ?', [tenantId]);
+    const found = db.get('SELECT * FROM store_settings WHERE tenant_id = ? AND slug = ?', [tenantId, clean]);
+    if (owner && found) return withTenant(found, owner);
+  }
   return db.get(
     `SELECT s.*, t.id AS tenant_id, t.name AS tenant_name, t.slug AS tenant_slug, t.status AS tenant_status
        FROM store_settings s JOIN tenants t ON t.id = s.tenant_id
       WHERE s.slug = ?`,
-    [String(slug || '')]
+    [clean]
   );
 }
 

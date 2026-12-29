@@ -821,58 +821,120 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
   </div>`;
 
   const dbRow = database || { provider: 'shared', status: 'none', schema_version: 0 };
-  const dbStateLabel = {
-    none: bi(locale, 'قاعدة البيانات المشتركة', 'Shared database'),
-    pending: bi(locale, 'محفوظ، لم يُتحقق منه', 'Saved, not verified'),
-    verified: bi(locale, 'المشروع رد فعلًا', 'Project answered'),
-    failed: bi(locale, 'فشل التحقق', 'Verification failed'),
-    disabled: bi(locale, 'موقوف', 'Disabled')
-  }[dbRow.status] || dbRow.status;
-  const dbCard = `<div class="panel">
+  const attached = dbRow.status === 'attached';
+  const stateMeta = {
+    attached: { tone: 'badge-ok', ar: 'على مشروعه', en: 'On his own project' },
+    provisioned: { tone: 'badge-warn', ar: 'المخطط جاهز، النقل لسه', en: 'Schema ready, rows not moved' },
+    verified: { tone: 'badge-warn', ar: 'المشروع رد، لسه على قاعدة المنصة', en: 'Project answered, still on the platform database' },
+    pending: { tone: 'badge-muted', ar: 'محفوظ، مش متحقق منه', en: 'Saved, not verified' },
+    failed: { tone: 'badge-danger', ar: 'فيها مشكلة', en: 'Failed' },
+    disabled: { tone: 'badge-muted', ar: 'موقوفة', en: 'Disabled' },
+    none: { tone: 'badge-muted', ar: 'مش مربوطة', en: 'Not linked' }
+  }[dbRow.status] || { tone: 'badge-muted', ar: String(dbRow.status), en: String(dbRow.status) };
+  const test = dbRow.last_test;
+  const report = dbRow.copy_report;
+  const dbUrl = `/control/tenants/${attr(tenant.id)}`;
+  /**
+   * The Founder's own tool, and the screen says so.
+   *
+   * The client never sees Supabase and never holds a key: the Founder signs up
+   * with the client's email, creates the project, and pastes its address and
+   * keys here once. One press verifies the project, creates the schema, copies
+   * the rows, counts them and switches the tenant over.
+   */
+  const reportBlock = attached && report
+    ? `<div class="alert alert-ok">
+        <div>${esc(
+          bi(
+            locale,
+            `اتنقل ${report.copied || 0} صف من ${report.total || 0}، في ${(report.tables || []).length} جدول.`,
+            `${report.copied || 0} of ${report.total || 0} rows moved, across ${(report.tables || []).length} tables.`
+          )
+        )}</div>
+        ${(report.mismatches || []).length
+          ? `<div>${esc(bi(locale, 'فيه جداول عددها مش مطابق:', 'Tables whose count did not match:'))} ${esc(
+              report.mismatches.map((m) => `${m.table} ${m.own}/${m.shared}`).join(' · ')
+            )}</div>`
+          : ''}
+      </div>`
+    : '';
+  const testBlock = test
+    ? `<div class="alert ${test.ok ? 'alert-ok' : 'alert-danger'}">
+        ${(test.steps || []).map((step) => `<div>${esc(`${step.ok ? '✓' : '✕'} ${step.detail}`)}</div>`).join('')}
+      </div>`
+    : '';
+  const dbCard = `<div class="panel" id="database">
     <div class="panel-head"><h2>${esc(bi(locale, 'قاعدة بيانات العميل', "The tenant's database"))}</h2>
-      <span class="badge ${dbRow.status === 'verified' ? 'badge-ok' : dbRow.status === 'failed' ? 'badge-danger' : 'badge-muted'}">${esc(dbStateLabel)}</span></div>
-    <p class="muted">${esc(bi(locale, 'العميل شغال دلوقتي على قاعدة البيانات المشتركة. تحويله لقاعدة بياناته خطوة منفصلة، ومش بيحصل من غير موافقة صريحة.', 'This tenant runs on the shared database today. Moving him onto his own project is a separate step and never happens silently.'))}</p>
+      <span class="badge ${stateMeta.tone}">${esc(locale === 'en' ? stateMeta.en : stateMeta.ar)}</span></div>
+    <p class="muted">${esc(
+      bi(
+        locale,
+        'أداتك إنت، مش شاشة العميل: هو مش بيفتح Supabase ولا بيمسك مفتاح. إنت بتعمل المشروع بإيميله، وبتلزق رابطه ومفاتيحه هنا مرة واحدة، والزرار بينقل بياناته عليه.',
+        'This is your tool, not the client’s screen: he never opens Supabase and never holds a key. You create the project with his email, paste its address and keys here once, and the button moves his data onto it.'
+      )
+    )}</p>
+    <div class="kv"><span>${esc(bi(locale, 'المشروع', 'Project'))}</span><strong class="mono" dir="ltr">${esc(dbRow.project_url || '—')}</strong>${dbRow.project_url ? ` <button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(dbRow.project_url)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button>` : ''}</div>
+    <div class="kv"><span>${esc(bi(locale, 'رابط دخول العميل', "The client's login link"))}</span><strong class="mono" dir="ltr">${esc(tenant.access_url || `/${tenant.slug}/app`)}</strong> <button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(tenant.access_url || `/${tenant.slug}/app`)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button></div>
     <div class="detail-grid">
-      <div class="detail"><span>${esc(bi(locale, 'المشروع', 'Project'))}</span><strong class="mono">${esc(dbRow.project_url || '—')}</strong></div>
-      <div class="detail"><span>${esc(bi(locale, 'آخر مفتاح', 'Key ending'))}</span><strong class="mono">${esc(dbRow.key_last4 ? `••••${dbRow.key_last4}` : '—')}</strong></div>
-      <div class="detail"><span>${esc(bi(locale, 'آخر تحقق', 'Last check'))}</span><strong>${esc(dbRow.last_checked_at ? dateTime(dbRow.last_checked_at, locale) : '—')}</strong></div>
-      <div class="detail"><span>${esc(bi(locale, 'إصدار المخطط', 'Schema version'))}</span><strong>${esc(String(dbRow.schema_version || 0))}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'العميل', 'Tenant'))}</span><strong>${esc(tenant.name)}<br><span class="muted mono" dir="ltr">${esc(tenant.slug)}</span></strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'مكان البيانات دلوقتي', 'Data lives in'))}</span><strong>${
+        attached ? esc(bi(locale, 'مشروع Supabase بتاعه', 'His own Supabase project')) : esc(bi(locale, 'قاعدة المنصة', 'The platform database'))
+      }</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'المفتاح', 'Key'))}</span><strong class="mono">${
+        dbRow.key_set ? esc(`••••${dbRow.key_last4 || ''}`) : esc(bi(locale, 'مش محفوظ', 'Not saved'))
+      }</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'اتنقل إمتى', 'Attached'))}</span><strong>${esc(dbRow.attached_at ? dateTime(dbRow.attached_at, locale) : '—')}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'آخر اختبار', 'Last test'))}</span><strong>${esc(
+        test ? `${dateTime(test.at, locale)} · ${test.ok ? bi(locale, 'ناجح', 'passed') : bi(locale, 'فشل', 'failed')}` : '—'
+      )}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'آخر تعديل', 'Last change'))}</span><strong>${esc(dbRow.updated_at ? dateTime(dbRow.updated_at, locale) : '—')}</strong></div>
     </div>
     ${dbRow.last_error ? `<div class="alert alert-danger">${esc(dbRow.last_error)}</div>` : ''}
-    <form method="post" action="/control/tenants/${attr(tenant.id)}/database" class="form-grid">
-      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
-      ${field({
-        name: 'provider',
-        label: bi(locale, 'المزوّد', 'Provider'),
-        type: 'select',
-        value: dbRow.provider === 'firebase' ? 'firebase' : 'supabase',
-        options: [
-          { value: 'supabase', label: 'Supabase' },
-          { value: 'firebase', label: 'Firebase' }
-        ],
-        locale
-      })}
-      ${field({ name: 'project_url', label: bi(locale, 'رابط المشروع', 'Project URL'), value: dbRow.project_url || '', hint: 'Supabase: https://xxxx.supabase.co · Firebase: https://project-default-rtdb.firebaseio.com', locale })}
-      ${field({ name: 'service_key', label: bi(locale, 'مفتاح الخدمة', 'Service key'), value: '', hint: bi(locale, 'يُخزَّن مشفرًا ولا يُعرض تاني', 'Stored encrypted, never shown again'), locale })}
-      ${field({ name: 'connection_string', label: bi(locale, 'سلسلة اتصال قاعدة البيانات', 'Database connection string'), value: '', hint: bi(locale, 'مطلوبة لإنشاء الجداول — Postgres. تُخزَّن مشفرة.', 'Needed to create the schema — Postgres. Stored encrypted.'), locale })}
-      <div class="form-actions span-2">
-        <button class="btn btn-secondary" type="submit">${esc(bi(locale, 'حفظ المشروع', 'Save project'))}</button>
-      </div>
-    </form>
-    ${dbRow.project_url
-      ? `<div class="split-actions">
-          <form method="post" action="/control/tenants/${attr(tenant.id)}/database/verify" class="form-actions">
-            <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
-            <button class="btn btn-secondary" type="submit">${esc(bi(locale, 'تحقق من الاتصال', 'Verify the connection'))}</button>
+    ${reportBlock}
+    ${testBlock}
+    ${
+      attached
+        ? `<p class="muted">${esc(
+            bi(
+              locale,
+              'العميل شغال على مشروعه: كل قراءة وكتابة بتخصه بتروح هناك، ومفيش رجوع صامت لقاعدة المنصة. لو المشروع وقف، شاشته بتقول خطأ وما بترجعش لقاعدة المنصة.',
+              'He runs on his own project: every read and write of his goes there, and nothing falls back to the platform database. If the project stops answering, his screens show an error rather than reading the shared tables.'
+            )
+          )}</p>`
+        : `<form method="post" action="${dbUrl}/database/attach" class="form-grid"
+                data-confirm="${attr(
+                  bi(
+                    locale,
+                    'هنتأكد إن المشروع بيرد، ونعمل جداول ZENO جواه، وننقل صفوف العميل ونتأكد من العدد، وبعدها نحوله عليه. نكمل؟',
+                    'This checks the project answers, creates the ZENO tables inside it, copies his rows and checks the counts, then switches him over. Continue?'
+                  )
+                )}">
+            ${csrfInput(ctx.csrf)}
+            ${field({
+              name: 'provider',
+              label: bi(locale, 'المزوّد', 'Provider'),
+              type: 'select',
+              value: dbRow.provider === 'firebase' ? 'firebase' : 'supabase',
+              options: [
+                { value: 'supabase', label: 'Supabase' },
+                { value: 'firebase', label: 'Firebase' }
+              ],
+              locale
+            })}
+            ${field({ name: 'project_url', label: bi(locale, 'رابط المشروع', 'Project URL'), value: dbRow.project_url || '', hint: 'https://xxxx.supabase.co', locale })}
+            ${field({ name: 'service_key', label: bi(locale, 'مفتاح الخدمة', 'Service key'), value: '', hint: bi(locale, 'يُخزَّن مشفرًا، وبيتعرض آخره بس', 'Stored encrypted; only its last characters are shown'), locale })}
+            ${field({ name: 'connection_string', label: bi(locale, 'سلسلة اتصال Postgres', 'Postgres connection string'), value: '', hint: bi(locale, 'من صفحة المشروع: Database → Connection string', 'From the project page: Database → Connection string'), locale })}
+            <div class="form-actions span-2">
+              <button class="btn btn-primary" type="submit">${esc(bi(locale, 'اربط القاعدة وانقل بيانات العميل', "Attach and move the tenant's data"))}</button>
+            </div>
           </form>
-          ${dbRow.status === 'verified'
-            ? `<form method="post" action="/control/tenants/${attr(tenant.id)}/database/provision" class="form-actions" data-confirm="${attr(bi(locale, 'هينشئ الجداول جوه مشروع العميل. مش هيمسح أي حاجة موجودة. نكمل؟', 'This creates the tables inside the tenant project. It deletes nothing that is already there. Continue?'))}">
-                <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
-                <button class="btn btn-primary" type="submit">${esc(bi(locale, 'أنشئ الجداول في المشروع', 'Create the schema in the project'))}</button>
-              </form>`
-            : ''}
-        </div>`
-      : ''}
+          <div class="split-actions">
+            <form method="post" action="${dbUrl}/database/test" class="form-actions">
+              ${csrfInput(ctx.csrf)}
+              <button class="btn btn-secondary" type="submit">${esc(bi(locale, 'اختبار الاتصال', 'Test the connection'))}</button>
+            </form>
+          </div>`
+    }
   </div>`;
 
   const subCard = subscription
@@ -926,8 +988,13 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
         .join('')}</ul>`
     : `<div class="empty">${esc(bi(locale, 'مفيش أحداث اشتراك.', 'No subscription events.'))}</div>`;
 
-  const auditList = audit.length
-    ? `<ul class="timeline">${audit
+  // The OAuth connect and the registration-side database flow were removed from
+  // the product. A row left over from either would describe something that no
+  // longer exists, so the feed never shows them.
+  const REMOVED_ACTIONS = /^(tenant\.db\.(oauth_|project_|link_|linked|disconnected)|signup\.db\.)/;
+  const visibleAudit = audit.filter((a) => !REMOVED_ACTIONS.test(String(a.action || '')));
+  const auditList = visibleAudit.length
+    ? `<ul class="timeline">${visibleAudit
         .map((a) => `<li><strong>${esc(actionLabel(locale, a.action))}</strong><time>${esc(dateTime(a.ts, locale))} · ${esc(a.actor_label || '—')}</time></li>`)
         .join('')}</ul>`
     : `<div class="empty">${esc(t(locale, 'empty.audit'))}</div>`;
@@ -963,7 +1030,7 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
         ? `<div class="detail"><span>${esc(bi(locale, 'كلمة المرور', 'Password'))}</span><strong class="mono" dir="ltr">${esc(access.password)}</strong> <button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(access.password)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button><br><span class="muted">${esc(bi(locale, 'تظهر مرة واحدة هنا. انسخها وسلّمها للعميل.', 'Shown once, here. Copy it and hand it to the customer.'))}</span></div>`
         : ''}
     </div>
-  </div>` : ''}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${noticesPanel}${lockPanel}${extendPanel}
+  </div>` : ''}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${noticesPanel}${lockPanel}${extendPanel}${dbCard}
   <div class="two-col">
     <div>
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المستخدمون', 'Users'))}</h2></div>${membersTable}</div>
@@ -972,7 +1039,6 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
     </div>
     <div>
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'الاشتراك', 'Subscription'))}</h2></div>${subCard}</div>
-      ${dbCard}
       ${(() => {
         const names = {
           store: bi(locale, 'المتجر', 'Store'),

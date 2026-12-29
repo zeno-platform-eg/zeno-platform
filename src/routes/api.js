@@ -28,17 +28,23 @@ function authenticate(req, preferred = ['control', 'app']) {
     const token = cookies[sessions.COOKIE_NAMES[surface]];
     if (!token) continue;
     const row = db.get(
-      `SELECT s.*, u.status AS user_status, u.full_name, u.email, u.is_platform, u.platform_role, u.locale, u.title,
-              c.name AS courier_name, c.phone AS courier_phone, c.login_status AS courier_status
+      `SELECT s.*, u.status AS user_status, u.full_name, u.email, u.is_platform, u.platform_role, u.locale, u.title
          FROM sessions s
          LEFT JOIN users u ON u.id = s.user_id
-         LEFT JOIN couriers c ON c.id = s.courier_id
         WHERE s.token_hash = ? AND s.surface = ?`,
       [security.sha256(token), surface]
     );
     if (!row || row.revoked_at) continue;
     if (new Date(row.expires_at).getTime() < Date.now()) continue;
     if (surface === 'courier') {
+      // Read through the router with the session's tenant: a merchant who keeps
+      // his own database keeps his couriers there too.
+      const courier = row.courier_id
+        ? db.get('SELECT id, name, phone, login_status FROM couriers WHERE id = ? AND tenant_id = ?', [row.courier_id, row.tenant_id])
+        : null;
+      row.courier_name = courier ? courier.name : null;
+      row.courier_phone = courier ? courier.phone : null;
+      row.courier_status = courier ? courier.login_status : null;
       if (!row.courier_id || row.courier_status !== 'active') continue;
       const tenant = row.tenant_id ? db.get('SELECT * FROM tenants WHERE id = ?', [row.tenant_id]) : null;
       if (!tenant || tenant.status === 'closed') continue;
