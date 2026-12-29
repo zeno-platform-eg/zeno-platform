@@ -317,10 +317,56 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO ${RUNTIME_RO
 }
 
 /** The connection string for that role, built from the project's own host. */
-function connectionStringFor({ ref, project, password, user = RUNTIME_ROLE, database = null }) {
-  const host = (project && project.database && project.database.host) || `db.${ref}.supabase.co`;
-  const port = Number((project && project.database && project.database.port) || 5432);
+/**
+ * The pooler Supabase runs in front of the project.
+ *
+ * A project's own database host is IPv6-only now, and a container without an
+ * IPv6 route cannot reach it at all. Supabase's answer is Supavisor, which is
+ * reachable over IPv4 and speaks the same protocol; the project reports its
+ * pooler host and port here, and the role ZENO made signs in as
+ * `<role>.<ref>` through it.
+ */
+async function poolerConfig(ref, accessToken, fetchImpl = null) {
+  const res = await apiGet(`/v1/projects/${encodeURIComponent(ref)}/config/database/pooler`, accessToken, fetchImpl);
+  if (!res.ok || !res.body || !res.body.db_host) return { ok: false };
+  return {
+    ok: true,
+    host: res.body.db_host,
+    port: Number(res.body.db_port) || 5432,
+    database: res.body.db_name || 'postgres'
+  };
+}
+
+/**
+ * The host to actually connect to.
+ *
+ * A Supabase project's own host resolves to an IPv6 address as well as an IPv4
+ * one, and a container that has no IPv6 route fails outright on the first
+ * address it is handed — the failure reads ENETUNREACH against a 2a05:… address,
+ * which says nothing about the real cause. So the IPv4 address is resolved here
+ * and used directly. When that cannot be resolved the host is left alone, and
+ * the connection error is the honest one.
+ */
+async function connectHost(host) {
+  if (/^[0-9.]+$/.test(String(host)) || /^[0-9a-f:]+$/i.test(String(host)) && String(host).includes(':')) return host;
+  try {
+    const dns = require('node:dns').promises;
+    const found = await dns.lookup(String(host), { family: 4 });
+    return found && found.address ? found.address : host;
+  } catch (err) {
+    return host;
+  }
+}
+
+async function connectionStringFor({ ref, project, password, user = RUNTIME_ROLE, database = null, pooler = null }) {
   const name = database || (project && project.database && project.database.db_name) || 'postgres';
+  if (pooler && pooler.ok && pooler.host) {
+    // Through Supavisor the user is the role, qualified with the project ref.
+    return `postgresql://${encodeURIComponent(`${user}.${ref}`)}:${encodeURIComponent(password)}@${pooler.host}:${pooler.port}/${pooler.database || name}`;
+  }
+  const rawHost = (project && project.database && project.database.host) || `db.${ref}.supabase.co`;
+  const host = await connectHost(rawHost);
+  const port = Number((project && project.database && project.database.port) || 5432);
   return `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}/${name}`;
 }
 
@@ -348,6 +394,7 @@ module.exports = {
   projectKeys,
   runSql,
   ensureRuntimeRole,
+  poolerConfig,
   connectionStringFor,
   runtimePassword
 };

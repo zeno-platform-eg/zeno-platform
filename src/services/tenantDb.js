@@ -827,7 +827,10 @@ async function completeOAuthProject({ tenantId, ref, actor = null, req = null, f
   if (!role.ok) return { ok: false, reason: role.reason };
 
   const projectUrl = supabase.projectUrlFor(ref);
-  const connectionString = supabase.connectionStringFor({ ref, project: facts.project, password });
+  // The project's own host is IPv6-only; the pooler is what this container can
+  // actually reach, and the grant already allows reading its configuration.
+  const pooler = await supabase.poolerConfig(ref, token.accessToken, fetchImpl);
+  const connectionString = await supabase.connectionStringFor({ ref, project: facts.project, password, pooler });
   const saved = saveCredentials({ tenantId, projectUrl, serviceKey: keys.serviceKey, connectionString, provider: 'supabase', actor, req });
   if (!saved.ok) return { ok: false, reason: saved.reason };
 

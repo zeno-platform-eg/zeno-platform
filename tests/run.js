@@ -5487,6 +5487,25 @@ async function main() {
     assert(landed.text.includes('مشروع Supabase بتاعه'), 'the page does not say the data lives in his own project');
   });
 
+  await test('the connection string goes through the pooler when the project reports one', async () => {
+    const direct = await supabaseConnect.connectionStringFor({
+      ref: 'abcdefghijklmnopqrst',
+      project: { database: { host: '127.0.0.1', port: 5432 } },
+      password: 'secret'
+    });
+    assert(direct.startsWith('postgresql://zeno_app:'), `wrong direct user: ${direct.slice(0, 40)}`);
+    const pooled = await supabaseConnect.connectionStringFor({
+      ref: 'abcdefghijklmnopqrst',
+      project: { database: { host: 'db.abcdefghijklmnopqrst.supabase.co' } },
+      password: 'secret',
+      pooler: { ok: true, host: 'aws-0-eu-west-1.pooler.supabase.com', port: 5432, database: 'postgres' }
+    });
+    // Supavisor wants the role qualified with the project ref, and the host it
+    // gives is the one that answers over IPv4.
+    assert(pooled.includes('zeno_app.abcdefghijklmnopqrst:'), `the pooler user is not qualified: ${pooled.slice(0, 60)}`);
+    assert(pooled.includes('@aws-0-eu-west-1.pooler.supabase.com:5432/'), `the pooler host was not used: ${pooled.slice(0, 80)}`);
+  });
+
   await test('without the app configured, the button says so instead of failing mid-flow', async () => {
     settings.set(supabaseConnect.APP_SETTING, null, null);
     db.run("DELETE FROM platform_settings WHERE key = 'supabase.oauth_app'");
