@@ -309,6 +309,48 @@ router.get('/cod', async (req, res, next) => {
   }
 });
 
+router.get('/partial', async (req, res, next) => {
+  try {
+    const ctx = await page.ctxFor(req);
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'المدفوع جزئيًا', 'Part-paid'),
+        active: 'partial',
+        subtitle: bi(req.locale, 'كل شحنة دفع العميل جزء منها، والمتبقي على كل واحدة.', 'Every parcel the customer part-paid, and what is left on each one.'),
+        body: views.partialPage(ctx, shipping.partialQueue(req.tenant.id))
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/partial/:id/pay', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    try {
+      const out = shipping.recordPartialPayment({
+        tenantId: req.tenant.id,
+        shipmentId: req.params.id,
+        amount: req.body.amount,
+        note: String(req.body.note || '').trim() || null,
+        req
+      });
+      http.setFlash(res, {
+        type: 'ok',
+        message: out.complete
+          ? bi(req.locale, 'اتسجل المبلغ، والشحنة بقت محصّلة بالكامل.', 'Recorded. The parcel is now fully collected.')
+          : bi(req.locale, `اتسجل المبلغ. فاضل ${out.remaining} ج.م.`, `Recorded. ${out.remaining} EGP still owed.`)
+      });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    return res.redirect(303, '/ship/partial');
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/reports', async (req, res, next) => {
   try {
     const ctx = await page.ctxFor(req);

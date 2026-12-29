@@ -462,6 +462,80 @@ function codReport(tenantId) {
 }
 
 
+/**
+ * المدفوع جزئيًا: the parcels a customer has part-paid.
+ *
+ * The state is on the shipment itself, so it can never drift from the COD
+ * figure: what is still owed is the COD amount minus what came in. A parcel
+ * with nothing paid is an ordinary COD parcel; a parcel paid in full is not in
+ * this queue at all.
+ */
+function partialQueue(tenantId) {
+  const rows = db.all(
+    `SELECT s.id, s.tracking_number, s.status, s.cod_amount, s.paid_amount, s.paid_note, s.paid_at, s.created_at,
+            o.number AS order_number, o.customer_name, o.phone AS customer_phone, o.city,
+            c.name AS courier_name
+       FROM shipments s
+       LEFT JOIN orders o ON o.id = s.order_id
+       LEFT JOIN couriers c ON c.id = s.courier_id
+      WHERE s.tenant_id = ? AND s.paid_amount > 0 AND s.paid_amount < s.cod_amount
+      ORDER BY s.created_at DESC
+      LIMIT 200`,
+    [tenantId]
+  );
+  const totals = db.get(
+    `SELECT COUNT(*) AS parcels,
+            COALESCE(SUM(paid_amount), 0) AS paid,
+            COALESCE(SUM(cod_amount - paid_amount), 0) AS remaining
+       FROM shipments
+      WHERE tenant_id = ? AND paid_amount > 0 AND paid_amount < cod_amount`,
+    [tenantId]
+  );
+  return {
+    rows: rows.map((row) => ({ ...row, remaining: Math.max(0, Number(row.cod_amount) - Number(row.paid_amount)) })),
+    totals: {
+      parcels: Number((totals && totals.parcels) || 0),
+      paid: Number((totals && totals.paid) || 0),
+      remaining: Number((totals && totals.remaining) || 0)
+    }
+  };
+}
+
+/** What came in against one parcel. It accumulates, and never passes the COD. */
+function recordPartialPayment({ tenantId, shipmentId, amount, note = null, req = null }) {
+  const shipment = db.get('SELECT * FROM shipments WHERE id = ? AND tenant_id = ?', [shipmentId, tenantId]);
+  if (!shipment) throw new Error('الشحنة مش موجودة');
+  const cod = Number(shipment.cod_amount) || 0;
+  if (cod <= 0) throw new Error('الشحنة دي مفيهاش تحصيل، مفيش مبلغ يتسجل عليها');
+  const value = Math.round(Number(amount));
+  if (!Number.isFinite(value) || value <= 0) throw new Error('اكتب مبلغ صحيح');
+  const paid = Number(shipment.paid_amount) || 0;
+  if (paid + value > cod) {
+    throw new Error(`المبلغ أكبر من المتبقي: فاضل ${cod - paid} من ${cod}`);
+  }
+  const now = new Date().toISOString();
+  const next = paid + value;
+  db.run('UPDATE shipments SET paid_amount = ?, paid_note = ?, paid_at = ?, updated_at = ? WHERE id = ? AND tenant_id = ?', [
+    next,
+    note || shipment.paid_note || null,
+    now,
+    now,
+    shipmentId,
+    tenantId
+  ]);
+  // A parcel paid in full is collected: the COD report reads the same flag, so
+  // the two screens can never tell different stories about the same money.
+  if (next >= cod) db.run('UPDATE shipments SET cod_collected = 1 WHERE id = ? AND tenant_id = ?', [shipmentId, tenantId]);
+  require('../core/audit').log(req, {
+    action: 'shipment.partial_payment',
+    entityType: 'shipment',
+    entityId: shipmentId,
+    tenantId,
+    meta: { amount: value, paid: next, cod }
+  });
+  return { paid: next, remaining: Math.max(0, cod - next), complete: next >= cod };
+}
+
 /** The company's branches: the places a parcel is handed over. */
 function listBranches(tenantId) {
   return db.all('SELECT * FROM shipping_branches WHERE tenant_id = ? ORDER BY name', [tenantId]);
@@ -638,6 +712,8 @@ module.exports = {
   listBranches,
   saveBranch,
   codReport,
+  partialQueue,
+  recordPartialPayment,
   report,
   quote,
   replaceCoverage,

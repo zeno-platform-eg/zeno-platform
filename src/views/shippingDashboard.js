@@ -53,6 +53,7 @@ function dashboardPage(ctx, { stats }) {
         ${card(bi(locale, 'محاولات توصيل', 'Delivery attempts'), stats.attempts, bi(locale, `${stats.attemptsPerShipment} محاولة لكل شحنة متعثرة`, `${stats.attemptsPerShipment} per troubled shipment`))}
         ${card(bi(locale, 'تحصيل متوقع', 'COD expected'), money(stats.cod.expected), bi(locale, `اتحصّل ${money(stats.cod.collected)}`, `${money(stats.cod.collected)} collected`))}
         ${card(bi(locale, 'فرق التحصيل', 'COD gap'), money(codOutstanding), bi(locale, 'متوقع لسه ما اتحصّلش', 'expected but not collected'), codOutstanding ? 'warn' : '')}
+        ${card(bi(locale, 'مدفوع جزئيًا', 'Part-paid'), stats.partial.count, bi(locale, `اتحصّل ${money(stats.partial.paid)}، فاضل ${money(stats.partial.remaining)}`, `${money(stats.partial.paid)} in, ${money(stats.partial.remaining)} left`), stats.partial.count ? 'warn' : '')}
         ${card(bi(locale, 'مستحق من الشركة', 'Due from the carrier'), money(stats.statements.outstanding), bi(locale, `${stats.statements.count} تسوية، فروق ${money(stats.statements.difference)}`, `${stats.statements.count} statements, ${money(stats.statements.difference)} in differences`))}
         ${card(bi(locale, 'مرتجعات', 'Returns'), stats.returns.count, bi(locale, `${stats.returns.open} مفتوح، اتردّ ${money(stats.returns.refundedAmount)}`, `${stats.returns.open} open, ${money(stats.returns.refundedAmount)} refunded`))}
       </div>

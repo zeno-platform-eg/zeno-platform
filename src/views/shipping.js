@@ -488,6 +488,50 @@ function reportsPage(ctx, report) {
 
 
 /** Cash on delivery: expected, collected, and what each courier still holds. */
+/**
+ * المدفوع جزئيًا: every parcel the customer has part-paid, with what came in
+ * and what is still owed, and the box that takes the rest of the money.
+ */
+function partialPage(ctx, report) {
+  const locale = ctx.locale;
+  const t = report.totals;
+  const rows = table({
+    columns: [
+      { label: bi(locale, 'الشحنة', 'Shipment') },
+      { label: bi(locale, 'العميل', 'Customer') },
+      { label: bi(locale, 'المندوب', 'Courier') },
+      { label: bi(locale, 'الإجمالي', 'Total'), align: 'end' },
+      { label: bi(locale, 'المدفوع', 'Paid'), align: 'end' },
+      { label: bi(locale, 'المتبقي', 'Remaining'), align: 'end' },
+      { label: bi(locale, 'تسجيل دفعة', 'Record a payment') }
+    ],
+    rows: report.rows.map((row) => [
+      `<strong>${esc(row.tracking_number || row.order_number || '—')}</strong><br><span class="muted">${esc(row.city || '')}</span>`,
+      `${esc(row.customer_name || '—')}<br><span class="muted mono" dir="ltr">${esc(row.customer_phone || '')}</span>`,
+      esc(row.courier_name || '—'),
+      esc(money(row.cod_amount)),
+      esc(money(row.paid_amount)),
+      `<strong>${esc(money(row.remaining))}</strong>`,
+      `<form method="post" action="/ship/partial/${attr(row.id)}/pay" class="inline-form">
+        ${csrfInput(ctx.csrf)}
+        <input class="input" type="number" name="amount" min="1" max="${attr(String(row.remaining))}" value="${attr(String(row.remaining))}" aria-label="${attr(bi(locale, 'المبلغ', 'Amount'))}">
+        <input class="input" type="text" name="note" placeholder="${attr(bi(locale, 'ملاحظة', 'Note'))}" aria-label="${attr(bi(locale, 'ملاحظة', 'Note'))}">
+        <button class="btn btn-secondary btn-sm" type="submit">${esc(bi(locale, 'سجّل', 'Record'))}</button>
+      </form>`
+    ]),
+    empty: bi(locale, 'مفيش شحنات مدفوعة جزئيًا.', 'No part-paid shipments.')
+  });
+  return `<div class="stats">
+      ${statCard({ label: bi(locale, 'شحنات مدفوعة جزئيًا', 'Part-paid parcels'), value: t.parcels })}
+      ${statCard({ label: bi(locale, 'اتحصّل منها', 'Paid so far'), value: money(t.paid) })}
+      ${statCard({ label: bi(locale, 'الباقي على العملاء', 'Still owed'), value: money(t.remaining), tone: t.remaining ? 'warn' : '' })}
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>${esc(bi(locale, 'المدفوع جزئيًا', 'Part-paid'))}</h2><span class="muted">${esc(bi(locale, 'كل شحنة دفع العميل جزء منها، ومعاها المتبقي عليه.', 'Every parcel the customer has part-paid, with what is left on it.'))}</span></div>
+      ${rows}
+    </div>`;
+}
+
 function codPage(ctx, report) {
   const locale = ctx.locale;
   const t = report.totals;
@@ -750,6 +794,7 @@ module.exports = {
   alertsPage,
   branchesPage,
   codPage,
+  partialPage,
   reportsPage,
   incomingPage,
   settlementsPage, zonesPage };

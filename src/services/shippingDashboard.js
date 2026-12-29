@@ -44,6 +44,17 @@ function shippingDashboard(tenantId) {
     [tenantId]
   );
 
+  // المدفوع جزئيًا: the parcels a customer has part-paid. Counted from the same
+  // paid_amount the queue reads, so the tile and the queue cannot disagree.
+  const partial = db.get(
+    `SELECT count(*) AS c,
+            coalesce(sum(paid_amount), 0) AS paid,
+            coalesce(sum(cod_amount - paid_amount), 0) AS remaining
+       FROM shipments
+      WHERE tenant_id = ? AND paid_amount > 0 AND paid_amount < cod_amount`,
+    [tenantId]
+  );
+
   const returns = db.get(
     `SELECT count(*) AS c,
             coalesce(sum(CASE WHEN status IN ('requested','in_transit','received') THEN 1 ELSE 0 END), 0) AS open_count,
@@ -75,6 +86,11 @@ function shippingDashboard(tenantId) {
     attemptsPerShipment: shipmentsWithAttempts ? Math.round((attempts / shipmentsWithAttempts) * 10) / 10 : 0,
     deliveredRate,
     cod: { expected: Number(cod.expected) || 0, collected: Number(cod.collected) || 0 },
+    partial: {
+      count: Number(partial.c) || 0,
+      paid: Number(partial.paid) || 0,
+      remaining: Number(partial.remaining) || 0
+    },
     statements: {
       count: Number(statements.c) || 0,
       due: Number(statements.due) || 0,

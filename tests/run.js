@@ -1716,6 +1716,59 @@ async function main() {
     equal(order.status, 'shipped');
   });
 
+  await test('a part-paid parcel is its own queue with its own remainder', async () => {
+    // A second parcel so the first keeps its own history untouched.
+    const now = new Date().toISOString();
+    const orderId = 'ord_partial_test';
+    db.run(
+      `INSERT INTO orders (id, tenant_id, number, status, subtotal, shipping_fee, total, customer_name, phone, address, city, created_at, updated_at)
+       VALUES (?, ?, '77009', 'preparing', 500, 45, 545, 'عميل جزئي', '01000000009', 'شارع 2', 'طنطا', ?, ?)`,
+      [orderId, tenantAId, now, now]
+    );
+    const shipment = shippingService.createShipment({
+      tenantId: tenantAId,
+      orderId,
+      data: { carrier_name: 'شركة النقل', tracking_number: 'TRK-PART', cost: 30, cod_amount: 500 }
+    });
+
+    // A parcel nobody has paid on is not in the queue at all.
+    equal(shippingService.partialQueue(tenantAId).rows.filter((r) => r.id === shipment.id).length, 0, 'an unpaid parcel sat in the part-paid queue');
+
+    const first = shippingService.recordPartialPayment({ tenantId: tenantAId, shipmentId: shipment.id, amount: 200, note: 'دفع كاش' });
+    equal(first.paid, 200);
+    equal(first.remaining, 300);
+    equal(first.complete, false);
+    const queue = shippingService.partialQueue(tenantAId);
+    const queued = queue.rows.find((r) => r.id === shipment.id);
+    assert(queued, 'the part-paid parcel is not in the queue');
+    equal(queued.remaining, 300);
+    assert(queue.totals.remaining >= 300, 'the queue does not total what is still owed');
+
+    // The COD report reads the same money: nothing is collected until it is all in.
+    equal(Number(db.get('SELECT cod_collected FROM shipments WHERE id = ?', [shipment.id]).cod_collected || 0), 0, 'a part-paid parcel counted as collected');
+
+    // More than the remainder is refused, and refused means nothing is written.
+    let refused = null;
+    try {
+      shippingService.recordPartialPayment({ tenantId: tenantAId, shipmentId: shipment.id, amount: 400 });
+    } catch (err) {
+      refused = err;
+    }
+    assert(refused, 'a payment above the remainder was accepted');
+    equal(Number(db.get('SELECT paid_amount FROM shipments WHERE id = ?', [shipment.id]).paid_amount), 200, 'the refused payment was written anyway');
+
+    // The rest closes it, and a closed parcel leaves the queue.
+    const rest = shippingService.recordPartialPayment({ tenantId: tenantAId, shipmentId: shipment.id, amount: 300 });
+    equal(rest.complete, true);
+    equal(rest.remaining, 0);
+    equal(Number(db.get('SELECT cod_collected FROM shipments WHERE id = ?', [shipment.id]).cod_collected), 1, 'a fully paid parcel is not marked collected');
+    equal(shippingService.partialQueue(tenantAId).rows.filter((r) => r.id === shipment.id).length, 0, 'a fully paid parcel stayed in the queue');
+
+    // The rest of the suite keeps the account it had.
+    db.run('DELETE FROM shipments WHERE id = ?', [shipment.id]);
+    db.run('DELETE FROM orders WHERE id = ?', [orderId]);
+  });
+
   await test('delivering the shipment delivers the order', async () => {
     const shipment = db.get('SELECT * FROM shipments WHERE order_id = ?', [shipOrderId]);
     shippingService.setShipmentStatus({ tenantId: tenantAId, shipmentId: shipment.id, status: 'delivered', note: 'اتسلّم' });
