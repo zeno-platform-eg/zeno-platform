@@ -2954,6 +2954,10 @@ async function main() {
       sandboxHost.close();
       productionHost.close();
       db.run("DELETE FROM carrier_connections WHERE tenant_id = ? AND carrier = 'shipblu'", [tenantAId]);
+      // The two calls above are real calls, so they wrote two real log lines. The
+      // test that follows asks what a call that never happened logged, and a
+      // leftover line from here would answer for it: leave nothing behind.
+      db.run("DELETE FROM carrier_logs WHERE tenant_id = ? AND carrier = 'shipblu'", [tenantAId]);
     }
   });
 
@@ -4387,7 +4391,6 @@ async function main() {
     const about = await owner.get(`/${slug}/app/about`);
     equal(about.status, 200);
     assert(about.text.includes('Programmer Mohamed Fathy'), 'the provider name is missing');
-    assert(about.text.includes('01215397276'), 'the support number is missing');
     const dash = await owner.get(`/${slug}/app`);
     assert(!dash.text.includes('MANAGER MOHAMED FATHEY'), 'an attribution line is on the dashboard');
     // Staff are sent back to the dashboard: they never see the provider page.
@@ -4508,7 +4511,7 @@ async function main() {
     const tenant = db.get('SELECT slug FROM tenants WHERE id = ?', [tenantAId]);
     const shop = await client().get(`/s/${storeSlug}`);
     equal(shop.status, 200);
-    const door = require('../src/core/paths').tenantLoginPath(tenant.slug);
+    const door = require('../src/core/tenant-paths').tenantLoginPath(tenant.slug);
     assert(shop.text.includes(`href="${door}"`), `the shop header has no door to ${door}`);
     assert(/>دخول</.test(shop.text), 'the door is not labelled in Arabic');
   });
@@ -4520,7 +4523,7 @@ async function main() {
     try {
       const shop = await client().get('/s/shop-only-9x');
       equal(shop.status, 200);
-      const door = require('../src/core/paths').tenantLoginPath(tenant.slug);
+      const door = require('../src/core/tenant-paths').tenantLoginPath(tenant.slug);
       assert(shop.text.includes(`href="${door}"`), `the door follows the shop slug instead of the tenant: expected ${door}`);
       assert(!shop.text.includes('href="/shop-only-9x/app/login"'), 'the door was built from the storefront slug');
     } finally {
@@ -4530,7 +4533,7 @@ async function main() {
 
   await test('the shop door and the copyable link on the tenant page are the same path', async () => {
     const tenant = db.get('SELECT slug FROM tenants WHERE id = ?', [tenantAId]);
-    const expected = require('../src/core/paths').tenantLoginPath(tenant.slug);
+    const expected = require('../src/core/tenant-paths').tenantLoginPath(tenant.slug);
     const page = await founder.get(`/control/tenants/${tenantAId}`);
     equal(page.status, 200);
     assert(page.text.includes('id="tenant-login-url"'), 'the copyable link is gone from the tenant page');

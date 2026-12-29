@@ -592,15 +592,19 @@ function aboutSystem(ctx) {
   // rather than shown as if they were real.
   const stored = String(settings.get('brand.support_email', '') || '').trim();
   const supportEmail = stored && !/\.example$/i.test(stored) ? stored : '';
-  // The customer's own page, so it names the customer's own system: no provider
-  // name, no person's name, no phone number. A problem goes through Support,
-  // which is the route that actually reaches whoever runs it.
+  // This page is the owner's alone (the route sends staff back to the dashboard),
+  // so it can name who supplies the system. It names him and stops there: his
+  // phone number appears on the public /about page and nowhere else, and a
+  // tenant's workspace is not that page. Anything about the account goes through
+  // Support, which is the route that actually reaches whoever runs it.
+  const providerName = String(config.brand.founderName || '').trim();
   const body = `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'معلومات النظام', 'System information'))}</h2></div>
     <p class="muted">${esc(bi(locale, 'أي مشكلة في الدخول أو كلمة المرور، افتح تذكرة من قسم الدعم وهيترد عليك هناك. الصفحة دي للمالك بس.', 'For anything about signing in or a password, open a ticket in Support and you will get a reply there. This page is for the owner only.'))}</p>
     <div class="detail-grid">
       <div class="detail"><span>${esc(bi(locale, 'اسم النظام', 'System name'))}</span><strong>${esc((ctx.branding && ctx.branding.display_name) || (ctx.tenant && ctx.tenant.name) || '')}</strong></div>
       <div class="detail"><span>${esc(bi(locale, 'إصدار النظام', 'Version'))}</span><strong class="mono" dir="ltr">${esc(version ? `v${version}` : '—')}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'مزوّد النظام', 'System provider'))}</span><strong dir="ltr">${esc(providerName || '—')}</strong></div>
       <div class="detail"><span>${esc(bi(locale, 'الدعم', 'Support'))}</span><strong><a href="/app/support">${esc(bi(locale, 'تذاكر الدعم', 'Support tickets'))}</a></strong></div>
       ${supportEmail ? `<div class="detail"><span>${esc(bi(locale, 'البريد', 'Email'))}</span><strong class="mono" dir="ltr">${esc(supportEmail)}</strong></div>` : ''}
     </div>

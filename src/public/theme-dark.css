@@ -499,6 +499,7 @@ body.ship .table tbody tr:hover { background: rgba(59, 130, 246, 0.08); }
 .shell .chart-kpi,
 .shell .chart-empty,
 .shell .carrier-card,
+.ship-main .carrier-card,
 .shell .font-option,
 .shell .pick-list li,
 .shell .saved-chip,
@@ -787,6 +788,14 @@ body.public .btn { border-radius: 999px; }
 .ship-main .two-col > * { min-width: 0; }
 .ship-main .panel { min-width: 0; }
 .ship-main .table-wrap { max-width: 100%; }
+
+/* The pinning above is what keeps a wide table inside its own column, and it is
+   also what squeezed the carriers panel to 197px and each carrier card to 163px
+   on a phone, with the text running a thousand pixels down. Below 720 it is one
+   column, so the card a merchant connects a carrier from gets the whole width. */
+@media (max-width: 720px) {
+  .ship-main .two-col { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* On a phone the sign-in screen leads with the thing the person came to do:
    the card first, the brand block and the numbered lines after it. */

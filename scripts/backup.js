@@ -21,6 +21,9 @@ const URL_ = process.env.DATABASE_URL || '';
 const DIR = process.env.ZENO_BACKUP_DIR || '/data/backups';
 const KEEP = Number(process.env.ZENO_BACKUP_KEEP || 14);
 const KEY_TABLES = ['tenants', 'users', 'orders', 'products'];
+const MIGRATIONS_DIR = path.join(__dirname, '..', 'src', 'db', 'migrations');
+/** The highest migration src/db/postgres-schema.sql already contains. */
+const BASELINE_COVERS = 45;
 
 function stamp() {
   return new Date().toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 19);
@@ -122,6 +125,30 @@ function scratchUrl(database) {
 }
 
 /**
+ * The baseline file is the first forty-five migrations and nothing more, while a
+ * dump carries every column the code has added since: permissions.tenant_id from
+ * 056, permissions.system from 058. Loading that dump into a baseline-only schema
+ * fails on the first column the baseline never had, so the rest of the schema is
+ * built here the way a boot builds it: the migrations the dump's own
+ * schema_migrations records, in order. Files from 046 up are written to be safe
+ * to re-run, so a version applied twice is harmless.
+ */
+async function applyLaterMigrations(client, recorded) {
+  const wanted = recorded && recorded.size ? recorded : null;
+  const files = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
+  let applied = 0;
+  for (const file of files) {
+    const number = Number(String(file).slice(0, 3));
+    if (!Number.isFinite(number) || number <= BASELINE_COVERS) continue;
+    const version = file.replace(/\.sql$/, '');
+    if (wanted && !wanted.has(version)) continue;
+    await client.query(fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
+    applied += 1;
+  }
+  return applied;
+}
+
+/**
  * Restore a backup into a scratch database and count what landed.
  * The scratch database is dropped again unless { keep: true }.
  */
@@ -140,6 +167,10 @@ async function restore(file, { database = 'zeno_restore_test', keep = false } = 
     await withClient(target, async (client) => {
       const schema = fs.readFileSync(path.join(__dirname, '..', 'src', 'db', 'postgres-schema.sql'), 'utf8');
       await client.query(schema);
+      const recorded = new Set(
+        ((dump.chunks.find((c) => c.table === 'schema_migrations') || { rows: [] }).rows || []).map((r) => r.version)
+      );
+      await applyLaterMigrations(client, recorded);
       // Load without foreign keys and guard triggers in the way: the dump is a
       // point-in-time picture and its rows are already consistent with each other.
       await client.query('SET session_replication_role = replica');

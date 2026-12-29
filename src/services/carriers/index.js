@@ -117,8 +117,19 @@ function saveConnection({ tenantId, carrier, apiKey, environment, zoneId, packag
   const cipher = newKey ? crypto.encrypt(String(apiKey).trim()) : existing ? existing.api_key_cipher : null;
   if (!cipher) throw new Error('API key is required — مفتاح الربط مطلوب');
   const now = new Date().toISOString();
-  const zone = zoneId === undefined || zoneId === null || zoneId === '' ? null : String(zoneId).trim();
-  const size = Math.max(1, Math.min(4, Math.round(Number(packageSize) || 1)));
+  // An omitted district is not an emptied one: a caller that does not carry the
+  // mapping (a save from a card that has no district field, or the environment
+  // switch that follows a test) leaves the stored one where it was, so the zone
+  // the last real call proved is not lost by an edit that never mentioned it. An
+  // explicit empty value still clears it.
+  const zoneGiven = zoneId !== undefined && zoneId !== null;
+  const zone = zoneGiven ? String(zoneId).trim() || null : existing ? existing.zone_id : null;
+  const sizeGiven = packageSize !== undefined && packageSize !== null && String(packageSize).trim() !== '';
+  const size = sizeGiven
+    ? Math.max(1, Math.min(4, Math.round(Number(packageSize) || 1)))
+    : existing
+      ? Math.max(1, Math.min(4, Math.round(Number(existing.package_size) || 1)))
+      : 1;
   if (existing) {
     if (newKey || environmentChanged) {
       db.run(
