@@ -1569,3 +1569,25 @@ function clientsPage(ctx, { rows = [] } = {}) {
   </div>`;
   return page(ctx, { title: bi(locale, 'العملاء', 'Clients'), active: 'clients', body });
 }
+
+module.exports = {
+  clientsPage,
+  clientDetail,
+  supportList,
+  supportThread,
+  systemsPage,
+  moneyPage,
+  nav,
+  page,
+  dashboard,
+  registrations,
+  registrationDetail,
+  tenants,
+  tenantDetail,
+  tenantNew,
+  plansPage,
+  planDetail,
+  settingsPage,
+  auditPage,
+  profilePage
+};
