@@ -1770,6 +1770,14 @@ def({
   handler: (ctx) => {
     const ent = subscriptions.entitlements(ctx.tenant.id);
     if (ent.readOnly) throw new ApiError(409, 'subscription_inactive', 'Subscription inactive', 'الاشتراك مش نشط');
+    // The plan's staff allowance, enforced where the member is created: this
+    // screen gives the same refusal as the shipping staff screen and the
+    // Founder's own tenant creation.
+    try {
+      require('../services/entitlements').assertWithin(ctx.tenant.id, 'users', 'مستخدم');
+    } catch (err) {
+      throw new ApiError(409, 'user_limit_reached', 'The user limit on this plan is reached', err.message);
+    }
     const fullName = validate.text(ctx.body.full_name, { min: 3, max: 120 });
     const email = validate.isEmail(ctx.body.email) ? String(ctx.body.email).trim() : null;
     const role = db.get("SELECT * FROM roles WHERE key = ? AND scope = 'tenant'", [String(ctx.body.role_key || '')]);
