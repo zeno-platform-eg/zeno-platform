@@ -222,6 +222,11 @@ p { margin: 0 0 12px; }
 .sys-dot { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #04101d; background: linear-gradient(135deg, var(--cyan), var(--electric)); flex: none; }
 .sys-row strong { color: #fff; font-size: 14px; display: block; }
 .sys-row span { color: #93a8bf; font-size: 12.5px; }
+/* A system row on the landing is the way into that system's door. */
+.sys-row-link { text-decoration: none; padding-inline: 10px; margin-inline: -10px; border-radius: 12px; transition: background 160ms ease; }
+.sys-row-link:hover { text-decoration: none; background: rgba(37, 99, 235, 0.12); }
+.sys-row-link .sys-go { margin-inline-start: auto; flex: none; font-size: 12px; font-weight: 600; color: #93c5fd; border: 1px solid rgba(147, 197, 253, 0.28); border-radius: 999px; padding: 3px 10px; }
+.sys-row-link:hover .sys-go { background: #2563eb; border-color: #2563eb; color: #ffffff; }
 
 .section { padding: 72px 0; }
 .section-alt { background: var(--bg); }
