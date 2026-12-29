@@ -541,8 +541,8 @@ function orderDetail(ctx, { order, shipments = [] }) {
     : `<div class="empty">${esc(bi(locale, 'مفيش حركة على الطلب لسه.', 'No moves on this order yet.'))}</div>`;
 
   const SHIP_LABEL = {
-    ar: { pending: 'جديد', out_for_delivery: 'قيد التوصيل', delivered: 'تم التسليم', refused: 'تم الرفض', postponed: 'مؤجل' },
-    en: { pending: 'New', out_for_delivery: 'Out for delivery', delivered: 'Delivered', refused: 'Refused', postponed: 'Postponed' }
+    ar: { pending: 'لم يبدأ التوصيل', out_for_delivery: 'قيد التوصيل', delivered: 'تم التسليم', refused: 'تم الرفض', postponed: 'مؤجل' },
+    en: { pending: 'Delivery not started', out_for_delivery: 'Out for delivery', delivered: 'Delivered', refused: 'Refused', postponed: 'Postponed' }
   };
   const shipLabel = (status) => (SHIP_LABEL[locale] || SHIP_LABEL.ar)[status] || status;
   const openShipment = shipments.find((row) => row.status === 'pending' || row.status === 'out_for_delivery');

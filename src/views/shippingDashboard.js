@@ -9,7 +9,7 @@ function dashboardPage(ctx, { stats }) {
     `<div class="stat${tone ? ` stat-${tone}` : ''}"><span class="stat-label">${esc(label)}</span><strong class="stat-value">${esc(String(value))}</strong>${hint ? `<span class="stat-hint">${esc(hint)}</span>` : ''}</div>`;
 
   const statusLabel = (status) => ({
-    pending: bi(locale, 'جديدة', 'New'),
+    pending: bi(locale, 'لم يبدأ التوصيل', 'Delivery not started'),
     out_for_delivery: bi(locale, 'قيد التوصيل', 'Out for delivery'),
     delivered: bi(locale, 'اتسلّمت', 'Delivered'),
     postponed: bi(locale, 'مؤجلة', 'Postponed'),

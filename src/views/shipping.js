@@ -106,7 +106,7 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
   </form>`;
 
   const statusLabel = (status) => ({
-    pending: bi(locale, 'جديد', 'New'),
+    pending: bi(locale, 'لم يبدأ التوصيل', 'Delivery not started'),
     out_for_delivery: bi(locale, 'قيد التوصيل', 'Out for delivery'),
     delivered: bi(locale, 'تم التسليم', 'Delivered'),
     refused: bi(locale, 'تم الرفض', 'Refused'),
