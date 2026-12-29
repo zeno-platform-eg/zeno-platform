@@ -800,6 +800,47 @@ def({
 });
 
 def({
+  method: 'GET',
+  path: '/tenants/:id/purge',
+  tags: ['tenants'],
+  summary: 'What is attached to a tenant, and whether anything forbids removing it',
+  auth: 'platform',
+  permission: 'control.tenants.purge',
+  handler: (ctx) => {
+    try {
+      return { status: 200, body: require('../services/tenantPurge').inspect(ctx.params.id) };
+    } catch (err) {
+      throw new ApiError(404, 'not_found', err.message, 'الحساب مش موجود');
+    }
+  }
+});
+
+def({
+  method: 'POST',
+  path: '/tenants/:id/purge',
+  tags: ['tenants'],
+  summary: 'Remove a tenant for good: refuses while anything live is attached',
+  auth: 'platform',
+  permission: 'control.tenants.purge',
+  csrf: true,
+  idempotent: false,
+  body: { confirm_slug: 'string' },
+  handler: (ctx) => {
+    try {
+      const out = require('../services/tenantPurge').purge({
+        tenantId: ctx.params.id,
+        confirmSlug: String(ctx.body.confirm_slug || ''),
+        actor: ctx.user,
+        req: ctx.req
+      });
+      return { status: 200, body: out };
+    } catch (err) {
+      throw new ApiError(409, 'purge_refused', err.message, 'مش هينفع يتمسح');
+    }
+  }
+});
+
+def({
   method: 'POST',
   path: '/tenants/:id/database/attach',
   tags: ['tenants'],

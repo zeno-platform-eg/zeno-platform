@@ -577,6 +577,7 @@ router.get('/tenants/:id', async (req, res, next) => {
     const flash = req.flash || {};
     const dbState = await api.get(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/database`);
     const noticesRes = await api.get(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/notices`);
+    const purgeRes = await api.get(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/purge`);
     res.type('html').send(
       views.tenantDetail(ctx, {
         detail: result.body,
@@ -591,11 +592,37 @@ router.get('/tenants/:id', async (req, res, next) => {
             }
           : null,
         notices: noticesRes.status === 200 ? noticesRes.body.data : [],
+        purge: purgeRes.status === 200 ? purgeRes.body : null,
         database: dbState.status === 200 ? dbState.body : null,
         modules: require('../services/modules').listFor(req.params.id) })
     );
   } catch (err) {
     next(err);
+  }
+});
+
+// The permanent action. It asks for the tenant's own address to be typed, and
+// the service refuses while anything live is attached.
+router.post('/tenants/:id/purge', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () =>
+      api.post(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/purge`, { confirm_slug: req.body.confirm_slug })
+    );
+    if (!result) return;
+    if (result.status < 400) {
+      http.setFlash(res, {
+        type: 'ok',
+        message: bi(req.locale, 'الحساب اتمسح نهائيًا. سجل التدقيق فضل زي ما هو.', 'The tenant was removed for good. The audit trail stays.')
+      });
+      return res.redirect(303, '/control/tenants');
+    }
+    http.setFlash(res, {
+      type: 'error',
+      message: (result.body.error && result.body.error.message_ar) || 'مش هينفع يتمسح'
+    });
+    return res.redirect(303, `/control/tenants/${encodeURIComponent(req.params.id)}`);
+  } catch (err) {
+    return next(err);
   }
 });
 

@@ -713,7 +713,7 @@ function eventLabel(locale, key) {
   }[key] || bi(locale, 'تحديث على الاشتراك', 'Subscription update'));
 }
 
-function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], access = null, notices = [] }) {
+function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], access = null, notices = [], purge = null }) {
   const locale = ctx.locale;
   const { tenant, owner, branding, subscription, events, members, notifications, audit, entitlements, registration } = detail;
   /**
@@ -1020,6 +1020,9 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
         ? `<form method="post" action="/control/tenants/${attr(tenant.id)}/status" class="inline-form">${csrfInput(ctx.csrf)}<input type="hidden" name="status" value="suspended"><button class="btn btn-danger-soft btn-sm" type="submit">${esc(t(locale, 'btn.suspend'))}</button></form>`
         : `<form method="post" action="/control/tenants/${attr(tenant.id)}/status" class="inline-form">${csrfInput(ctx.csrf)}<input type="hidden" name="status" value="active"><button class="btn btn-secondary btn-sm" type="submit">${esc(t(locale, 'btn.activate'))}</button></form>`}
       <form method="post" action="/control/tenants/${attr(tenant.id)}/setup-link" class="inline-form">${csrfInput(ctx.csrf)}<button class="btn btn-secondary btn-sm" type="submit">${esc(bi(locale, 'رابط تفعيل جديد', 'New setup link'))}</button></form>
+      ${tenant.status === 'closed'
+        ? ''
+        : `<form method="post" action="/control/tenants/${attr(tenant.id)}/status" class="inline-form" data-confirm="${attr(bi(locale, 'الإغلاق بيوقف دخول العميل وفريقه، والبيانات بتفضل زي ما هي. تقدر ترجّعه بعدين. نكمل؟', 'Closing stops the client and his staff from signing in; the data stays as it is and you can reopen it. Continue?'))}">${csrfInput(ctx.csrf)}<input type="hidden" name="status" value="closed"><button class="btn btn-danger-soft btn-sm" type="submit">${esc(bi(locale, 'إغلاق الحساب', 'Close the account'))}</button></form>`}
       <form method="post" action="/control/tenants/${attr(tenant.id)}/owner-password" class="form-grid">
         ${csrfInput(ctx.csrf)}
         ${field({ name: 'password', label: bi(locale, 'كلمة مرور للمالك', "A password for the owner"), value: '', hint: bi(locale, 'اتركها فاضية والنظام يولّد واحدة قوية. تظهر مرة واحدة هنا، وتتخزن مشفرة.', 'Leave it empty and a strong one is generated. It is shown once here and stored hashed.'), locale })}
@@ -1033,6 +1036,26 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
     ${setupLink ? `<p class="muted u-3">${esc(bi(locale, 'رابط التفعيل الجديد (يُستخدم مرة واحدة، صالح ٧٢ ساعة):', 'New setup link (single use, valid 72 hours):'))}</p><div class="code-box">${esc(setupLink)}</div>` : ''}
     <p class="muted u-3">${esc(bi(locale, 'ملاحظة: المؤسس بيشوف بيانات الحساب والاشتراك فقط — مش بيانات أعمال العميل (مبيعات، مخزون، عملاء).', 'Note: the Founder sees account and subscription metadata only — not the tenant business data (sales, stock, customers).'))}</p>
   </div>`;
+
+  // The one irreversible action on the page, kept apart from the everyday ones
+  // and marked as such. It asks for the tenant's own address to be typed.
+  const purgeBlockers = purge && Array.isArray(purge.blockers) ? purge.blockers : [];
+  const purgePanel = purge
+    ? `<div class="panel panel-danger">
+    <div class="panel-head"><h2>${esc(bi(locale, 'حذف نهائي', 'Remove for good'))}</h2><span class="badge badge-warn">${esc(bi(locale, 'مش بيترجع', 'Irreversible'))}</span></div>
+    <p class="muted">${esc(bi(locale, 'ده بيمسح الحساب وكل اللي عليه: المستخدمين، الاشتراك، الفواتير، المنتجات والأوردرات، والربط بقاعدة بياناته. سجل التدقيق بيفضل زي ما هو. للإغلاق العادي استخدم «إغلاق الحساب» فوق.', 'This removes the tenant and everything on it: users, subscription, invoices, products and orders, and the link to his database. The audit trail stays. For the ordinary case use «Close the account» above.'))}</p>
+    ${purgeBlockers.length
+      ? `<ul class="timeline">${purgeBlockers.map((b) => `<li>${esc(bi(locale, b.ar, b.en))}</li>`).join('')}</ul>`
+      : `<p class="muted">${esc(bi(locale, 'مفيش حاجة شغالة على الحساب، فالحذف مسموح.', 'Nothing live is attached, so the removal is allowed.'))}</p>
+         <form method="post" action="/control/tenants/${attr(tenant.id)}/purge" class="form-grid">
+           ${csrfInput(ctx.csrf)}
+           ${field({ name: 'confirm_slug', label: bi(locale, `اكتب عنوان الحساب للتأكيد: ${tenant.slug}`, `Type the tenant address to confirm: ${tenant.slug}`), value: '', hint: bi(locale, 'اكتب العنوان بالحروف اللاتينية زي ما هو.', 'Type the address exactly as it is.'), locale })}
+           <div class="form-actions span-2">
+             <button class="btn btn-danger" type="submit">${esc(bi(locale, 'امسح الحساب نهائيًا', 'Remove the tenant for good'))}</button>
+           </div>
+         </form>`}
+  </div>`
+    : '';
 
   const body = `${access ? `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'الرابط اللي اتسلم للعميل', 'The link the customer was handed'))}</h2><span class="badge badge-ok">${esc(bi(locale, 'تم إنشاؤه الآن', 'Created just now'))}</span></div>
@@ -1076,6 +1099,7 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
       })()}
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'الهوية المستقلة', 'Independent branding'))}</h2></div>${brandingCard}</div>
       ${actions}
+      ${purgePanel}
     </div>
   </div>
   <a class="btn btn-ghost" href="/control/tenants">${esc(bi(locale, 'رجوع للمتاجر', 'Back to merchants'))}</a>`;
