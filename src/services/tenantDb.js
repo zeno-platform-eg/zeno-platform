@@ -189,7 +189,15 @@ async function verify({ tenantId, actor = null, req = null, fetchImpl = null }) 
     ok = result.ok === true;
     reason = result.reason || '';
   } catch (err) {
-    reason = err && err.name === 'AbortError' ? 'انتهت مدة المحاولة بدون رد' : `تعذر الوصول للمشروع: ${err.message}`;
+    // A person reads this line, so a thrown fetch error is said in words he can
+    // act on instead of the platform's own English text.
+    const raw = String((err && err.message) || '');
+    reason =
+      err && err.name === 'AbortError'
+        ? 'انتهت مدة المحاولة بدون رد — المشروع مش بيرد'
+        : /fetch failed|ENOTFOUND|ECONNREFUSED|EAI_AGAIN|network/i.test(raw)
+          ? 'مفيش رد من العنوان ده — اتأكد من رابط المشروع'
+          : `تعذر الوصول للمشروع: ${raw}`;
   }
   db.run(
     `UPDATE tenant_databases

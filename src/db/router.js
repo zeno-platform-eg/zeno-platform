@@ -136,7 +136,7 @@ function routeFor(sql, params = []) {
 function homeOf(tenantId) {
   const db = require('./index');
   const row = db.sharedGet(
-    'SELECT provider, project_url, status, schema_version, last_checked_at, supabase_ref, attached_at FROM tenant_databases WHERE tenant_id = ?',
+    'SELECT provider, project_url, status, schema_version, last_checked_at, attached_at FROM tenant_databases WHERE tenant_id = ?',
     [tenantId]
   );
   if (!row || row.status !== 'attached' || !row.project_url) {
@@ -154,7 +154,6 @@ function homeOf(tenantId) {
     tenantId,
     provider: row.provider,
     projectUrl: row.project_url,
-    supabaseRef: row.supabase_ref || null,
     schemaVersion: Number(row.schema_version) || 0,
     lastCheckedAt: row.last_checked_at || null,
     attachedAt: row.attached_at || null,
