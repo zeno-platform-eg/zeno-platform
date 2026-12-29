@@ -24,20 +24,8 @@ function reference() {
   return `ZR-${year}-${rand}`;
 }
 
-/**
- * Platform paths a customer's address must never take. /login is the systems
- * door and the rest are the platform's own routes, so a company called "Login"
- * gets login-tenant rather than an address that hides the platform's page.
- */
-const RESERVED_SLUGS = new Set([
-  'login', 'logout', 'app', 'control', 'ship', 'courier', 's', 'api', 'assets', 'brand',
-  'fonts', 'pricing', 'about', 'register', 'client', 'set-password', 'health', 'version',
-  'preview', 'webhooks', 'theme', 'tenant'
-]);
-
 function uniqueSlug(companyName) {
   let base = validate.slugify(companyName).slice(0, 40);
-  if (RESERVED_SLUGS.has(base)) base = `${base}-tenant`;
   // Arabic company names slugify to nothing useful: fall back to a short token.
   if (base === 'tenant') base = `tenant-${security.randomToken(3).replace(/[^a-z0-9]/gi, '').slice(0, 4).toLowerCase()}`;
   let candidate = base;

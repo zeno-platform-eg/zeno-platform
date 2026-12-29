@@ -16,7 +16,7 @@ function head({ locale, brand }) {
       <a href="/about?lang=${locale}">${esc(bi(locale, 'من نحن', 'About'))}</a>
       <a class="btn btn-primary btn-sm head-cta" href="/register?lang=${locale}"><span class="lbl-long">${esc(bi(locale, 'سجل طلب سيستمك الآن', 'Request your system now'))}</span><span class="lbl-short">${esc(bi(locale, 'اطلب سيستمك', 'Request a system'))}</span></a>
       <a class="btn btn-ghost btn-sm head-client" href="/client/register?lang=${locale}">${esc(bi(locale, 'تسجيل عميل', 'Register as a client'))}</a>
-      <a class="head-login" href="/login?lang=${locale}"><span class="lbl-long">${esc(bi(locale, 'دخول العميل', 'Client sign-in'))}</span><span class="lbl-short">${esc(bi(locale, 'دخول', 'Sign in'))}</span></a>
+      <a class="head-login" href="/app/login?lang=${locale}"><span class="lbl-long">${esc(bi(locale, 'دخول العميل', 'Client sign-in'))}</span><span class="lbl-short">${esc(bi(locale, 'دخول', 'Sign in'))}</span></a>
     </nav>
   </div>
 </header>`;
@@ -64,11 +64,10 @@ function landing({ locale, brand, plans }) {
       <h3>${esc(bi(locale, 'الأنظمة المتاحة', 'Available systems'))}</h3>
       ${systems
         .map(
-          (s) => `<a class="sys-row sys-row-link" href="/login?lang=${locale}">
+          (s) => `<div class="sys-row">
             <span class="sys-dot">${esc(bi(locale, { store: 'متجر', seller: 'بيع', ship: 'شحن' }[s.key], { store: 'ST', seller: 'SL', ship: 'SH' }[s.key]))}</span>
             <div><strong>${esc(s.title)}</strong><span>${esc(s.desc.split('،')[0].split(',')[0])}</span></div>
-            <span class="sys-go">${esc(bi(locale, 'دخول', 'Sign in'))}</span>
-          </a>`
+          </div>`
         )
         .join('')}
       <div class="sys-row">
@@ -514,82 +513,6 @@ function setPasswordPage({ locale, brand, token, error = '', done = false, email
  * landing page's own request, and it also lives inside his account once he is
  * signed in. Keeping them apart is the point.
  */
-/**
- * The systems door: one row per system, each with its own way in.
- *
- * The platform sells separate systems and a client can hold more than one, so
- * the question "which login?" has no single answer. This screen answers it: a
- * card per system, and the card's button opens that system's own door. The
- * systems are read from the modules the platform actually sells (store, seller,
- * ship) plus Control, which is the platform's own administration.
- */
-function systemsLoginPage({ locale, brand }) {
-  const otherLocale = locale === 'en' ? 'ar' : 'en';
-  const systems = [
-    {
-      name: 'ZENO Store',
-      desc: bi(locale, 'متجر إلكتروني بهوية شركتك: منتجات، طلبات وعملاء.', 'An online store in your own identity: products, orders and customers.'),
-      href: `/app/login?lang=${locale}`
-    },
-    {
-      name: 'ZENO Seller',
-      desc: bi(locale, 'بيع ونقاط بيع ومخازن وفواتير وتقارير.', 'Sales, point of sale, stock, invoices and reports.'),
-      href: `/app/login?lang=${locale}`
-    },
-    {
-      name: 'ZENO Ship',
-      desc: bi(locale, 'شحنات ومندوبين وتحصيل عند الاستلام وتسويات.', 'Shipments, agents, cash on delivery and settlements.'),
-      href: `/ship/login?lang=${locale}`
-    },
-    {
-      name: 'ZENO Control',
-      desc: bi(locale, 'إدارة المنصة: العملاء، الباقات والاشتراكات — لفريق المنصة.', 'Platform administration: clients, plans and subscriptions — for the platform team.'),
-      href: `/control/login?lang=${locale}`
-    }
-  ];
-  const links = [
-    `<a href="/client/register?lang=${locale}">${esc(bi(locale, 'تسجيل عميل', 'Register as a client'))}</a>`,
-    `<a href="?lang=${otherLocale}">${locale === 'en' ? 'العربية' : 'English'}</a>`
-  ];
-  const body = `<div class="auth-door">
-  <div class="auth-lockup">
-    <img src="/brand/zeno-mark-flat.svg" alt="" width="32" height="32" decoding="async">
-    <span class="auth-word">ZENO</span>
-  </div>
-  <header class="auth-head">
-    <h1>${esc(bi(locale, 'دخول الأنظمة', 'Sign in to a system'))}</h1>
-    <p>${esc(bi(locale, 'اختار النظام اللي عايز تدخله.', 'Choose the system you want to open.'))}</p>
-  </header>
-  <div class="auth-systems">
-    ${systems
-      .map(
-        (system) => `<div class="auth-system">
-      <div class="auth-system-text">
-        <strong class="auth-system-name">${esc(system.name)}</strong>
-        <span class="auth-system-desc">${esc(system.desc)}</span>
-      </div>
-      <a class="btn btn-primary auth-system-btn" href="${attr(system.href)}">${esc(bi(locale, 'دخول', 'Sign in'))}</a>
-    </div>`
-      )
-      .join('\n    ')}
-  </div>
-  <p class="auth-note">${esc(bi(locale, 'نفس البريد وكلمة المرور بتشتغل على كل الأنظمة اللي عندك.', 'The same email and password work on every system you hold.'))}</p>
-  <nav class="auth-foot" aria-label="${attr(bi(locale, 'روابط', 'Links'))}">
-    ${links.join('<span class="sep" aria-hidden="true">·</span>')}
-    <span class="auth-founder">${esc(founderLine(locale))}</span>
-  </nav>
-</div>`;
-  return publicPage({
-    locale,
-    title: bi(locale, 'دخول الأنظمة', 'Sign in to a system'),
-    brand,
-    body,
-    bodyClass: 'page-auth',
-    chrome: 'platform',
-    footer: false
-  });
-}
-
 function loginPage({ locale, brand, surface = 'app', next = '', error = '', email = '', csrf = '', lookup = null }) {
   const isControl = surface === 'control';
   const isShip = surface === 'ship';
@@ -781,4 +704,4 @@ function clientRegisterSuccess({ locale, brand, reference = '' }) {
   return publicPage({ locale, title: bi(locale, 'تم التسجيل', 'Registered'), brand, body, bodyClass: 'page-auth-client', chrome: 'none' });
 }
 
-module.exports = { aboutPage, landing, pricing, registerPage, registerSuccess, clientRegisterPage, clientRegisterSuccess, setPasswordPage, loginPage, systemsLoginPage, tenantLoginPage, errorPage, head };
+module.exports = { aboutPage, landing, pricing, registerPage, registerSuccess, clientRegisterPage, clientRegisterSuccess, setPasswordPage, loginPage, tenantLoginPage, errorPage, head };

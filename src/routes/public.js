@@ -24,18 +24,6 @@ router.get('/', async (req, res, next) => {
   }
 });
 
-// The systems door: every system the platform sells, each with its own way in.
-// The per-system sign-ins (/app/login, /ship/login, /control/login) stay exactly
-// as they are; this page is the chooser in front of them.
-router.get('/login', async (req, res, next) => {
-  try {
-    const brandRes = await api.get(req, '/api/v1/public/brand');
-    res.type('html').send(views.systemsLoginPage({ locale: req.locale, brand: brandRes.body.brand }));
-  } catch (err) {
-    next(err);
-  }
-});
-
 router.get('/about', async (req, res, next) => {
   try {
     const brandRes = await api.get(req, '/api/v1/public/brand');
