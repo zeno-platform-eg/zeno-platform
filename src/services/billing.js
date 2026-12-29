@@ -360,6 +360,69 @@ function applyPlanChange({ changeId, actorId = null, nowIso = new Date().toISOSt
   return db.get('SELECT * FROM plan_changes WHERE id = ?', [changeId]);
 }
 
+/**
+ * A merchant asking to move plan. Nothing is charged and nothing moves: the
+ * request is a row the Founder reads in Control and answers. The subscription
+ * only changes when the Founder applies it, so a tenant never moves himself.
+ */
+function requestChangeByTenant({ tenantId, toPlanCode, requestedBy = null, note = null }) {
+  const sub = subscriptions.currentForTenant(tenantId);
+  if (!sub) throw new Error('No subscription on this account');
+  const toPlan = plans.getByCode(toPlanCode);
+  if (!toPlan) throw new Error('Unknown plan');
+  if (toPlan.id === sub.plan_id) throw new Error('The account is already on this plan');
+  const open = db.get(
+    "SELECT id FROM plan_changes WHERE tenant_id = ? AND to_plan_id = ? AND status = 'requested'",
+    [tenantId, toPlan.id]
+  );
+  if (open) throw new Error('A request for this plan is already open');
+  const fromPlan = plans.getById(sub.plan_id);
+  const kind = (toPlan.price_monthly || 0) >= ((fromPlan && fromPlan.price_monthly) || 0) ? 'upgrade' : 'downgrade';
+  const id = security.randomId('chg');
+  const now = new Date().toISOString();
+  db.run(
+    `INSERT INTO plan_changes (id, tenant_id, subscription_id, from_plan_id, to_plan_id, kind, status, amount_due, note, requested_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'requested', 0, ?, ?, ?)`,
+    [id, tenantId, sub.id, fromPlan ? fromPlan.id : null, toPlan.id, kind, note, requestedBy, now]
+  );
+  return db.get('SELECT * FROM plan_changes WHERE id = ?', [id]);
+}
+
+/** The requests the Founder has not answered yet, oldest first. */
+function listOpenRequests({ tenantId = null, limit = 100 } = {}) {
+  const params = [];
+  let where = "c.status = 'requested'";
+  if (tenantId) {
+    where += ' AND c.tenant_id = ?';
+    params.push(tenantId);
+  }
+  return db.all(
+    `SELECT c.*, t.name AS tenant_name, pf.code AS from_code, pf.name_ar AS from_name_ar,
+            pt.code AS to_code, pt.name_ar AS to_name_ar, u.full_name AS requested_by_name
+       FROM plan_changes c
+       LEFT JOIN tenants t ON t.id = c.tenant_id
+       LEFT JOIN plans pf ON pf.id = c.from_plan_id
+       LEFT JOIN plans pt ON pt.id = c.to_plan_id
+       LEFT JOIN users u ON u.id = c.requested_by
+      WHERE ${where} ORDER BY c.created_at ASC LIMIT ?`,
+    [...params, limit]
+  );
+}
+
+/** Turning a request down moves nothing; it only closes the row. */
+function rejectPlanChange({ changeId, actorId = null, note = null }) {
+  const change = db.get('SELECT * FROM plan_changes WHERE id = ?', [changeId]);
+  if (!change) throw new Error('Plan change not found');
+  if (change.status !== 'requested') throw new Error('Only a request can be rejected');
+  db.run("UPDATE plan_changes SET status = 'rejected', note = COALESCE(?, note) WHERE id = ?", [note || null, changeId]);
+  try {
+    notifications.notify({ userId: null, tenantId: change.tenant_id, templateKey: 'plan_change.rejected', locale: 'ar', vars: {} });
+  } catch (err) {
+    // A missing notice must not undo the decision the Founder just made.
+  }
+  return db.get('SELECT * FROM plan_changes WHERE id = ?', [changeId]);
+}
+
 function listPlanChanges(tenantId) {
   return db.all(
     `SELECT c.*, pf.code AS from_code, pf.name_ar AS from_name_ar, pt.code AS to_code, pt.name_ar AS to_name_ar
@@ -419,6 +482,9 @@ module.exports = {
   requestPlanChange,
   applyPlanChange,
   listPlanChanges,
+  requestChangeByTenant,
+  listOpenRequests,
+  rejectPlanChange,
   reconcilePlanChanges,
   trialUsed,
   recordTrialClaim,

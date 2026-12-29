@@ -60,6 +60,9 @@ function usage(tenantId, key) {
   if (key === 'categories') {
     return Number((db.get('SELECT COUNT(*) AS n FROM categories WHERE tenant_id = ?', [tenantId]) || {}).n || 0);
   }
+  if (key === 'store_images') {
+    return Number((db.get('SELECT COUNT(*) AS n FROM product_images WHERE tenant_id = ?', [tenantId]) || {}).n || 0);
+  }
   if (key === 'delivery_agents') {
     return Number((db.get('SELECT COUNT(*) AS n FROM couriers WHERE tenant_id = ? AND is_active = 1', [tenantId]) || {}).n || 0);
   }

@@ -21,7 +21,7 @@ function paymentBadge(locale, status) {
   )}</span>`;
 }
 
-function controlBilling(ctx, { invoices, payments, meta, filters, saved, tab }) {
+function controlBilling(ctx, { invoices, payments, meta, filters, saved, tab, requests = [] }) {
   const locale = ctx.locale;
   const stats = `<div class="stats">
     ${statCard({ label: bi(locale, 'فواتير مستحقة', 'Open invoices'), value: invoices.filter((i) => i.status === 'open').length, tone: 'warn' })}
@@ -32,6 +32,43 @@ function controlBilling(ctx, { invoices, payments, meta, filters, saved, tab }) 
       value: money(payments.filter((p) => p.status === 'confirmed').reduce((sum, p) => sum + p.amount, 0))
     })}
   </div>`;
+
+  // A request is a merchant asking, not a charge. The Founder answers it here;
+  // applying it uses the same plan_changes row the rest of billing uses.
+  const requestPanel = requests.length
+    ? `<div class="panel">
+        <div class="panel-head"><h2>${esc(bi(locale, 'طلبات تغيير الباقة', 'Plan change requests'))}</h2></div>
+        ${table({
+          columns: [
+            { label: bi(locale, 'العميل', 'Tenant') },
+            { label: bi(locale, 'من', 'From') },
+            { label: bi(locale, 'إلى', 'To') },
+            { label: bi(locale, 'ملاحظة', 'Note') },
+            { label: bi(locale, 'التاريخ', 'Date') },
+            { label: '', align: 'end' }
+          ],
+          rows: requests.map((r) => [
+            esc(r.tenant_name || r.tenant_id),
+            esc(r.from_name_ar || r.from_code || '—'),
+            esc(r.to_name_ar || r.to_code || '—'),
+            esc(r.note || '—'),
+            esc(dateTime(r.created_at, locale)),
+            `<div class="split-actions">
+               <form method="post" action="/control/billing/plan-changes/${attr(r.id)}/apply">
+                 ${csrfInput(ctx.csrf)}
+                 <button class="btn btn-primary btn-sm" type="submit">${esc(bi(locale, 'تطبيق', 'Apply'))}</button>
+               </form>
+               <form method="post" action="/control/billing/plan-changes/${attr(r.id)}/reject" class="split-actions">
+                 ${csrfInput(ctx.csrf)}
+                 <input type="text" name="note" placeholder="${attr(bi(locale, 'سبب الرفض', 'Reason'))}" class="u-6">
+                 <button class="btn btn-secondary btn-sm" type="submit">${esc(bi(locale, 'رفض', 'Reject'))}</button>
+               </form>
+             </div>`
+          ]),
+          empty: ''
+        })}
+      </div>`
+    : '';
 
   const invoiceTable = table({
     columns: [
@@ -83,7 +120,7 @@ function controlBilling(ctx, { invoices, payments, meta, filters, saved, tab }) 
     <a class="${tab === 'payments' ? 'is-active' : ''}" href="/control/billing?tab=payments">${esc(bi(locale, 'المدفوعات', 'Payments'))}</a>
   </div>`;
 
-  return `<div class="panel">
+  return `${requestPanel}<div class="panel">
     ${tabs}
     ${filterBar({
       locale,
@@ -251,28 +288,12 @@ function tenantBilling(ctx, { invoices, payments, planChanges, subscription, pla
         .join('')}</ul>`
     : `<div class="empty">${esc(bi(locale, 'مفيش تغييرات باقة.', 'No plan changes.'))}</div>`;
 
-  const changeForm = canDeclare
-    ? `<form method="post" action="/app/billing/plan-change" class="panel">
-        ${csrfInput(ctx.csrf)}
-        <div class="panel-head"><h2>${esc(bi(locale, 'تغيير الباقة', 'Change plan'))}</h2></div>
-        <p class="muted">${esc(bi(locale, 'الترقية بتتحسب بفرق السعر بعد خصم الفترة المتبقية، والتخفيض بيتطبق في نهاية الفترة الحالية.', 'An upgrade is charged as the difference after crediting the unused days; a downgrade applies at the end of the current period.'))}</p>
-        ${field({
-          name: 'to_plan',
-          label: t(locale, 'label.plan'),
-          type: 'select',
-          value: '',
-          options: plans.map((p) => ({ value: p.code, label: `${locale === 'en' ? p.name_en : p.name_ar} — ${money(p.price_monthly, p.currency)}` })),
-          locale
-        })}
-        <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'طلب التغيير', 'Request change'))}</button></div>
-      </form>`
-    : '';
-
+  // The form that raises a request lives on the account page, inside the
+  // account. This page only shows what he has asked for and where it stands.
   return `<div class="two-col">
     <div>
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'فواتيرك', 'Your invoices'))}</h2></div>${invoiceRows}</div>
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'دفعاتك', 'Your payments'))}</h2></div>${paymentRows}</div>
-      ${changeForm}
     </div>
     <div>
       <div class="panel">

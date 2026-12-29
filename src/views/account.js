@@ -239,10 +239,43 @@ function accountHome(page, ctx, { systems = [], invoices = [], plans = [] } = {}
     </form>
   </section>`;
 
+  // The plan request belongs to the account, not to the workspace: it is
+  // something he does occasionally, from here, and the Founder answers it. It
+  // is not a standing call to action and it does not sit in the navigation.
+  const upgradeRequest = plans.length
+    ? `<section class="panel" id="ask-upgrade">
+    <div class="panel-head"><h2>${esc(bi(locale, 'طلب ترقية', 'Ask for an upgrade'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'اختار الباقة اللي عايزها وابعت الطلب. فريق ZENO بيراجعه ويرد عليك، والباقة بتتغير بعد الموافقة.', 'Pick the plan you want and send the request. The ZENO team reviews it and replies; the plan changes once it is approved.'))}</p>
+    <form method="post" action="/app/billing/plan-change">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      <div class="form-grid">
+        <label class="field">
+          <span class="field-label">${esc(bi(locale, 'الباقة المطلوبة', 'Plan wanted'))}</span>
+          <select name="to_plan" required>
+            <option value="">${esc(bi(locale, 'اختار الباقة', 'Choose a plan'))}</option>
+            ${plans
+              .map(
+                (p) =>
+                  `<option value="${attr(p.code)}">${esc(`${locale === 'en' ? p.name_en : p.name_ar} — ${money(p.price_monthly, p.currency)}`)}</option>`
+              )
+              .join('')}
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">${esc(bi(locale, 'ملاحظة (اختياري)', 'Note (optional)'))}</span>
+          <input type="text" name="note" maxlength="1000">
+        </label>
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'ابعت الطلب', 'Send the request'))}</button></div>
+    </form>
+  </section>`
+    : '';
+
   const body = `<div class="account-grid">${checklist}${details}</div>
   <h2 class="section-title">${esc(bi(locale, 'أنظمتي', 'My systems'))}</h2>
   <div class="systems-grid">${cards}</div>
   ${systemRequest}
+  ${upgradeRequest}
   ${catalogue}
   ${invoicesPanel}`;
 

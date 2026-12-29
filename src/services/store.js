@@ -542,6 +542,18 @@ function attachProductImage({ tenantId, productId, url, actor, req }) {
   if (!product) throw new Error('Product not found');
   const clean = mediaUrl(url);
   if (!clean) throw new Error('That image link is not usable');
+  // The store-wide number comes first. When the shop has spent its pictures,
+  // "this product is full" would be the wrong reason: the plan is what ran out.
+  const totalRule = require('./entitlements').rule(tenantId, 'store_images');
+  if (totalRule) {
+    if (!totalRule.enabled) {
+      throw new Error(`صور المنتج مش متاحة في باقة ${totalRule.planName || ''}. ارقى الباقة عشان تستخدمها.`);
+    }
+    const totalHave = Number(db.get('SELECT COUNT(*) AS n FROM product_images WHERE tenant_id = ?', [tenantId]).n || 0);
+    if (totalHave >= totalRule.limit) {
+      throw new Error(`وصلت للحد الأقصى في باقة ${totalRule.planName || ''}: ${totalRule.limit} صورة للمتجر كله. عشان تزود، ارقى الباقة.`);
+    }
+  }
   // Images per product is the plan's number, counted on this product.
   const imageRule = require('./entitlements').rule(tenantId, 'product_images');
   if (imageRule) {

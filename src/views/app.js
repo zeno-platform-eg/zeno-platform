@@ -699,13 +699,9 @@ function packagesPanel(ctx, { subscription, plans }) {
       ? `<span class="badge badge-ok">${esc(bi(locale, 'باقتك الحالية', 'Your plan'))}</span>`
       : isPending
         ? `<span class="badge badge-warn">${esc(bi(locale, 'هيتطبق في آخر الفترة', 'Applies at period end'))}</span>`
-        : `<form method="post" action="/app/subscription/change" class="inline-form">
-            ${csrfInput(ctx.csrf)}
-            <input type="hidden" name="plan_code" value="${attr(plan.code)}">
-            <button class="btn ${isUpgrade ? 'btn-primary' : 'btn-secondary'} btn-sm" type="submit">${esc(
-              isUpgrade ? bi(locale, 'ترقية الآن', 'Upgrade now') : bi(locale, 'تخفيض آخر الفترة', 'Downgrade at period end')
-            )}</button>
-          </form>`;
+        : `<a class="btn ${isUpgrade ? 'btn-primary' : 'btn-secondary'} btn-sm" href="/app/account#ask-upgrade">${esc(
+            bi(locale, 'اطلب الباقة دي', 'Ask for this plan')
+          )}</a>`;
     return [
       `<strong>${esc(locale === 'en' ? plan.name_en : plan.name_ar)}</strong>${locale === 'en' ? `<br><span class="muted mono">${esc(plan.code)}</span>` : ''}`,
       granted.length ? granted.map((m) => moduleWords[m]).join(' + ') : '—',
@@ -716,7 +712,7 @@ function packagesPanel(ctx, { subscription, plans }) {
 
   return `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'الباقات', 'Packages'))}</h2>
-      <span class="muted">${esc(bi(locale, 'الترقية بتتفعّل فورًا. التخفيض بييجي في آخر الفترة المدفوعة وبياناتك بتفضل محفوظة.', 'An upgrade takes effect at once. A downgrade lands at the end of the paid period and your data stays.'))}</span></div>
+      <span class="muted">${esc(bi(locale, 'الباقة بتتغير بالطلب: تبعت الطلب من صفحة حسابك، وفريق ZENO بيراجعه ويرد عليك. بياناتك بتفضل زي ما هي.', 'A plan moves by request: you send it from your account page and the ZENO team reviews it. Your data stays as it is.'))}</span></div>
     ${table({
       columns: [
         { label: bi(locale, 'الباقة', 'Package') },

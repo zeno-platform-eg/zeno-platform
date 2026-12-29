@@ -1068,15 +1068,16 @@ router.post('/subscription/change', async (req, res, next) => {
   try {
     const result = await callPage(req, res, () => api.post(req, '/api/v1/tenant/subscription/change', { plan_code: req.body.plan_code }));
     if (!result) return;
-    const applied = result.status < 400 && result.body && result.body.applied === 'now';
     http.setFlash(res, {
       type: result.status < 400 ? 'ok' : 'error',
       message:
         result.status >= 400
-          ? (result.body.error && result.body.error.message_ar) || 'تعذر تغيير الباقة'
-          : applied
-            ? bi(req.locale, 'تمت الترقية. الموديولات والمزايا الجديدة اتفعّلت فورًا.', 'Upgraded. The new modules and features are active now.')
-            : bi(req.locale, 'التخفيض اتسجل وهيتطبق في آخر الفترة المدفوعة. بياناتك محفوظة زي ما هي.', 'Downgrade scheduled for the end of the paid period. Your data stays as it is.')
+          ? (result.body.error && result.body.error.message_ar) || 'تعذر إرسال الطلب'
+          : bi(
+              req.locale,
+              'وصل طلبك لفريق ZENO. الباقة بتتغير بعد المراجعة.',
+              'Your request reached the ZENO team. The plan changes after review.'
+            )
     });
     return res.redirect(303, '/app/subscription');
   } catch (err) {
@@ -1154,23 +1155,18 @@ router.post('/billing/plan-change', async (req, res, next) => {
     const result = await callPage(req, res, () => api.post(req, '/api/v1/tenant/plan-changes', { to_plan: req.body.to_plan }));
     if (!result) return;
     if (result.status < 400) {
-      const quote = result.body.quote;
-      const kind = result.body.change.kind;
       http.setFlash(res, {
         type: 'ok',
-        message:
-          kind === 'downgrade'
-            ? bi(req.locale, 'تم جدولة التخفيض لنهاية الفترة الحالية.', 'The downgrade is scheduled for the end of the current period.')
-            : bi(
-                req.locale,
-                `الترقية جاهزة: المطلوب ${quote.amountDue} ج.م بعد خصم ${quote.credit} ج.م عن ${quote.remainingDays} يوم متبقية. الفاتورة صدرت.`,
-                `Upgrade ready: ${quote.amountDue} EGP due after a ${quote.credit} EGP credit for ${quote.remainingDays} remaining days. The invoice was issued.`
-              )
+        message: bi(
+          req.locale,
+          'وصل طلبك لفريق ZENO. الباقة بتتغير بعد المراجعة، وهتلاقي الطلب في صفحة الفواتير.',
+          'Your request reached the ZENO team. The plan changes after review; the request is listed on your billing page.'
+        )
       });
     } else {
       http.setFlash(res, { type: 'error', message: (result.body.error && result.body.error.message_ar) || 'تعذر تنفيذ التغيير' });
     }
-    res.redirect(303, '/app/billing');
+    res.redirect(303, '/app/account');
   } catch (err) {
     next(err);
   }
@@ -1270,15 +1266,16 @@ router.post('/subscription/change', async (req, res, next) => {
   try {
     const result = await callPage(req, res, () => api.post(req, '/api/v1/tenant/subscription/change', { plan_code: req.body.plan_code }));
     if (!result) return;
-    const applied = result.status < 400 && result.body && result.body.applied === 'now';
     http.setFlash(res, {
       type: result.status < 400 ? 'ok' : 'error',
       message:
         result.status >= 400
-          ? (result.body.error && result.body.error.message_ar) || 'تعذر تغيير الباقة'
-          : applied
-            ? bi(req.locale, 'تمت الترقية. الموديولات والمزايا الجديدة اتفعّلت فورًا.', 'Upgraded. The new modules and features are active now.')
-            : bi(req.locale, 'التخفيض اتسجل وهيتطبق في آخر الفترة المدفوعة. بياناتك محفوظة زي ما هي.', 'Downgrade scheduled for the end of the paid period. Your data stays as it is.')
+          ? (result.body.error && result.body.error.message_ar) || 'تعذر إرسال الطلب'
+          : bi(
+              req.locale,
+              'وصل طلبك لفريق ZENO. الباقة بتتغير بعد المراجعة.',
+              'Your request reached the ZENO team. The plan changes after review.'
+            )
     });
     return res.redirect(303, '/app/subscription');
   } catch (err) {

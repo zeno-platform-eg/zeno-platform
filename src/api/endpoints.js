@@ -1070,6 +1070,42 @@ def({
 });
 
 def({
+  method: 'GET',
+  path: '/billing/plan-changes',
+  tags: ['billing'],
+  summary: 'Plan change requests waiting for the Founder',
+  auth: 'platform',
+  permission: 'control.billing.manage',
+  handler: () => ({ status: 200, body: { requests: billing.listOpenRequests() } })
+});
+
+def({
+  method: 'POST',
+  path: '/billing/plan-changes/:id/reject',
+  tags: ['billing'],
+  summary: 'Turn a plan change request down',
+  auth: 'platform',
+  permission: 'control.billing.manage',
+  csrf: true,
+  idempotent: true,
+  body: { note: 'string' },
+  handler: (ctx) => {
+    try {
+      const change = billing.rejectPlanChange({ changeId: ctx.params.id, actorId: ctx.user.id, note: ctx.body.note });
+      audit.log(ctx.req, {
+        action: 'plan_change.rejected',
+        entityType: 'plan_change',
+        entityId: change.id,
+        tenantId: change.tenant_id
+      });
+      return { status: 200, body: { change } };
+    } catch (err) {
+      throw new ApiError(409, 'reject_failed', err.message, 'تعذر رفض الطلب');
+    }
+  }
+});
+
+def({
   method: 'POST',
   path: '/billing/plan-changes',
   tags: ['billing'],
@@ -1183,7 +1219,7 @@ def({
   method: 'POST',
   path: '/tenant/plan-changes',
   tags: ['billing'],
-  summary: 'Request a plan change; returns the prorated quote (upgrade) or schedules a downgrade',
+  summary: 'Ask to move plan: records a request the Founder reviews; nothing is charged and nothing moves',
   auth: 'tenant',
   permission: 'app.subscription.request',
   csrf: true,
@@ -1191,7 +1227,7 @@ def({
   body: { to_plan: 'string', note: 'string' },
   handler: (ctx) => {
     try {
-      const result = billing.requestPlanChange({
+      const change = billing.requestChangeByTenant({
         tenantId: ctx.tenant.id,
         toPlanCode: String(ctx.body.to_plan || ''),
         requestedBy: ctx.user.id,
@@ -1200,11 +1236,11 @@ def({
       audit.log(ctx.req, {
         action: 'plan_change.requested_by_tenant',
         entityType: 'plan_change',
-        entityId: result.change.id,
+        entityId: change.id,
         tenantId: ctx.tenant.id,
-        meta: { kind: result.change.kind, amount_due: result.quote.amountDue }
+        meta: { kind: change.kind, to_plan: change.to_plan_id }
       });
-      return { status: 201, body: result };
+      return { status: 201, body: { change } };
     } catch (err) {
       throw new ApiError(409, 'plan_change_failed', err.message, 'تعذر تنفيذ تغيير الباقة');
     }
@@ -1617,29 +1653,30 @@ def({
   method: 'POST',
   path: '/tenant/subscription/change',
   tags: ['tenant'],
-  summary: 'Upgrade now, or schedule a downgrade to the end of the paid period',
+  summary: 'Ask for a plan change: records a request the Founder reviews; the plan does not move here',
   auth: 'tenant',
   permission: 'app.subscription.request',
   csrf: true,
   idempotent: true,
-  body: { plan_code: 'string' },
+  body: { plan_code: 'string', note: 'string' },
   handler: (ctx) => {
     try {
-      const result = subscriptions.changePlan({
+      const change = billing.requestChangeByTenant({
         tenantId: ctx.tenant.id,
-        planCode: String(ctx.body.plan_code || ''),
-        actorId: ctx.user ? ctx.user.id : null
+        toPlanCode: String(ctx.body.plan_code || ''),
+        requestedBy: ctx.user ? ctx.user.id : null,
+        note: ctx.body.note
       });
       audit.log(ctx.req, {
-        action: 'tenant.plan_changed',
-        entityType: 'tenant',
-        entityId: ctx.tenant.id,
+        action: 'plan_change.requested_by_tenant',
+        entityType: 'plan_change',
+        entityId: change.id,
         tenantId: ctx.tenant.id,
-        meta: result
+        meta: { kind: change.kind, to_plan: change.to_plan_id }
       });
-      return { status: 200, body: result };
+      return { status: 200, body: { change, requested: true } };
     } catch (err) {
-      throw new ApiError(409, 'plan_change_failed', err.message, 'تعذر تغيير الباقة');
+      throw new ApiError(409, 'plan_change_failed', err.message, 'تعذر تنفيذ تغيير الباقة');
     }
   }
 });

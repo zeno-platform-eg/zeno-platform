@@ -936,10 +936,11 @@ router.get('/billing', async (req, res, next) => {
     const from = String(req.query.from || '');
     const to = String(req.query.to || '');
     const pageNum = Math.max(1, Number(req.query.page || 1));
-    const [invoicesRes, paymentsRes, savedRes] = await Promise.all([
+    const [invoicesRes, paymentsRes, savedRes, requestsRes] = await Promise.all([
       callPage(req, res, () => api.get(req, '/api/v1/billing/invoices', { query: { q, from, to, page: pageNum, per_page: 50 } })),
       callPage(req, res, () => api.get(req, '/api/v1/billing/payments', { query: { from, to, page: pageNum, per_page: 50 } })),
-      api.get(req, '/api/v1/filters', { query: { resource: 'billing' } })
+      api.get(req, '/api/v1/filters', { query: { resource: 'billing' } }),
+      api.get(req, '/api/v1/billing/plan-changes')
     ]);
     if (!invoicesRes || !paymentsRes) return;
     const ctx = await page.ctxFor(req);
@@ -954,10 +955,51 @@ router.get('/billing', async (req, res, next) => {
           meta: invoicesRes.body.meta,
           filters: { q, from, to },
           saved: savedRes.status === 200 ? savedRes.body.data : [],
+          requests: requestsRes.status === 200 ? requestsRes.body.requests : [],
           tab
         })
       })
     );
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Answering a merchant's plan request. Apply moves the subscription now; reject
+// only closes the row, so a merchant never moves himself.
+router.post('/billing/plan-changes/:id/apply', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () =>
+      api.post(req, `/api/v1/billing/plan-changes/${encodeURIComponent(req.params.id)}/apply`, {})
+    );
+    if (!result) return;
+    http.setFlash(res, {
+      type: result.status < 400 ? 'ok' : 'error',
+      message:
+        result.status < 400
+          ? bi(req.locale, 'تم تطبيق تغيير الباقة.', 'The plan change was applied.')
+          : (result.body.error && result.body.error.message_ar) || 'تعذر تطبيق تغيير الباقة'
+    });
+    res.redirect(303, '/control/billing');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/billing/plan-changes/:id/reject', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () =>
+      api.post(req, `/api/v1/billing/plan-changes/${encodeURIComponent(req.params.id)}/reject`, { note: req.body.note })
+    );
+    if (!result) return;
+    http.setFlash(res, {
+      type: result.status < 400 ? 'ok' : 'error',
+      message:
+        result.status < 400
+          ? bi(req.locale, 'تم رفض الطلب.', 'The request was rejected.')
+          : (result.body.error && result.body.error.message_ar) || 'تعذر رفض الطلب'
+    });
+    res.redirect(303, '/control/billing');
   } catch (err) {
     next(err);
   }
