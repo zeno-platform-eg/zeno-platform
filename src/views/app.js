@@ -433,7 +433,7 @@ function storeSimplePanel(ctx, { tenant, branding, subscription, store, ai = nul
       <label>${esc(bi(locale, 'اسم المنتج', 'Product name'))}<input class="input" name="name" required value="${attr((ai && ai.name) || '')}"></label>
       <label>${esc(bi(locale, 'التكلفة (ج.م)', 'Cost (EGP)'))}<input class="input" name="cost" inputmode="decimal" value="${attr((ai && ai.cost) || '')}"></label>
       <label>${esc(bi(locale, 'التصنيف', 'Category'))}<input class="input" name="category" value="${attr((ai && ai.category) || '')}"></label>
-      <button class="btn btn-primary" type="submit">${esc(bi(locale, 'اكتب الوصف واقترح سعر', 'Write it and suggest a price'))}</button>
+      <div class="form-actions span-2"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'اكتب الوصف واقترح سعر', 'Write it and suggest a price'))}</button></div>
     </form>
     ${aiResult}
   </div>`;

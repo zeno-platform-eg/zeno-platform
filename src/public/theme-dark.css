@@ -255,14 +255,12 @@ body.ship .btn-secondary:hover { border-color: var(--accent-hover); color: #fff;
 .page-auth label,
 body.ship label { color: var(--ink-2); font-weight: 700; }
 
-/* A field with no type attribute is a text field, and must look like one: the
-   selectors below are attribute selectors, so an input written without a type
-   fell through to the browser's own white box on a dark card. */
-.shell input:not([type]),
-/* A field with no type attribute is a text field, and must look like one: the
-   selectors below are attribute selectors, so an input written without a type
-   fell through to the browser's own white box on a dark card. */
-.shell input:not([type]),
+/* A field is a field. Everything below is an attribute selector, so an input
+   written without a type - or with a type nobody has styled yet - fell through
+   to the browser's own white box on a dark card. This bare rule covers every
+   field that is not one of the special controls; the attribute selectors below
+   still win where they differ. */
+.shell input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="file"]):not([type="color"]):not([type="range"]):not([type="image"]):not([type="hidden"]),
 .shell input[type="text"],
 .shell input[type="email"],
 .shell input[type="password"],
