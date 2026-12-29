@@ -812,11 +812,19 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
   const extendPanel = `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'مدّد الاشتراك', 'Extend the subscription'))}</h2></div>
     <p class="muted">${esc(bi(locale, 'زوّد أي عدد أيام. الحساب بيفتح فورًا من غير أي بوابة دفع.', 'Add any number of days. The account opens immediately, with no payment provider involved.'))}</p>
-    <form method="post" action="/control/tenants/${attr(tenant.id)}/extend" class="inline-form">
+    <form method="post" action="/control/tenants/${attr(tenant.id)}/extend" class="form-grid">
       <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
-      <label>${esc(bi(locale, 'عدد الأيام', 'Days'))}<input class="input" name="days" inputmode="numeric" value="7" required></label>
-      <label>${esc(bi(locale, 'ملاحظة', 'Note'))}<input class="input" name="note" placeholder="${attr(bi(locale, 'مثال: دفع كاش، تم التأكيد على واتساب', 'e.g. paid cash, confirmed on WhatsApp'))}"></label>
-      <button class="btn btn-primary" type="submit">${esc(bi(locale, 'مدّد', 'Extend'))}</button>
+      ${field({ name: 'days', label: bi(locale, 'عدد الأيام', 'Days'), value: '7', locale })}
+      ${field({
+        name: 'note',
+        label: bi(locale, 'ملاحظة', 'Note'),
+        value: '',
+        placeholder: bi(locale, 'مثال: دفع كاش، تم التأكيد على واتساب', 'e.g. paid cash, confirmed on WhatsApp'),
+        locale
+      })}
+      <div class="form-actions span-2">
+        <button class="btn btn-primary" type="submit">${esc(bi(locale, 'مدّد', 'Extend'))}</button>
+      </div>
     </form>
   </div>`;
 
@@ -873,8 +881,14 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
         'This is your tool, not the client’s screen: he never opens Supabase and never holds a key. You create the project with his email, paste its address and keys here once, and the button moves his data onto it.'
       )
     )}</p>
-    <div class="kv"><span>${esc(bi(locale, 'المشروع', 'Project'))}</span><strong class="mono" dir="ltr">${esc(dbRow.project_url || '—')}</strong>${dbRow.project_url ? ` <button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(dbRow.project_url)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button>` : ''}</div>
-    <div class="kv"><span>${esc(bi(locale, 'رابط دخول العميل', "The client's login link"))}</span><strong class="mono" dir="ltr">${esc(tenant.access_url || `/${tenant.slug}/app`)}</strong> <button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(tenant.access_url || `/${tenant.slug}/app`)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button></div>
+    <div class="detail"><span>${esc(bi(locale, 'المشروع', 'Project'))}</span>
+      <code class="url-line mono" dir="ltr">${esc(dbRow.project_url || '—')}</code>
+      ${dbRow.project_url ? `<button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(dbRow.project_url)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button>` : ''}
+    </div>
+    <div class="detail"><span>${esc(bi(locale, 'رابط دخول العميل', "The client's login link"))}</span>
+      <code class="url-line mono" dir="ltr">${esc(tenant.access_url || `/${tenant.slug}/app`)}</code>
+      <button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(tenant.access_url || `/${tenant.slug}/app`)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button>
+    </div>
     <div class="detail-grid">
       <div class="detail"><span>${esc(bi(locale, 'العميل', 'Tenant'))}</span><strong>${esc(tenant.name)}<br><span class="muted mono" dir="ltr">${esc(tenant.slug)}</span></strong></div>
       <div class="detail"><span>${esc(bi(locale, 'مكان البيانات دلوقتي', 'Data lives in'))}</span><strong>${

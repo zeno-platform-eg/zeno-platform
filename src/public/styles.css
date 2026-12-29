@@ -416,6 +416,9 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid
 .detail { background: #f8fafd; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
 .detail span { display: block; color: var(--muted); font-size: 11.5px; font-weight: 700; margin-bottom: 3px; }
 .detail strong { font-size: 14px; font-weight: 700; word-break: break-word; }
+/* A URL is one value: it never breaks mid-word. A long one scrolls sideways,
+   and the copy button beside it is the real way to take it. */
+.url-line { display: block; max-width: 100%; overflow-x: auto; white-space: nowrap; font-size: 13px; font-weight: 700; padding-bottom: 2px; }
 
 .timeline { list-style: none; margin: 0; padding: 0; }
 .timeline li { position: relative; padding: 0 0 16px 0; border-inline-start: 2px solid var(--line); padding-inline-start: 16px; margin-inline-start: 6px; }
