@@ -138,7 +138,20 @@ router.post('/:slug/login', resolve, async (req, res, next) => {
   }
 });
 
-/** The bare address goes to the customer's own system. */
-router.get('/:slug', resolve, (req, res) => res.redirect(302, homeFor(req.pathTenant)));
+/**
+ * The bare address goes to the customer's own system.
+ *
+ * This is the one place that must not answer for an unknown slug: mounted at
+ * the root, it sees every single-segment path, so /pricing and /register reach
+ * it too. When the slug belongs to no tenant the request falls through to the
+ * platform's own routes, which is where those pages live. The tenant-shaped
+ * paths (a login, a surface) still answer with the neutral page.
+ */
+router.get('/:slug', (req, res, next) => {
+  const slug = String(req.params.slug || '').trim().toLowerCase();
+  const tenant = slug ? tenants.getBySlug(slug) : null;
+  if (!tenant) return next('router');
+  return res.redirect(302, homeFor(tenant));
+});
 
 module.exports = { router, mount, resolve, bound, homeFor };
