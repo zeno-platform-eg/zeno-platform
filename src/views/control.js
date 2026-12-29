@@ -156,10 +156,23 @@ function dashboard(ctx, m) {
     if (key === 'not configured' || key === 'none') return bi(locale, 'غير مُهيأ', 'not configured');
     return bi(locale, 'تحتاج مراجعة', 'needs review');
   };
+  // The module backfill runs on every boot and is never allowed to stop it, so
+  // its last run is read here rather than looked for in a log.
+  const backfill = m.systemHealth.moduleBackfill;
+  const backfillLine = !backfill
+    ? bi(locale, 'لسه ما اشتغلتش', 'not run yet')
+    : backfill.ok
+      ? bi(locale, `آخر تشغيل تمام: ${backfill.granted || 0} حساب`, `last run finished: ${backfill.granted || 0} tenant(s)`)
+      : bi(
+          locale,
+          `آخر تشغيل فشل${(backfill.failed || []).length ? ` (${(backfill.failed || []).map((row) => row.tenant).join('، ')})` : ''}: ${backfill.error || ((backfill.failed || [])[0] || {}).error || 'شوف السجل'}`,
+          `last run failed${(backfill.failed || []).length ? ` (${(backfill.failed || []).map((row) => row.tenant).join(', ')})` : ''}: ${backfill.error || ((backfill.failed || [])[0] || {}).error || 'see the log'}`
+        );
   const health = `<div class="kv"><span>${esc(bi(locale, 'قاعدة البيانات', 'Database'))}</span><strong>${esc(healthWord(m.systemHealth.database))}</strong></div>
     <div class="kv"><span>${esc(bi(locale, 'الهجرات المطبقة', 'Migrations applied'))}</span><strong>${m.systemHealth.migrations}</strong></div>
     <div class="kv"><span>${esc(bi(locale, 'بريد المعاملات', 'Transactional email'))}</span><strong>${esc(healthWord(m.systemHealth.emailProvider === 'configured' ? 'configured' : 'none'))}</strong></div>
-    <div class="kv"><span>${esc(bi(locale, 'النسخ الاحتياطي', 'Backups'))}</span><strong>${esc(healthWord(m.systemHealth.backups))}</strong></div>`;
+    <div class="kv"><span>${esc(bi(locale, 'النسخ الاحتياطي', 'Backups'))}</span><strong>${esc(healthWord(m.systemHealth.backups))}</strong></div>
+    <div class="kv"><span>${esc(bi(locale, 'تعبئة الوحدات', 'Module backfill'))}</span><strong>${esc(backfillLine)}</strong></div>`;
 
   // The landing opens on the numbers he checks first, then one flat tab per
   // question, each answered across every tenant instead of tenant by tenant.

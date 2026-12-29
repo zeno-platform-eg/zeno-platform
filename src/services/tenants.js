@@ -142,7 +142,10 @@ function metrics() {
     systemHealth: {
       database: 'ok',
       migrations: one('SELECT count(*) AS c FROM schema_migrations'),
-      backups: 'manual (see docs/operations.md)'
+      backups: 'manual (see docs/operations.md)',
+      // What the boot-time module backfill last did. It is not allowed to stop
+      // the boot, so this line is where a failed run is seen.
+      moduleBackfill: settings.get('modules.backfill', null)
     }
   };
 }
