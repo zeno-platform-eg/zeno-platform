@@ -364,6 +364,84 @@ function applyDuePlanChanges(now = new Date()) {
 }
 
 /**
+ * The Founder's own hand on the term: how long the rental runs, and what was
+ * paid for it, changed from the tenant's page. Nothing is re-approved: the
+ * client keeps his account, and the numbers change on the subscription he
+ * already holds.
+ *
+ * The money is recorded the way every other payment is: an invoice for the
+ * amount, a payment against it, confirmed. The length is then set from today,
+ * because that is what he agreed to, not the monthly default an invoice
+ * activation would apply.
+ */
+function setTerm({ tenantId, months = null, amount = null, note = null, actorId = null }) {
+  const sub = currentForTenant(tenantId);
+  if (!sub) throw new Error('مفيش اشتراك على الحساب ده');
+  const plan = require('./plans').getById(sub.plan_id);
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const monthCount = months === null || months === undefined || String(months).trim() === '' ? null : Math.round(Number(months));
+  const paid = amount === null || amount === undefined || String(amount).trim() === '' ? null : Math.round(Number(amount));
+  if (monthCount !== null && (!Number.isFinite(monthCount) || monthCount < 1 || monthCount > 60)) throw new Error('المدة لازم تكون من شهر لـ ٦٠ شهر');
+  if (paid !== null && (!Number.isFinite(paid) || paid < 0)) throw new Error('المبلغ لازم يكون صفر أو أكتر');
+  if (monthCount === null && paid === null) throw new Error('مفيش حاجة تتغير: اكتب مدة أو مبلغ');
+
+  let invoice = null;
+  if (paid !== null) {
+    const billing = require('./billing');
+    // The invoice and the payment are one movement: a payment that cannot be
+    // written must not leave an open invoice behind it.
+    db.tx(() => {
+    invoice = billing.createInvoice({
+      tenantId,
+      subscriptionId: sub.id,
+      planId: plan ? plan.id : sub.plan_id,
+      kind: 'subscription',
+      billingCycle: sub.billing_cycle === 'annual' ? 'annual' : 'monthly',
+      items: [
+        {
+          description: monthCount ? `اشتراك ${plan ? plan.name_ar : sub.plan_code} — ${monthCount} شهر` : `اشتراك ${plan ? plan.name_ar : sub.plan_code}`,
+          quantity: 1,
+          unit_amount: paid,
+          amount: paid
+        }
+      ],
+      notes: note,
+      createdBy: actorId
+    });
+    const payment = billing.declarePayment({ invoiceId: invoice.id, tenantId, method: 'cash', amount: paid, declaredBy: actorId, note });
+    billing.confirmPayment({ paymentId: payment.id, actorId, actorLabel: 'ZENO Control', note });
+    });
+  }
+
+  const patch = [];
+  const values = [];
+  if (monthCount !== null) {
+    patch.push('status = ?', 'current_period_end = ?', 'started_at = COALESCE(started_at, ?)', 'trial_ends_at = NULL');
+    values.push('active', new Date(now.getTime() + monthCount * 30 * 86400_000).toISOString(), nowIso);
+  }
+  if (paid !== null) {
+    patch.push('price_amount = ?', 'is_custom_price = ?');
+    values.push(paid, plan && paid === Number(plan.price_monthly) ? 0 : 1);
+  }
+  patch.push('updated_at = ?');
+  values.push(nowIso, sub.id);
+  db.run(`UPDATE subscriptions SET ${patch.join(', ')} WHERE id = ?`, values);
+
+  recordEvent({
+    subscriptionId: sub.id,
+    tenantId,
+    event: 'subscription.terms_set',
+    fromStatus: sub.status,
+    toStatus: monthCount !== null ? 'active' : sub.status,
+    actorId,
+    note,
+    meta: { months: monthCount, amount: paid, invoice: invoice ? invoice.number : null }
+  });
+  return { subscription: currentForTenant(tenantId), invoice: invoice ? invoice.number : null };
+}
+
+/**
  * The owner's own lever: add days to whatever this tenant is running on, and
  * unlock it on the spot. No payment provider is involved anywhere in this path.
  */
@@ -410,7 +488,7 @@ module.exports = {
   currentForTenant,
   eventsFor,
   createForTenant,
-  extendTrial, extendDays,
+  extendTrial, extendDays, setTerm,
   reconcile,
   daysLeft,
   entitlements,

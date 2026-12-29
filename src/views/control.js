@@ -495,6 +495,7 @@ function registrationDetail(ctx, { request, plans, defaults, accessOptions = [] 
           })}
           ${field({ name: 'trial_days', label: bi(locale, 'أيام التجربة', 'Trial days'), type: 'number', value: '', hint: bi(locale, 'تُستخدم لو اخترت مدة مخصصة.', 'Used only for a custom trial.'), locale })}
           ${field({ name: 'months', label: bi(locale, 'مدة الاشتراك المدفوع (شهور)', 'Paid subscription length (months)'), type: 'number', value: '1', hint: bi(locale, 'تُستخدم لو اخترت «مدفوع».', 'Used only for a paid subscription.'), locale })}
+          ${field({ name: 'amount', label: bi(locale, 'المبلغ المدفوع (ج.م)', 'Amount paid (EGP)'), type: 'number', value: '', hint: bi(locale, 'اتركه فاضي لو مش دافع، والنظام بياخد سعر الباقة.', 'Leave it empty when nothing was paid; the plan price is used.'), locale })}
           <div class="span-2">${field({ name: 'note', label: t(locale, 'label.note'), value: '', locale })}</div>
           <div class="span-2">${logoUpload}</div>
         </div>
@@ -841,6 +842,22 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
     </form>
   </div>`;
 
+  // The term and the money, after approval. He changes a number here; he does
+  // not re-approve the client to do it.
+  const termPanel = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'المدة والمبلغ', 'Term and amount'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'المدة من النهارده، والمبلغ اللي اتدفع فعلًا. الاتنين بيتسجلوا في تاريخ الاشتراك وفي سجل النشاط.', 'The length runs from today, and the amount is what was actually paid. Both are recorded in the subscription history and the audit log.'))}</p>
+    <form method="post" action="/control/tenants/${attr(tenant.id)}/subscription" class="form-grid">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      ${field({ name: 'months', label: bi(locale, 'مدة الإيجار (شهور)', 'Rental length (months)'), type: 'number', value: '', placeholder: bi(locale, 'سيبه فاضي لو المدة مش بتتغير', 'Leave empty to keep the length'), locale })}
+      ${field({ name: 'amount', label: bi(locale, 'المبلغ المدفوع (ج.م)', 'Amount paid (EGP)'), type: 'number', value: '', placeholder: bi(locale, 'سيبه فاضي لو مفيش مبلغ', 'Leave empty when no money moved'), locale })}
+      ${field({ name: 'note', label: bi(locale, 'ملاحظة', 'Note'), value: '', placeholder: bi(locale, 'مثال: دفع كاش، تم التأكيد على واتساب', 'e.g. paid cash, confirmed on WhatsApp'), locale })}
+      <div class="form-actions span-2">
+        <button class="btn btn-primary" type="submit">${esc(bi(locale, 'احفظ المدة والمبلغ', 'Save the term and the amount'))}</button>
+      </div>
+    </form>
+  </div>`;
+
   const dbRow = database || { provider: 'shared', status: 'none', schema_version: 0 };
   const attached = dbRow.status === 'attached';
   const stateMeta = {
@@ -1178,7 +1195,7 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
         ? `<div class="detail"><span>${esc(bi(locale, 'كلمة المرور', 'Password'))}</span><strong class="mono" dir="ltr">${esc(access.password)}</strong> <button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(access.password)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button><br><span class="muted">${esc(bi(locale, 'تظهر مرة واحدة هنا. انسخها وسلّمها للعميل.', 'Shown once, here. Copy it and hand it to the customer.'))}</span></div>`
         : ''}
     </div>
-  </div>` : ''}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${noticesPanel}${lockPanel}${extendPanel}${dbCard}
+  </div>` : ''}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${noticesPanel}${lockPanel}${extendPanel}${termPanel}${dbCard}
   <div class="two-col">
     <div>
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المستخدمون', 'Users'))}</h2></div>${membersTable}</div>

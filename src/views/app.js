@@ -812,7 +812,7 @@ function packagesPanel(ctx, { subscription, plans }) {
   </div>`;
 }
 
-function subscription(ctx, { subscription, entitlements, events, plans }) {
+function subscription(ctx, { subscription, entitlements, events, billing = null, plans }) {
   const locale = ctx.locale;
   const ent = Object.entries(entitlements.features || {})
     .map(
@@ -828,10 +828,19 @@ function subscription(ctx, { subscription, entitlements, events, plans }) {
   const terms = subscription
     ? `<div class="panel">
         <div class="panel-head"><h2>${esc(bi(locale, 'مدة الاشتراك', 'Subscription term'))}</h2>${badge(locale, subscription.status)}</div>
+        <div class="kv"><span>${esc(bi(locale, 'نوع الاشتراك', 'Kind of term'))}</span><strong>${esc(
+          subscription.status === 'trial'
+            ? bi(locale, 'تجربة مجانية', 'Free trial')
+            : subscription.status === 'active'
+              ? bi(locale, 'إيجار مدفوع', 'Paid rental')
+              : bi(locale, 'مش شغال', 'Not running')
+        )}</strong></div>
         <div class="kv"><span>${esc(bi(locale, 'الباقة', 'Plan'))}</span><strong>${esc(locale === 'en' ? subscription.plan_name_en : subscription.plan_name_ar)}</strong></div>
         <div class="kv"><span>${esc(bi(locale, 'البداية', 'Start'))}</span><strong>${esc(startAt ? date(startAt, locale) : '—')}</strong></div>
         <div class="kv"><span>${esc(bi(locale, 'الانتهاء', 'Expiry'))}</span><strong>${esc(endAt ? date(endAt, locale) : '—')}</strong></div>
         <div class="kv"><span>${esc(bi(locale, 'الأيام المتبقية', 'Days remaining'))}</span><strong>${esc(daysLeft === null ? '—' : String(Math.max(0, daysLeft)))}</strong></div>
+        <div class="kv"><span>${esc(bi(locale, 'المدفوع', 'Paid'))}</span><strong>${esc(money(billing ? billing.paid : subscription.price_amount, subscription.currency))}</strong></div>
+        <div class="kv"><span>${esc(bi(locale, 'المتبقي عليك', 'Still owed'))}</span><strong>${esc(money(billing ? billing.owed : 0, subscription.currency))}</strong></div>
         <form method="post" action="/app/subscription/renew"><input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
           <button class="btn btn-primary" type="submit">${esc(bi(locale, 'اطلب تجديد', 'Request a renewal'))}</button>
         </form>

@@ -406,6 +406,8 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
       mode: mode === 'none' ? 'none' : mode === 'active' ? 'active' : 'trial',
       trialDays,
       months: mode === 'active' ? Number(options.months || 1) : null,
+      // What he actually took for the period. Empty means the plan's own price.
+      priceAmount: options.amount === undefined || options.amount === null || String(options.amount).trim() === '' ? null : Math.max(0, Math.round(Number(options.amount))),
       actorId: actor ? actor.id : null
     });
     if (mode !== 'none' && mode !== 'active') {

@@ -426,7 +426,7 @@ def({
   permission: 'control.registrations.review',
   csrf: true,
   idempotent: true,
-  body: { plan_code: 'string', system: 'store | seller | ship | business', name: 'string', logo_url: 'string', owner_email: 'string', owner_name: 'string', password: 'string', months: 'number', trial_mode: 'default | none | custom | active', trial_days: 'number', note: 'string' },
+  body: { plan_code: 'string', system: 'store | seller | ship | business', name: 'string', logo_url: 'string', owner_email: 'string', owner_name: 'string', password: 'string', months: 'number', amount: 'number', trial_mode: 'default | none | custom | active', trial_days: 'number', note: 'string' },
   handler: async (ctx) => {
     try {
       const result = await registration.approve({
@@ -442,6 +442,7 @@ def({
           ownerName: ctx.body.owner_name,
           password: ctx.body.password,
           months: ctx.body.months,
+          amount: ctx.body.amount,
           trial: { mode: ctx.body.trial_mode, days: ctx.body.trial_days },
           note: ctx.body.note
         }
@@ -1887,7 +1888,17 @@ def({
     body: {
       subscription: subscriptions.currentForTenant(ctx.tenant.id),
       entitlements: subscriptions.entitlements(ctx.tenant.id),
-      events: subscriptions.eventsFor(ctx.tenant.id, 20)
+      events: subscriptions.eventsFor(ctx.tenant.id, 20),
+      // What the client himself can check: what came in against his account,
+      // and what is still open on it. Both read from the same rows Control uses.
+      billing: {
+        paid: db.get("SELECT coalesce(sum(amount),0) AS s FROM payments WHERE tenant_id = ? AND status = 'confirmed'", [ctx.tenant.id]).s,
+        owed: db.get("SELECT coalesce(sum(total),0) AS s FROM platform_invoices WHERE tenant_id = ? AND status IN ('open','overdue')", [ctx.tenant.id]).s,
+        invoices: db.all(
+          'SELECT number, total, status, issued_at, paid_at FROM platform_invoices WHERE tenant_id = ? ORDER BY issued_at DESC LIMIT 6',
+          [ctx.tenant.id]
+        )
+      }
     }
   })
 });

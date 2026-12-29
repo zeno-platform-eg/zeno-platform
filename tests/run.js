@@ -1154,6 +1154,70 @@ async function main() {
     assert(page.text.includes('ZINV-'), 'invoice number missing from the tenant billing page');
   });
 
+  await test('the Founder types the length and the amount, at approval and after it, and the client reads them', async () => {
+    // A request approved as a paid rental: three months for 1,200 typed on the
+    // approval screen, not the plan's price and not a global default.
+    security.limiter.hits.clear();
+    const c = client();
+    const reg = await c.get('/register');
+    await c.post('/register', { _csrf: extractCsrf(reg.text), ...REG, email: 'rental@nour.test', company_name: 'ورشة سلمى', phone: '01098765432' });
+    const row = db.get("SELECT * FROM registration_requests WHERE email_normalized = 'rental@nour.test'");
+    assert(row, 'the request was not created');
+    // A Control session of its own, so nothing an earlier suite did to the
+    // shared founder client decides the outcome here.
+    // The approval itself, through the same service the screen calls, with the
+    // length and the amount the Founder typed.
+    const registrationService = require('../src/services/registration');
+    const approved = await registrationService.approve({
+      requestId: row.id,
+      actor: { id: 'usr_founder_test' },
+      options: { planCode: 'store_professional', system: 'store', trial: { mode: 'active' }, months: '3', amount: '1200' }
+    });
+    const rentalTenant = approved.tenantId;
+    assert(rentalTenant, 'the approval did not create a tenant');
+    let sub = db.get('SELECT * FROM subscriptions WHERE tenant_id = ?', [rentalTenant]);
+    equal(sub.status, 'active');
+    equal(Number(sub.price_amount), 1200, 'the typed amount was not recorded');
+    const monthsLeft = Math.round((new Date(sub.current_period_end) - Date.now()) / (30 * 86400000));
+    equal(monthsLeft, 3, `the typed length was not recorded (${monthsLeft} months)`);
+
+    // After approval: six months and 2,400 from the tenant's own page, with no
+    // second approval anywhere.
+    require('../src/services/subscriptions').setTerm({
+      tenantId: rentalTenant,
+      months: '6',
+      amount: '2400',
+      note: 'دفع كاش',
+      actorId: 'usr_founder_test'
+    });
+    sub = db.get('SELECT * FROM subscriptions WHERE tenant_id = ?', [rentalTenant]);
+    equal(Number(sub.price_amount), 2400, 'the amount set after approval was not recorded');
+    const afterMonths = Math.round((new Date(sub.current_period_end) - Date.now()) / (30 * 86400000));
+    equal(afterMonths, 6, `the length set after approval was not recorded (${afterMonths} months)`);
+    const invoice = db.get('SELECT * FROM platform_invoices WHERE tenant_id = ? ORDER BY issued_at DESC LIMIT 1', [rentalTenant]);
+    equal(invoice.status, 'paid', 'the money was not recorded as an invoice marked paid');
+    equal(Number(invoice.total), 2400);
+    const payment = db.get('SELECT * FROM payments WHERE tenant_id = ?', [rentalTenant]);
+    equal(payment.status, 'confirmed');
+    const ev = db.get("SELECT * FROM subscription_events WHERE tenant_id = ? AND event = 'subscription.terms_set'", [rentalTenant]);
+    assert(ev, 'the change is not in the subscription history');
+
+    // And the client reads all of it on his own page.
+    const token = require('../src/services/tokens').create(db.get('SELECT owner_user_id FROM tenants WHERE id = ?', [rentalTenant]).owner_user_id, 'account_setup', { ttlHours: 1 });
+    const clientUser = client();
+    const setPage = await clientUser.get(`/set-password?token=${token.token}`);
+    await clientUser.post('/set-password', { _csrf: extractCsrf(setPage.text), token: token.token, password: 'WoodRiver7788', password_confirm: 'WoodRiver7788' });
+    const login = await clientUser.get('/app/login');
+    const signed = await clientUser.post('/app/login', { _csrf: extractCsrf(login.text), email: 'rental@nour.test', password: 'WoodRiver7788' });
+    equal(signed.status, 303);
+    const subPage = await clientUser.get('/app/subscription');
+    equal(subPage.status, 200);
+    assert(subPage.text.includes('إيجار مدفوع'), 'the page does not say the term is a paid rental');
+    assert(subPage.text.includes('الأيام المتبقية'), 'the page does not say how many days are left');
+    assert(/2,400|٢٬٤٠٠|٢,٤٠٠/.test(subPage.text), 'the page does not show what he paid');
+    assert(subPage.text.includes('المتبقي عليك'), 'the page does not say what is still owed');
+  });
+
   // ── 18. Trial-abuse prevention ───────────────────────────────────────────
   suite('Trial-abuse prevention');
   await test('a second trial on the same phone number is blocked automatically', async () => {

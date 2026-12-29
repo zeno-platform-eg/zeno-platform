@@ -678,6 +678,43 @@ router.post('/tenants/:id/extend', async (req, res, next) => {
   }
 });
 
+router.post('/tenants/:id/subscription', async (req, res, next) => {
+  try {
+    if (!require('../core/rbac').can(req, 'control.tenants.manage')) {
+      return res.status(403).type('text').send(bi(req.locale, 'مش مسموح', 'Not allowed'));
+    }
+    const subscriptions = require('../services/subscriptions');
+    const months = String((req.body && req.body.months) || '').trim();
+    const amount = String((req.body && req.body.amount) || '').trim();
+    const note = String((req.body && req.body.note) || '').trim() || null;
+    let flash;
+    try {
+      const out = subscriptions.setTerm({
+        tenantId: req.params.id,
+        months: months === '' ? null : months,
+        amount: amount === '' ? null : amount,
+        note,
+        actorId: req.user ? req.user.id : null
+      });
+      const end = out.subscription && out.subscription.current_period_end;
+      flash = {
+        type: 'ok',
+        message: bi(
+          req.locale,
+          `اتحفظ. المدة لحد ${end ? end.slice(0, 10) : '—'}${out.invoice ? `، والفاتورة ${out.invoice} متسجلة مدفوعة` : ''}.`,
+          `Saved. The term runs to ${end ? end.slice(0, 10) : '—'}${out.invoice ? `, and invoice ${out.invoice} is recorded as paid` : ''}.`
+        )
+      };
+    } catch (err) {
+      flash = { type: 'error', message: bi(req.locale, `مش اتحفظ: ${err.message}`, `Not saved: ${err.message}`) };
+    }
+    http.setFlash(res, flash);
+    res.redirect(303, `/control/tenants/${req.params.id}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/tenants/:id/modules/:module', async (req, res, next) => {
   try {
     const modulesService = require('../services/modules');

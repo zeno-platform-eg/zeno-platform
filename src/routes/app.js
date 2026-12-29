@@ -1097,6 +1097,7 @@ router.get('/subscription', async (req, res, next) => {
         subscription: sub.body.subscription,
         entitlements: sub.body.entitlements,
         events: sub.body.events,
+        billing: sub.body.billing,
         plans: plansRes.body.plans
       })
     );
@@ -1295,6 +1296,7 @@ router.get('/subscription', async (req, res, next) => {
         subscription: sub.body.subscription,
         entitlements: sub.body.entitlements,
         events: sub.body.events,
+        billing: sub.body.billing,
         plans: plansRes.body.plans
       })
     );
