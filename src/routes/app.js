@@ -117,6 +117,15 @@ router.post('/logout', async (req, res, next) => {
 
 // Media uploads carry the file as the raw body, so they mount before the
 // form-body CSRF middleware and check their own header token.
+// Every call this router makes to the API says it is the workspace surface, so
+// a person holding both a Control cookie and a workspace cookie is answered as
+// the workspace. Without it /auth/me prefers the Control session and a founder
+// who opens a client's account gets his own identity inside the client's shell.
+router.use((req, res, next) => {
+  req.pageSurface = 'app';
+  next();
+});
+
 router.use('/store', require('./storeMedia'));
 
 router.use(page.pageCsrf);

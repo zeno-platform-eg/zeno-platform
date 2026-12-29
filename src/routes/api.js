@@ -116,6 +116,12 @@ function register(endpoint) {
       };
 
       if (endpoint.auth !== 'public') {
+        // A page controller says which surface it is: a founder holding both a
+        // Control cookie and a client's workspace cookie was answered as Control
+        // on every workspace screen, which is how impersonation showed him his
+        // own identity and his own permissions inside the client's account.
+        const asked = String(req.headers['x-zeno-surface'] || '');
+        const surfaceHint = asked === 'app' || asked === 'control' || asked === 'courier' ? asked : null;
         const preferred =
           endpoint.auth === 'tenant'
             ? ['app']
@@ -123,7 +129,9 @@ function register(endpoint) {
               ? ['control']
               : endpoint.auth === 'courier'
                 ? ['courier']
-                : ['control', 'app'];
+                : surfaceHint
+                  ? [surfaceHint, ...(surfaceHint === 'control' ? ['app'] : ['control'])]
+                  : ['control', 'app'];
         const authenticated = authenticate(req, preferred);
         if (!authenticated) throw new ApiError(401, 'unauthenticated', 'Authentication required', 'مطلوب تسجيل الدخول');
         Object.assign(ctx, authenticated);

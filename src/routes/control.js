@@ -17,6 +17,13 @@ const security = require('../core/security');
 
 const router = express.Router();
 
+// Control asks the API as Control, always: a founder who also holds a workspace
+// session must never be answered as the tenant inside this panel.
+router.use((req, res, next) => {
+  req.pageSurface = 'control';
+  next();
+});
+
 router.use(sessions.load('control'));
 router.use((req, res, next) => {
   req.flash = http.readFlash(req, res);

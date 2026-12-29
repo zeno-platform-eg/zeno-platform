@@ -33,6 +33,9 @@ async function call(req, method, path, { query = null, body = null, idempotencyK
     }
   }
   const headers = { accept: 'application/json' };
+  // Which surface is asking. A page controller knows; an outside consumer does
+  // not send it and keeps the API's own order.
+  if (req && req.pageSurface) headers['x-zeno-surface'] = String(req.pageSurface);
   if (req && req.headers && req.headers.cookie) headers.cookie = req.headers.cookie;
   if (csrf && req && req.session && req.session.csrfToken) headers['x-csrf-token'] = req.session.csrfToken;
   if (idempotencyKey) headers['idempotency-key'] = idempotencyKey;
