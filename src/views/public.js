@@ -106,10 +106,10 @@ function landing({ locale, brand, plans }) {
     <div class="grid-3">
       ${composite
         .map(
-          (p, i) => `<article class="card ${i === 1 ? 'card-accent' : ''}">
+          (p, i) => `<article class="card pkg-card ${i === 1 ? 'card-accent' : ''}">
             <span class="plan-tag">${esc(p.name_ar)}</span>
             <div class="price"><span class="price-num">${esc(money(p.price_monthly, p.currency))}</span> <small>${esc(bi(locale, '/ شهر', '/ month'))}</small></div>
-            <p class="muted">${esc(money(p.price_annual, p.currency))} ${esc(bi(locale, 'سنوياً', 'annually'))}</p>
+            ${annualLine({ locale, plan: p })}
             <ul>
               ${p.features
                 .filter((f) => f.enabled && ['users', 'products', 'branches', 'warehouses', 'monthly_shipments'].includes(f.feature_key))

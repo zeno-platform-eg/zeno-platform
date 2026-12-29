@@ -1137,10 +1137,11 @@ body.page-landing .card {
 }
 body.page-landing .card h3 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--zeno-ink); margin-bottom: 10px; }
 body.page-landing .card p { font-size: 15px; line-height: 1.75; color: var(--zeno-ink-2); }
-body.page-landing .plan-tag {
-  display: block; background: none; padding: 0; margin-bottom: 18px;
-  font-size: 12px; font-weight: 600; letter-spacing: 0.16em; color: var(--zeno-ink-3);
-}
+/* The plan tag is one element with one treatment. The landing page used to
+   override it to plain letter-spaced text and reset only the background and the
+   padding, so the pill's border and radius stayed and stretched to the card's
+   full width with the name at one end - an empty outline beside the name. There
+   is no landing override now: the tag hugs its name on both pages. */
 body.page-landing .card .price { margin: 4px 0 6px; }
 body.page-landing .price-num { font-size: 36px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--zeno-ink); }
 body.page-landing .card ul { margin-top: 20px; font-size: 14px; line-height: 1.9; color: var(--zeno-ink-2); }
