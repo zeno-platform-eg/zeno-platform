@@ -501,7 +501,7 @@ function ordersPage(ctx, { rows, meta, filters, saved }) {
   </div>`;
 }
 
-function orderDetail(ctx, { order, shipments = [] }) {
+function orderDetail(ctx, { order, shipments = [], carriers = [] }) {
   const locale = ctx.locale;
   const items = table({
     columns: [{ label: bi(locale, 'المنتج', 'Product') }, { label: bi(locale, 'السعر', 'Price') }, { label: bi(locale, 'الكمية', 'Qty') }, { label: bi(locale, 'الإجمالي', 'Total') }],
@@ -540,6 +540,8 @@ function orderDetail(ctx, { order, shipments = [] }) {
         .join('')}</ul>`
     : `<div class="empty">${esc(bi(locale, 'مفيش حركة على الطلب لسه.', 'No moves on this order yet.'))}</div>`;
 
+  const connectedCarriers = (carriers || []).filter((c) => c && c.status === 'connected' && c.has_key && !c.last_error);
+  const carriersNeedingAttention = (carriers || []).filter((c) => c && c.has_key && (c.status === 'error' || c.last_error || c.status !== 'connected'));
   const SHIP_LABEL = {
     ar: { pending: 'لم يبدأ التوصيل', out_for_delivery: 'قيد التوصيل', delivered: 'تم التسليم', refused: 'تم الرفض', postponed: 'مؤجل' },
     en: { pending: 'Delivery not started', out_for_delivery: 'Out for delivery', delivered: 'Delivered', refused: 'Refused', postponed: 'Postponed' }
@@ -574,6 +576,31 @@ function orderDetail(ctx, { order, shipments = [] }) {
           )
           .join('')}</ul>`
       : `<p class="muted">${esc(bi(locale, 'مفيش شحنة للطلب ده لسه.', 'No shipment for this order yet.'))}</p>`}
+    ${canCreate && connectedCarriers.length
+      ? `<form method="post" action="/app/store/orders/${attr(order.id)}/shipment" class="form-grid u-3">
+          ${csrfInput(ctx.csrf)}
+          ${field({
+            name: 'carrier',
+            label: bi(locale, 'الشحنة تتعمل عند', 'Create the parcel with'),
+            type: 'select',
+            value: connectedCarriers[0].carrier,
+            options: connectedCarriers.map((c) => ({ value: c.carrier, label: c.name || c.carrier })),
+            hint: bi(locale, 'الشركة بتديك رقم البوليصة بنفسها، مفيش حاجة تتكتب بإيدك.', 'The carrier issues the waybill itself; nothing is typed by hand.'),
+            locale
+          })}
+          <div class="span-2"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'أنشئ الشحنة عند الشركة', 'Create the parcel at the carrier'))}</button></div>
+        </form>
+        <p class="muted">${esc(bi(locale, 'أو سجّل شحنة بإيدك من غير شركة:', 'Or record a shipment by hand, without a carrier:'))}</p>`
+      : ''}
+    ${canCreate && !connectedCarriers.length && carriersNeedingAttention.length
+      ? `<p class="alert alert-danger">${esc(
+        bi(
+          locale,
+          `ربط ${carriersNeedingAttention.map((c) => c.name || c.carrier).join(' و ')} محتاج مراجعة الأول — افتح إعدادات المتجر واختبر المفتاح.`,
+          `The ${carriersNeedingAttention.map((c) => c.name || c.carrier).join(' and ')} connection needs attention first — open the store settings and test the key.`
+        )
+      )} <a class="btn btn-secondary btn-sm" href="/app/store/settings#carriers">${esc(bi(locale, 'إعدادات الشحن', 'Carrier settings'))}</a></p>`
+      : ''}
     ${canCreate
       ? `<form method="post" action="/ship/shipments" class="form-grid u-3">
           ${csrfInput(ctx.csrf)}
@@ -666,7 +693,7 @@ function couponsPage(ctx, { rows }) {
   </div>`;
 }
 
-function settingsPage(ctx, { settings, identity, featuredRows = [], search = [], pq = '', error, previewProduct = null }) {
+function settingsPage(ctx, { settings, identity, featuredRows = [], search = [], pq = '', error, previewProduct = null, carriers = [] }) {
   const locale = ctx.locale;
   const s = settings;
   const id = identity || storeService.identityOf(settings, {});
@@ -749,12 +776,77 @@ function settingsPage(ctx, { settings, identity, featuredRows = [], search = [],
     </div>
     <div class="form-actions"><button class="btn btn-primary" type="submit">${esc(t(locale, 'btn.save'))}</button></div>
   </form>
+  ${carriersPanel(ctx, carriers)}
   ${fontPanel(ctx, id, previewProduct)}
   ${sectionsPanel(ctx, id)}
   ${featuredPanel(ctx, id, { featuredRows, search, pq })}
   ${announcePanel(ctx, id)}
   ${domainPanel(ctx, id)}
   <script src="/assets/identity.js" defer></script>`;
+}
+
+/**
+ * The merchant's own carrier account.
+ *
+ * Each store ships on its own ShipBlu (or Bosta) account, never on a platform
+ * account that bills the founder for every client's parcels. The key is written
+ * once, stored encrypted, and never comes back to the browser: this panel can
+ * only say whether a key is set and what the carrier answered the last time we
+ * called it with that key.
+ */
+function carriersPanel(ctx, carriers = []) {
+  const locale = ctx.locale;
+  if (!carriers.length) return '';
+  // Three states, and the badge never contradicts the strip under it: a key the
+  // carrier rejected is never green, even if an older test once passed.
+  const stateWord = (carrier) => {
+    if (carrier.status === 'error' || carrier.last_error) return `<span class="badge badge-danger">${esc(bi(locale, 'المفتاح مرفوض', 'Key rejected'))}</span>`;
+    if (carrier.status === 'connected') return `<span class="badge badge-ok">${esc(bi(locale, 'متصل', 'Connected'))}</span>`;
+    if (carrier.has_key) return `<span class="badge badge-warn">${esc(bi(locale, 'مفتاح محفوظ، مش متأكد', 'Key saved, unconfirmed'))}</span>`;
+    return `<span class="badge badge-muted">${esc(bi(locale, 'مش متصل', 'Not connected'))}</span>`;
+  };
+  // One sentence, in his language, with the carrier's own words after it when
+  // the carrier sent any. Never two statuses glued together.
+  const failureLine = (carrier) => {
+    const raw = String(carrier.last_error || '').trim();
+    const code = raw.match(/^HTTP (\d{3})$/i);
+    const name = carrier.name || carrier.carrier;
+    if (!raw) return bi(locale, `${name} رفضت المفتاح.`, `${name} rejected the key.`);
+    if (code) return bi(locale, `${name} رفضت المفتاح (${code[1]}).`, `${name} rejected the key (${code[1]}).`);
+    return bi(locale, `${name} رفضت المفتاح: ${raw}`, `${name} rejected the key: ${raw}`);
+  };
+  return `<div class="panel" id="carriers">
+    <div class="panel-head"><h2>${esc(bi(locale, 'شركات الشحن', 'Carriers'))}</h2>
+      <span class="muted">${esc(bi(locale, 'كل متجر بيشحن على حسابه هو عند الشركة. المفتاح بيتخزن مشفر ومش بيرجع للصفحة تاني.', "Each store ships on its own account at the carrier. The key is stored encrypted and never comes back to the page."))}</span></div>
+    ${carriers
+      .map(
+        (c) => `<div class="carrier-card">
+      <div class="carrier-head">
+        <strong>${esc(c.name || c.carrier)}</strong>
+        ${stateWord(c)}
+      </div>
+      <p class="muted">${esc(
+        bi(
+          locale,
+          `الحساب ده بتاع متجرك إنت، مش حساب ZENO: الشحن بيتحسب على حسابك عند ${c.name || c.carrier}.`,
+          `This is your own account, not ZENO's: parcels are billed to your ${c.name || c.carrier} account.`
+        )
+      )}</p>
+      ${c.last_tested_at ? `<p class="muted">${esc(bi(locale, 'آخر اختبار:', 'Last tested:'))} ${esc(dateTime(c.last_tested_at, locale))}</p>` : ''}
+      ${c.last_error ? `<p class="alert alert-danger">${esc(failureLine(c))}</p>` : ''}
+      <form method="post" action="/app/store/carriers/${attr(c.carrier)}" class="form-grid">
+        ${csrfInput(ctx.csrf)}
+        ${field({ name: 'api_key', label: bi(locale, 'مفتاح الربط من الشركة', 'The key from the carrier'), value: '', hint: c.has_key ? bi(locale, 'سيب الخانة فاضية عشان تسيب المفتاح المحفوظ زي ما هو.', 'Leave it empty to keep the saved key.') : '', locale })}
+        ${field({ name: 'zone_id', label: bi(locale, 'منطقة الشحن عند الشركة', 'Carrier zone'), value: c.zone_id || '', locale })}
+        <div class="form-actions span-2">
+          <button class="btn btn-primary btn-sm" type="submit">${esc(bi(locale, 'احفظ', 'Save'))}</button>
+          <button class="btn btn-secondary btn-sm" type="submit" formaction="/app/store/carriers/${attr(c.carrier)}/test"${c.has_key ? '' : ' disabled'}>${esc(bi(locale, 'اختبر الربط', 'Test the connection'))}</button>
+        </div>
+      </form>
+    </div>`
+      )
+      .join('')}
+  </div>`;
 }
 
 /** Font picker for the storefront only, with a live preview of a product card. */

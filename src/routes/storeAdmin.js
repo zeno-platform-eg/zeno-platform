@@ -9,6 +9,7 @@ const appViews = require('../views/app');
 const errorView = require('../views/error');
 const page = require('./pageContext');
 const storeService = require('../services/store');
+const carriers = require('../services/carriers');
 const rbac = require('../core/rbac');
 const shippingService = require('../services/shipping');
 const { t, bi } = require('../core/i18n');
@@ -404,7 +405,8 @@ router.get('/orders/:id', async (req, res, next) => {
       active: 'orders',
       body: views.orderDetail(ctx, {
         order: result.body.order,
-        shipments: shippingService.orderShipments(req.tenant.id, result.body.order.id)
+        shipments: shippingService.orderShipments(req.tenant.id, result.body.order.id),
+        carriers: carriers.listConnections(req.tenant.id)
       }) + views.replyPanel(ctx, { order: result.body.order })
     });
   } catch (err) {
@@ -616,6 +618,93 @@ router.post('/settings/domain/verify', async (req, res, next) => {
   }
 });
 
+// ── The merchant's own carrier account ─────────────────────────────────────
+// The key belongs to this tenant, is encrypted at rest, never comes back to the
+// browser and never reaches a log. Only a real call to the carrier turns the
+// card from "key saved" to "connected".
+router.post('/carriers/:code', async (req, res, next) => {
+  try {
+    const identity = await page.me(req);
+    if (!page.can(identity, 'app.store.settings')) {
+      return errorView.send(res, 403, { titleAr: 'مش مسموح', titleEn: 'Not allowed', messageAr: 'مش من حقك تعدل إعدادات المتجر.', messageEn: 'You cannot change the store settings.' });
+    }
+    carriers.saveConnection({
+      tenantId: req.tenant.id,
+      carrier: String(req.params.code || ''),
+      apiKey: req.body.api_key,
+      environment: req.body.environment,
+      zoneId: req.body.zone_id,
+      packageSize: req.body.package_size,
+      actor: identity && identity.user ? identity.user.id : null,
+      req
+    });
+    http.setFlash(res, {
+      type: 'ok',
+      message: bi(req.locale, 'اتحفظ المفتاح. اضغط «اختبر الربط» عشان الشركة نفسها تأكده.', 'The key is saved. Press "Test the connection" so the carrier itself confirms it.')
+    });
+  } catch (err) {
+    http.setFlash(res, { type: 'error', message: err.message });
+  }
+  return res.redirect(303, '/app/store/settings#carriers');
+});
+
+router.post('/carriers/:code/test', async (req, res, next) => {
+  try {
+    const identity = await page.me(req);
+    if (!page.can(identity, 'app.store.settings')) {
+      return errorView.send(res, 403, { titleAr: 'مش مسموح', titleEn: 'Not allowed', messageAr: 'مش من حقك تعدل إعدادات المتجر.', messageEn: 'You cannot change the store settings.' });
+    }
+    const result = await carriers.testConnection({
+      tenantId: req.tenant.id,
+      carrier: String(req.params.code || ''),
+      actor: identity && identity.user ? identity.user.id : null,
+      req
+    });
+    http.setFlash(
+      res,
+      result.ok
+        ? { type: 'ok', message: bi(req.locale, `اتصلنا بالشركة بمفتاحك، والربط شغال (HTTP ${result.http_status}).`, `We called the carrier with your key and the connection works (HTTP ${result.http_status}).`) }
+        : {
+          type: 'error',
+          message: (() => {
+            const name = String(req.params.code || '') === 'bosta' ? 'Bosta' : 'ShipBlu';
+            const raw = String(result.error || '').trim();
+            const code = String(result.http_status || '').trim();
+            // The carrier's own sentence when it sent one, the status code when
+            // it did not. Never "HTTP 403: HTTP 403".
+            const tail = raw && !/^HTTP \d{3}$/i.test(raw) ? raw : '';
+            const head = code ? `${name} رفضت المفتاح (${code}).` : `${name} رفضت المفتاح.`;
+            return tail ? `${head} ${tail}` : head;
+          })()
+        }
+    );
+  } catch (err) {
+    http.setFlash(res, { type: 'error', message: err.message });
+  }
+  return res.redirect(303, '/app/store/settings#carriers');
+});
+
+// A real parcel at the carrier, with the waybill the carrier issues.
+router.post('/orders/:id/shipment', async (req, res, next) => {
+  const back = `/app/store/orders/${encodeURIComponent(req.params.id)}`;
+  try {
+    const identity = await page.me(req);
+    if (!page.can(identity, 'app.store.orders')) {
+      return errorView.send(res, 403, { titleAr: 'مش مسموح', titleEn: 'Not allowed', messageAr: 'مش من حقك تعمل شحنة على الطلب ده.', messageEn: 'You cannot create a shipment on this order.' });
+    }
+    const shipment = await carriers.createShipment({
+      tenantId: req.tenant.id,
+      carrier: String(req.body.carrier || ''),
+      orderId: req.params.id,
+      req
+    });
+    http.setFlash(res, { type: 'ok', message: bi(req.locale, `اتعملت الشحنة عند ${shipment.carrier_name}، بوليصة ${shipment.tracking_number}`, `The parcel is created at ${shipment.carrier_name}, waybill ${shipment.tracking_number}`) });
+  } catch (err) {
+    http.setFlash(res, { type: 'error', message: err.message });
+  }
+  return res.redirect(303, back);
+});
+
 router.get('/settings', async (req, res, next) => {
   try {
     const pq = String(req.query.pq || '').slice(0, 80);
@@ -639,6 +728,7 @@ router.get('/settings', async (req, res, next) => {
         featuredRows: storeService.pickedProducts(req.tenant.id, result.body.settings),
         previewProduct: storeService.previewProduct(req.tenant.id),
         search: (search.body && search.body.data) || [],
+        carriers: carriers.listConnections(req.tenant.id),
         pq
       })
     });
