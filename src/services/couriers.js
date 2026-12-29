@@ -44,6 +44,9 @@ function save({ tenantId, courierId = null, data = {} }) {
   if (courierId) {
     const existing = get(tenantId, courierId);
     if (!existing) throw new Error('Courier not found');
+    // A rep switched on counts against the plan's number from that moment, so a
+    // rep saved inactive cannot be walked past the ceiling by editing him on.
+    if (active && !existing.is_active) require('./entitlements').assertWithin(tenantId, 'delivery_agents', 'مندوب');
     db.run(
       `UPDATE couriers SET name = ?, phone = ?, phone_normalized = coalesce(?, phone_normalized), commission_per_order = ?, opening_balance = ?, is_active = ?, updated_at = ?
         WHERE id = ? AND tenant_id = ?`,

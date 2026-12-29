@@ -3771,6 +3771,51 @@ async function main() {
     equal(row.phone_normalized, '1099887766', 'the phone is not reserved when the courier is created');
   });
 
+  await test('a rep switched on counts against the plan, like one added', async () => {
+    // The ceiling counts the reps who are working, so a rep saved switched off
+    // cannot be walked past it by editing him on afterwards.
+    const entitlements = require('../src/services/entitlements');
+    const plan = entitlements.activePlan(tenantAId);
+    const before = db.get('SELECT * FROM plan_features WHERE plan_id = ? AND feature_key = ?', [plan.id, 'delivery_agents']);
+    const used = entitlements.usage(tenantAId, 'delivery_agents');
+    db.run(
+      `INSERT INTO plan_features (plan_id, feature_key, enabled, limit_value) VALUES (?, 'delivery_agents', 1, ?)
+       ON CONFLICT (plan_id, feature_key) DO UPDATE SET enabled = 1, limit_value = excluded.limit_value`,
+      [plan.id, String(used + 1)]
+    );
+    const off = couriersService.save({ tenantId: tenantAId, data: { name: 'مندوب موقوف', phone: '01055550001', is_active: 0 } });
+    equal(Number(db.get('SELECT is_active FROM couriers WHERE id = ?', [off.id]).is_active), 0, 'the rep was not saved switched off');
+    couriersService.save({ tenantId: tenantAId, data: { name: 'مندوب المبيعات', phone: '01055550002' } });
+    equal(entitlements.usage(tenantAId, 'delivery_agents'), used + 1, 'the allowance was not filled');
+
+    let refused = null;
+    try {
+      couriersService.save({ tenantId: tenantAId, courierId: off.id, data: { name: 'مندوب موقوف', phone: '01055550001', is_active: 1 } });
+    } catch (err) {
+      refused = err;
+    }
+    assert(refused, 'a rep switched on past the plan limit was accepted');
+    assert(/وصلت للحد الأقصى/.test(refused.message), 'the refusal is not the plan message the merchant reads');
+    equal(Number(db.get('SELECT is_active FROM couriers WHERE id = ?', [off.id]).is_active), 0, 'the rep was switched on anyway');
+
+    db.run("UPDATE plan_features SET limit_value = ? WHERE plan_id = ? AND feature_key = 'delivery_agents'", [String(used + 2), plan.id]);
+    couriersService.save({ tenantId: tenantAId, courierId: off.id, data: { name: 'مندوب موقوف', phone: '01055550001', is_active: 1 } });
+    equal(Number(db.get('SELECT is_active FROM couriers WHERE id = ?', [off.id]).is_active), 1, 'a rep under the ceiling could not be switched on');
+
+    // The suite goes on with the account as it was.
+    db.run('DELETE FROM couriers WHERE id IN (?, ?)', [off.id, db.get("SELECT id FROM couriers WHERE tenant_id = ? AND phone_normalized = '1055550002'", [tenantAId]).id]);
+    if (before) {
+      db.run('UPDATE plan_features SET enabled = ?, limit_value = ? WHERE plan_id = ? AND feature_key = ?', [
+        before.enabled,
+        before.limit_value,
+        plan.id,
+        'delivery_agents'
+      ]);
+    } else {
+      db.run("DELETE FROM plan_features WHERE plan_id = ? AND feature_key = 'delivery_agents'", [plan.id]);
+    }
+  });
+
   await test('the merchant sets the courier sign-in, and the PIN is stored hashed', async () => {
     const pageRes = await tenantOwner.get('/ship/couriers');
     const csrf = /name="_csrf" value="([^"]+)"/.exec(pageRes.text)[1];
