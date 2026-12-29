@@ -429,7 +429,7 @@ function pickedProducts(tenantId, settings, limit = 24) {
 function previewProduct(tenantId) {
   return (
     db.get(
-      "SELECT id, name, price, image_url, category_name FROM (SELECT p.*, c.name AS category_name FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.tenant_id = ? AND p.is_active = 1 AND coalesce(p.image_url, '') <> '' ORDER BY p.created_at DESC LIMIT 1)",
+      "SELECT id, name, price, image_url, category_name FROM (SELECT p.*, c.name AS category_name FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.tenant_id = ? AND p.is_active = 1 AND coalesce(p.image_url, '') <> '' ORDER BY p.created_at DESC LIMIT 1) AS pick",
       [tenantId]
     ) ||
     db.get(
@@ -1366,7 +1366,7 @@ function customersSummary(tenantId) {
        (SELECT count(*) FROM (
           SELECT o.customer_id FROM orders o
            WHERE o.tenant_id = ? AND o.customer_id IS NOT NULL AND o.status <> 'cancelled'
-           GROUP BY o.customer_id HAVING count(*) > 1)) AS repeat,
+           GROUP BY o.customer_id HAVING count(*) > 1) AS repeaters) AS repeat,
        (SELECT coalesce(sum(o.total), 0) FROM orders o
           WHERE o.tenant_id = ? AND o.customer_id IS NOT NULL AND o.status <> 'cancelled') AS spent`,
     [tenantId, tenantId, tenantId]
