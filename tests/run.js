@@ -5622,6 +5622,71 @@ async function main() {
     assert(landed.text.includes('مشروع Supabase بتاعه'), 'the page does not say the data lives in his own project');
   });
 
+  // «دخول كالعميل» was reported broken once — it was said to build the founder's
+  // own identity, which would make every check he makes through it a lie. These
+  // are the four things that have to hold: whose identity the session carries,
+  // what role it grants, that the screen says it is impersonation, and that he
+  // gets back to Control afterwards without signing in again.
+  await test("«دخول كالعميل» carries the client's identity, says so, and comes back to Control", async () => {
+    const boss = client();
+    const loginPage = await boss.get('/control/login');
+    const login = await boss.post('/control/login', {
+      _csrf: extractCsrf(loginPage.text),
+      email: FOUNDER.email,
+      password: FOUNDER.password
+    });
+    equal(login.status, 303, 'the founder could not sign in');
+
+    const owner = db.get(
+      'SELECT u.id, u.email, u.full_name FROM users u JOIN tenants t ON t.owner_user_id = u.id WHERE t.id = ?',
+      [tenantAId]
+    );
+    assert(owner, 'the test tenant has no owner to impersonate');
+
+    const tenantPage = await boss.get(`/control/tenants/${tenantAId}`);
+    equal(tenantPage.status, 200);
+    const entered = await boss.post(`/control/tenants/${tenantAId}/impersonate`, {
+      _csrf: extractCsrf(tenantPage.text)
+    });
+    equal(entered.status, 303, `the press did not open the workspace: ${entered.status}`);
+    equal(entered.location, '/app');
+
+    const workspace = await boss.get('/app');
+    equal(workspace.status, 200);
+    assert(workspace.text.includes(owner.email), 'the workspace does not show the client as the signed-in person');
+    assert(!workspace.text.includes(FOUNDER.email), "the workspace carries the founder's identity");
+    assert(workspace.text.includes('أنت داخل كحساب العميل'), 'nothing on screen says this is an impersonated session');
+
+    // The identity the API answers with is the client's, on the client's role,
+    // with none of the platform's own permissions.
+    const me = await boss.get('/api/v1/auth/me', { headers: { 'x-zeno-surface': 'app' } });
+    equal(me.status, 200);
+    equal(me.body.user.id, owner.id, 'the session is not the client');
+    equal(me.body.user.email, owner.email);
+    equal(me.body.user.isPlatform, false);
+    equal(me.body.role, 'owner');
+    const platformPerms = (me.body.permissions || []).filter((p) => /^(control|platform)\./.test(p));
+    equal(platformPerms.length, 0, `the impersonated session carries platform permissions: ${platformPerms.join(', ')}`);
+
+    // The way back is a POST like every other mutation, so it has to carry the
+    // token. Without it the founder was left on a 403 page, still inside the
+    // client's account, with no way out but signing in again.
+    const barStart = workspace.text.indexOf('stop-impersonation');
+    assert(barStart > -1, 'the way back to Control is gone from the bar');
+    const bar = workspace.text.slice(barStart - 200, barStart + 700);
+    assert(/name="_csrf"/.test(bar), 'the way back to Control carries no CSRF token');
+    const out = await boss.post('/app/stop-impersonation', { _csrf: extractCsrf(workspace.text) });
+    equal(out.status, 303, `the way back to Control failed: ${out.status}`);
+    equal(out.location, `/control/tenants/${tenantAId}`);
+
+    const afterApp = await boss.get('/app');
+    assert(afterApp.status === 302 || afterApp.status === 303, `the workspace is still open: ${afterApp.status}`);
+    assert(!String(afterApp.text).includes('أنت داخل كحساب العميل'), 'the impersonated session survived the exit');
+    const control = await boss.get('/control');
+    equal(control.status, 200, 'the founder did not get back to Control');
+    assert(control.text.includes(FOUNDER.email), 'Control no longer knows who he is');
+  });
+
   await test('the pooler list is read as a list, and session mode wins over transaction mode', async () => {
     const fake = async () => ({
       ok: true,

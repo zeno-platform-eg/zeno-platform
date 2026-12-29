@@ -209,6 +209,7 @@ function shell(opts) {
     body,
     tenantBrand = null,
     impersonating = false,
+    csrf = '',
     subtitle = '',
     actions = '',
     surface = 'control',
@@ -245,6 +246,7 @@ ${impersonating
   ? `<div class="impersonation-bar">
   <span>${esc('أنت داخل كحساب العميل — أي تصرف هنا بيتحسب على حسابه.')}</span>
   <form method="post" action="/app/stop-impersonation" class="inline-form">
+    ${csrfInput(csrf)}
     <button class="btn btn-sm btn-secondary" type="submit">${esc('اخرج وارجع للوحة التحكم')}</button>
   </form>
 </div>`
