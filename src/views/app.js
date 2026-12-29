@@ -45,6 +45,13 @@ function allowedByRole(key, permissions) {
   return permissions.includes(needed);
 }
 
+/** Whether the person reading the page holds one permission. */
+function mayOpen(ctx, permission) {
+  const list = ctx && ctx.me && Array.isArray(ctx.me.permissions) ? ctx.me.permissions : null;
+  if (!list) return true;
+  return list.includes(permission);
+}
+
 function nav(locale, modules = ['store', 'seller', 'ship'], tenantId = null, only = null, permissions = null) {
   const account = bi(locale, 'الحساب', 'Account');
   // The merchant's sixteen sections, in his own order. Every entry opens a real
@@ -498,7 +505,7 @@ function dashboard(ctx, { tenant, branding, subscription, entitlements, members,
         </div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>${esc(bi(locale, 'الفريق', 'Team'))}</h2><a class="btn btn-secondary btn-sm" href="/app/users">${esc(t(locale, 'nav.users'))}</a></div>
+        <div class="panel-head"><h2>${esc(bi(locale, 'الفريق', 'Team'))}</h2>${mayOpen(ctx, 'app.users.manage') ? `<a class="btn btn-secondary btn-sm" href="/app/users">${esc(t(locale, 'nav.users'))}</a>` : ''}</div>
         ${team}
       </div>
     </div>
