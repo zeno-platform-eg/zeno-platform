@@ -91,6 +91,25 @@ function assertWithin(tenantId, key, what) {
   }
 }
 
+/**
+ * The plan's ceiling on a counted feature, as one line a person can read, or
+ * null when the plan says nothing about it. A screen prints a number only
+ * where the plan has one: an empty plan row is not a zero.
+ */
+function quotaLine(tenantId, key, whatAr, whatEn) {
+  if (!tenantId) return null;
+  const limit = rule(tenantId, key);
+  if (!limit || !limit.enabled || !Number.isFinite(limit.limit)) return null;
+  const used = usage(tenantId, key);
+  if (used === null) return null;
+  return {
+    used,
+    limit: limit.limit,
+    ar: `${limit.limit} ${whatAr} في باقتك، استخدمت ${used}`,
+    en: `${limit.limit} ${whatEn} on your plan, ${used} used`
+  };
+}
+
 /** True when the plan turns a feature on (coupons, custom_domain, api_access…). */
 function allows(tenantId, key) {
   const limit = rule(tenantId, key);
@@ -120,4 +139,4 @@ function summary(tenantId) {
   };
 }
 
-module.exports = { activePlan, rule, usage, assertWithin, allows, summary };
+module.exports = { activePlan, rule, usage, assertWithin, allows, summary, quotaLine };

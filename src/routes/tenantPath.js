@@ -118,7 +118,11 @@ router.post('/:slug/login', resolve, async (req, res, next) => {
     const result = await api.post(req, '/api/v1/auth/login', {
       email: req.body.email,
       password: req.body.password,
-      surface: 'app'
+      surface: 'app',
+      // The door is part of the credential: without it the check never runs.
+      role: String(req.body.role || ''),
+      system: /\/ship\//.test(String(req.path || '')) ? 'ship' : 'app',
+      tenantSlug: req.pathTenant ? req.pathTenant.slug : ''
     });
     if (result.status !== 200) {
       if (result.status === 429) return http.tooMany(res, 60);

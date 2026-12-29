@@ -698,7 +698,7 @@ const LOGIN_ROLES = {
 function roleTilesFrom(locale, doors, selected) {
   if (!doors || !doors.length) return '';
   const active = doors.some((d) => d.key === selected) ? selected : doors[0].key;
-  return `<div class="role-tiles" role="radiogroup" aria-label="${attr(bi(locale, 'نوع الحساب', 'Account type'))}">${doors
+  return `<div class="role-tiles role-tiles-${doors.length}" role="radiogroup" aria-label="${attr(bi(locale, 'نوع الحساب', 'Account type'))}">${doors
     .map((d) => `<label class="role-tile" data-role="${attr(d.key)}">
       <input type="radio" name="role" value="${attr(d.key)}" ${d.key === active ? 'checked' : ''}>
       <span class="role-tile-face">${ROLE_ICONS[d.icon] || ROLE_ICONS.user}<span class="role-tile-label">${esc(locale === 'en' ? d.en : d.ar)}</span></span>
@@ -715,7 +715,11 @@ function roleButtonLabel(locale, doors, selected) {
 
 function tenantLoginPage({ locale, tenant, branding, csrf = '', error = '', email = '', next = '', action = '', doors = null, role = '', system = 'app' }) {
   const name = (branding && branding.display_name) || tenant.name;
-  const doorsShown = Array.isArray(doors) && doors.length ? doors : LOGIN_ROLES[system === 'ship' ? 'ship' : 'app'];
+  const baseDoors = Array.isArray(doors) && doors.length ? doors : LOGIN_ROLES[system === 'ship' ? 'ship' : 'app'];
+  // How many doors the card carries is the plan's call: a plan without
+  // self-registration opens the owner and staff doors only. The server refuses
+  // the other doors whether or not they are drawn.
+  const doorsShown = require('../services/doors').forTenant(tenant && tenant.id, baseDoors);
   // A platform asset is never a tenant's mark: /brand/ belongs to us, so it is
   // ignored here. A tenant who has uploaded a logo gets their logo. A tenant
   // who has not gets nothing at all — no letter in a coloured square, because a

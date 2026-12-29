@@ -86,7 +86,10 @@ router.post('/login', async (req, res, next) => {
     const result = await api.post(req, '/api/v1/auth/login', {
       email: req.body.email,
       password: req.body.password,
-      surface: 'app'
+      surface: 'app',
+      role: String(req.body.role || ''),
+      system: 'ship',
+      tenantSlug: req.pathTenant ? req.pathTenant.slug : ''
     });
     const err = (result.body && result.body.error) || {};
     const message = (req.locale === 'en' ? err.message : err.message_ar) || (req.locale === 'en' ? 'Incorrect email or password.' : 'البريد أو كلمة المرور غير صحيحة.');

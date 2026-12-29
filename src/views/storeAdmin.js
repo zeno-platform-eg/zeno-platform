@@ -79,6 +79,15 @@ function overview(ctx, { settings, stats, categories, storeUrl }) {
 
 function productsPage(ctx, { rows, meta, categories, filters, saved }) {
   const locale = ctx.locale;
+  // The plan's ceiling on this screen, printed where the merchant adds products
+  // and pictures. No plan row, no number.
+  const quota = require('../services/entitlements');
+  const quotaLines = [
+    quota.quotaLine(ctx.tenantId, 'products', 'منتج', 'products'),
+    quota.quotaLine(ctx.tenantId, 'store_images', 'صورة', 'images')
+  ]
+    .filter(Boolean)
+    .map((line) => (locale === 'en' ? line.en : line.ar));
   const list = table({
     columns: [
       { label: bi(locale, 'المنتج', 'Product') },
@@ -100,6 +109,7 @@ function productsPage(ctx, { rows, meta, categories, filters, saved }) {
   });
   return `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'المنتجات', 'Products'))}</h2><a class="btn btn-primary btn-sm" href="/app/store/products/new">${esc(bi(locale, 'منتج جديد', 'New product'))}</a></div>
+    ${quotaLines.length ? `<p class="muted" data-plan-quota>${esc(quotaLines.join(' \u00b7 '))}</p>` : ''}
     ${filterBar({
       locale,
       action: '/app/store/products',
@@ -250,6 +260,8 @@ function returnsPage(ctx, { rows }) {
 
 function categoriesPage(ctx, { rows, canManage }) {
   const locale = ctx.locale;
+  const categoriesQuota = require('../services/entitlements').quotaLine(ctx.tenantId, 'categories', 'قسم', 'categories');
+  const categoriesLine = categoriesQuota ? (locale === 'en' ? categoriesQuota.en : categoriesQuota.ar) : '';
   const list = table({
     columns: [
       { label: bi(locale, 'التصنيف', 'Category') },
@@ -280,6 +292,7 @@ function categoriesPage(ctx, { rows, canManage }) {
   return `${form}
   <div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'التصنيفات', 'Categories'))}</h2><span class="muted">${rows.length}</span></div>
+    ${categoriesLine ? `<p class="muted" data-plan-quota>${esc(categoriesLine)}</p>` : ''}
     <p class="muted">${esc(bi(locale, 'التصنيف اللي فيه منتجات مش بيتحذف: انقل منتجاته الأول، عشان مفيش منتج يفضل من غير تصنيف من غير ما تعرف.', 'A category that holds products cannot be deleted: move its products first, so nothing loses its category without you knowing.'))}</p>
     ${list}
   </div>`;

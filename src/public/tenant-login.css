@@ -218,6 +218,10 @@ body.tlogin-body .btn-primary::after {
   margin: 0 0 18px;
 }
 .role-tile { position: relative; display: block; cursor: pointer; min-width: 0; }
+/* As many columns as the plan opens doors: a two-door card fills its row
+   instead of leaving two empty cells on one side. */
+.role-tiles-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.role-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .role-tile input {
   position: absolute; width: 1px; height: 1px; margin: 0;
   opacity: 0; pointer-events: none;

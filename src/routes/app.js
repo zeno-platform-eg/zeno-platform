@@ -60,7 +60,10 @@ router.post('/login', async (req, res, next) => {
     const result = await api.post(req, '/api/v1/auth/login', {
       email: req.body.email,
       password: req.body.password,
-      surface: 'app'
+      surface: 'app',
+      role: String(req.body.role || ''),
+      system: 'app',
+      tenantSlug: req.pathTenant ? req.pathTenant.slug : ''
     });
     if (result.status !== 200) {
       if (result.status === 429) return http.tooMany(res, 60);

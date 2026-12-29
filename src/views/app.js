@@ -622,6 +622,8 @@ function company(ctx, { tenant, branding, canManage }) {
 
 function users(ctx, { members, roles, canManage }) {
   const locale = ctx.locale;
+  const usersQuota = require('../services/entitlements').quotaLine(ctx.tenantId, 'users', 'مستخدم', 'users');
+  const usersLine = usersQuota ? (locale === 'en' ? usersQuota.en : usersQuota.ar) : '';
   const list = table({
     columns: [
       { label: bi(locale, 'المستخدم', 'User') },
@@ -665,7 +667,7 @@ function users(ctx, { members, roles, canManage }) {
         <p class="muted">${esc(bi(locale, 'المستخدم بياخد رابط تفعيل لمرة واحدة بدل كلمة مرور مبدئية.', 'The user gets a single-use setup link instead of an initial password.'))}</p>
       </form>`
     : '';
-  const body = `${invite}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المستخدمون والأدوار', 'Users and roles'))}</h2></div>${list}</div>`;
+  const body = `${invite}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المستخدمون والأدوار', 'Users and roles'))}</h2></div>${usersLine ? `<p class="muted" data-plan-quota>${esc(usersLine)}</p>` : ''}${list}</div>`;
   return page(ctx, { title: t(locale, 'nav.users'), active: 'users', body });
 }
 
