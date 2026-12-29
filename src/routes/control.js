@@ -61,8 +61,10 @@ router.post('/registrations/:id/logo', express.raw({ type: Object.keys(LOGO_TYPE
 // ── Sign in / out ──────────────────────────────────────────────────────────
 router.get('/login', async (req, res, next) => {
   try {
-    const identity = await page.me(req);
-    if (identity && identity.user.isPlatform) return res.redirect('/control');
+    // The door always asks. It used to forward a visitor straight into the
+    // console when a Control cookie happened to be in the browser, so a link at
+    // the bottom of a public page opened the owner console with no password.
+    // The session still works for /control itself; the door does not read it.
     const brandRes = await api.get(req, '/api/v1/public/brand');
     const csrf = http.publicCsrf(req, res);
     res.type('html').send(

@@ -78,6 +78,43 @@ function clearSessionCookie(res, surface) {
   res.append('Set-Cookie', `${COOKIE_NAMES[surface]}=; ${cookieOptions(0)}`);
 }
 
+/**
+ * How long a Control session may live.
+ *
+ * A founder console is the one surface that can read every tenant, move money
+ * and open a client's account, and it is opened from a phone in a pocket as
+ * often as from a desk. So it is deliberately short-lived:
+ *
+ *   idle 30 minutes  - long enough to answer a message and come back to the
+ *                      same screen, short enough that a phone left on a table
+ *                      stops being a way in.
+ *   absolute 12 hours - one working day, whatever he does. Even a session in
+ *                      constant use dies before the next morning.
+ *
+ * Both are enforced here, on the server, on every request: an expired row is
+ * revoked, so a copied cookie is worthless the moment either limit passes, not
+ * only when the browser decides to drop it. The workspace surface is untouched.
+ */
+const CONTROL_IDLE_MINUTES = 30;
+const CONTROL_ABSOLUTE_HOURS = 12;
+
+/** True when a Control session has outlived its limits; the row is revoked. */
+function expiredByAge(row) {
+  if (!row || row.surface !== 'control') return false;
+  const now = Date.now();
+  const created = new Date(row.created_at).getTime();
+  const lastSeen = new Date(row.last_seen_at || row.created_at).getTime();
+  const pastAbsolute = Number.isFinite(created) && now - created > CONTROL_ABSOLUTE_HOURS * 3600_000;
+  const pastIdle = Number.isFinite(lastSeen) && now - lastSeen > CONTROL_IDLE_MINUTES * 60_000;
+  if (!pastAbsolute && !pastIdle) return false;
+  try {
+    db.run('UPDATE sessions SET revoked_at = ? WHERE id = ?', [new Date().toISOString(), row.id]);
+  } catch (err) {
+    // The refusal stands even if the row cannot be written.
+  }
+  return true;
+}
+
 /** Express middleware: attach req.session / req.user / req.courier for a surface. */
 function load(surface) {
   return function sessionMiddleware(req, res, next) {
@@ -100,6 +137,7 @@ function load(surface) {
     if (!row) return next();
     if (row.revoked_at) return next();
     if (new Date(row.expires_at).getTime() < Date.now()) return next();
+    if (expiredByAge(row)) return next();
 
     const nowIso = new Date().toISOString();
     if (Date.now() - new Date(row.last_seen_at).getTime() > 60_000) {
@@ -195,6 +233,9 @@ function csrfProtection(req, res, next) {
 }
 
 module.exports = {
+  expiredByAge,
+  CONTROL_IDLE_MINUTES,
+  CONTROL_ABSOLUTE_HOURS,
   COOKIE_NAMES,
   createSession,
   setSessionCookie,

@@ -36,6 +36,7 @@ function authenticate(req, preferred = ['control', 'app']) {
     );
     if (!row || row.revoked_at) continue;
     if (new Date(row.expires_at).getTime() < Date.now()) continue;
+    if (sessions.expiredByAge(row)) continue;
     if (surface === 'courier') {
       // Read through the router with the session's tenant: a merchant who keeps
       // his own database keeps his couriers there too.
