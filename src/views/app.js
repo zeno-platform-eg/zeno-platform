@@ -489,7 +489,7 @@ function dashboard(ctx, { tenant, branding, subscription, entitlements, members,
   <div class="two-col">
     <div>
       <div class="panel">
-        <div class="panel-head"><h2>${esc(bi(locale, 'مرحباً', 'Welcome'))}, ${esc(branding.display_name)}</h2><a class="btn btn-secondary btn-sm" href="/app/company">${esc(bi(locale, 'تعديل الهوية', 'Edit identity'))}</a></div>
+        <div class="panel-head"><h2>${esc(bi(locale, 'مرحباً', 'Welcome'))}, ${esc(branding && branding.display_name ? branding.display_name : (ctx.tenantName || ctx.brand && ctx.brand.name || ''))}</h2><a class="btn btn-secondary btn-sm" href="/app/company">${esc(bi(locale, 'تعديل الهوية', 'Edit identity'))}</a></div>
         <p class="muted">${esc(bi(locale, 'ده حساب شركتك — باسمك وشعارك وألوانك. كل بياناتك معزولة عن أي عميل تاني.', 'This is your company workspace — your name, logo and colours. Your data is isolated from every other customer.'))}</p>
         <div class="swatch-row">
           <span class="swatch">${L.swatch(branding.color_primary)}${esc(branding.color_primary)}</span>
