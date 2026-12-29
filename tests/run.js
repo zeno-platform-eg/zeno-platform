@@ -3552,8 +3552,31 @@ async function main() {
 
   await test('the Bosta adapter does not pretend to endpoints its documentation does not describe', async () => {
     equal(typeof bosta.registerWebhook, 'undefined');
-    equal(typeof bosta.downloadLabel, 'undefined');
     equal(typeof bosta.listGovernorates, 'undefined');
+    // Bosta does document an air waybill: POST /deliveries/mass-awb with
+    // { trackingNumbers, requestedAwbType, lang } (docs.bosta.co, "Print Air
+    // Waybill", and the v2.0.0 reference). The call stays, and it is made the
+    // way they document it, so a stub answers it here instead of the network.
+    equal(typeof bosta.downloadLabel, 'function');
+    const realFetch = global.fetch;
+    let seen = null;
+    global.fetch = async (url, options = {}) => {
+      seen = { url: String(url), method: options.method, body: options.body };
+      return new Response('%PDF-1.4 suite', { status: 200, headers: { 'content-type': 'application/pdf' } });
+    };
+    try {
+      const label = await bosta.downloadLabel({ apiKey: 'bst_suite_key', trackingNumber: '77873113' });
+      equal(seen.method, 'POST');
+      assert(seen.url.endsWith('/deliveries/mass-awb'), `the label call is not the documented path: ${seen.url}`);
+      const sent = JSON.parse(seen.body);
+      equal(sent.trackingNumbers, '77873113');
+      equal(sent.requestedAwbType, 'A4');
+      assert(['ar', 'en'].includes(sent.lang), `the label call sent no documented language: ${sent.lang}`);
+      equal(label.ok, true);
+      equal(label.bytes.slice(0, 4).toString(), '%PDF');
+    } finally {
+      global.fetch = realFetch;
+    }
     // Creating a delivery is documented, so it exists and needs a real key.
     const result = await bosta.createDeliveryOrder({ apiKey: null, order: { id: 'x' } });
     equal(result.ok, false);

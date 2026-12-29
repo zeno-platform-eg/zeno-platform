@@ -321,7 +321,7 @@ async function fetchLabel({ tenantId, shipmentId, req }) {
   logCall({
     tenantId,
     carrier: shipment.carrier_code,
-    method: 'GET',
+    method: result.method || 'GET',
     endpoint: result.endpoint || `/orders/shipping-label/?tracking_numbers=${shipment.tracking_number}&type=pdf`,
     status: result.status,
     responseBody: result.ok ? `[${result.contentType}] ${result.bytes.length} bytes` : (result.preview || ''),

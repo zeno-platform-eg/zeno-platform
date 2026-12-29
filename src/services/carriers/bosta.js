@@ -8,7 +8,8 @@
  *   GET  /cities/{cityId}/zones                   public; the city's zones
  *   POST /deliveries?apiVersion=1                 create a delivery
  *   POST /deliveries/search                       read deliveries by tracking number
- *   GET  /deliveries/mass-awb?trackingNumbers=…   the air waybill PDF
+ *   POST /deliveries/mass-awb                     the air waybill PDF; body
+ *                                                 { trackingNumbers, requestedAwbType, lang }
  *   GET  /pickups                                 the account's pickups
  *   header: Authorization: <API KEY>              (their key page)
  *   webhook body: { _id, trackingNumber, state, type, cod, timeStamp,
@@ -16,11 +17,13 @@
  *                   numberOfAttempts }
  *   states and exception codes: the tables on their webhook page
  *
- * What Bosta does not serve is not called. There is no /governorates route and
- * no GET /deliveries list or GET /deliveries/{id}: both answer 404 before any
- * authentication happens, which is exactly how the old adapter failed. The
- * coverage tree is cities -> districts (there is no governorate level), and a
- * delivery is read through /deliveries/search, not by fetching an id.
+ * What Bosta does not serve is not called. There is no governorate-level route
+ * and no GET /deliveries list or GET /deliveries/{id}: a path they do not serve
+ * answers 404 before any authentication happens, which is exactly how the old
+ * adapter failed. The coverage tree is cities -> districts (there is no
+ * governorate level), and a delivery is read through /deliveries/search, not by
+ * fetching an id; their single-delivery read is
+ * GET /deliveries/business/{trackingNumber}.
  *
  * Bosta publishes no sandbox, so this adapter has one environment and the
  * connection is stored as production whatever the form posts.
@@ -96,9 +99,16 @@ const ORDER_TYPES = { deliver: 10, cash_collection: 15, exchange: 30, customer_r
  * 1–4 sizes climb. Their vocabulary is words, not numbers: sending the form's
  * number straight through is a rejected order.
  */
-const PACKAGE_TYPES = { 1: 'Small', 2: 'Medium', 3: 'Large', 4: 'Heavy Bulky' };
-/** What their create endpoint actually validates against, in their spelling. */
-const ACCEPTED_PACKAGE_TYPES = ['Parcel', 'Document', 'Small', 'Medium', 'Large', 'Light Bulky', 'Heavy Bulky'];
+const PACKAGE_TYPES = { 1: 'SMALL', 2: 'MEDIUM', 3: 'LARGE', 4: 'Heavy Bulky' };
+/**
+ * Their create page lists the package types in this spelling: "SMALL" -
+ * "MEDIUM" - "LARGE" - "Light Bulky" - "Heavy Bulky". The same page's example
+ * shows "Small" once, and the v2.0.0 reference splits the list into a `size`
+ * field (the five above) and a `packageType` field (Parcel, Document, Light
+ * Bulky, Heavy Bulky), so the parcel kinds are accepted here too and passed
+ * through in the caller's spelling.
+ */
+const ACCEPTED_PACKAGE_TYPES = ['Parcel', 'Document', 'SMALL', 'MEDIUM', 'LARGE', 'Light Bulky', 'Heavy Bulky'];
 
 function mapState(code) {
   const entry = STATE_MAP[Number(code)];
@@ -295,32 +305,52 @@ async function getOrder({ apiKey, trackingNumber, carrierOrderId }) {
 }
 
 /**
- * The air waybill. Bosta prints it through the mass endpoint; one tracking
- * number is a list of one. A non-PDF answer is returned as it came, so the
- * caller can report the carrier's own words instead of a broken file.
+ * The air waybill. Bosta prints it with POST /deliveries/mass-awb and a JSON
+ * body, which is what their "Print Air Waybill" page and the v2.0.0 reference
+ * both describe; the GET with a query string the old adapter sent is not a form
+ * they document. Fifty waybills or fewer come back as the PDF itself (their
+ * page says base64, so a base64 body is decoded), and a longer request comes
+ * back as "we will email it" - handed to the caller as the carrier's own words
+ * instead of as a broken file.
  */
+function pdfFromBase64(text) {
+  const at = text.indexOf('JVBERi'); // a base64 PDF always starts with '%PDF'
+  if (at === -1) return null;
+  const run = text.slice(at).match(/^[A-Za-z0-9+/=]+/);
+  if (!run) return null;
+  const bytes = Buffer.from(run[0], 'base64');
+  return bytes.length > 4 && bytes.slice(0, 4).toString() === '%PDF' ? bytes : null;
+}
+
 async function downloadLabel({ apiKey, trackingNumber }) {
-  const path = `/deliveries/mass-awb?trackingNumbers=${encodeURIComponent(String(trackingNumber || ''))}`;
-  if (!apiKey) return { status: 0, ok: false, bytes: Buffer.alloc(0), contentType: '', error: 'No API key is stored for Bosta', endpoint: path };
-  if (!trackingNumber) return { status: 0, ok: false, bytes: Buffer.alloc(0), contentType: '', error: 'No tracking number is stored for this shipment', endpoint: path };
+  const path = '/deliveries/mass-awb';
+  if (!apiKey) return { status: 0, ok: false, bytes: Buffer.alloc(0), contentType: '', error: 'No API key is stored for Bosta', endpoint: path, method: 'POST' };
+  if (!trackingNumber) return { status: 0, ok: false, bytes: Buffer.alloc(0), contentType: '', error: 'No tracking number is stored for this shipment', endpoint: path, method: 'POST' };
+  const body = { trackingNumbers: String(trackingNumber), requestedAwbType: 'A4', lang: 'ar' };
   let response;
-  let bytes;
+  let raw;
   try {
-    response = await fetch(`${BASE}${path}`, { headers: { Authorization: apiKey } });
-    bytes = Buffer.from(await response.arrayBuffer());
+    response = await fetch(`${BASE}${path}`, {
+      method: 'POST',
+      headers: { Authorization: apiKey, 'content-type': 'application/json', accept: 'application/pdf, application/json' },
+      body: JSON.stringify(body)
+    });
+    raw = Buffer.from(await response.arrayBuffer());
   } catch (err) {
-    return { status: 0, ok: false, bytes: Buffer.alloc(0), contentType: '', error: `Network error: ${err.message}`, endpoint: path };
+    return { status: 0, ok: false, bytes: Buffer.alloc(0), contentType: '', error: `Network error: ${err.message}`, endpoint: path, method: 'POST' };
   }
   const contentType = response.headers.get('content-type') || '';
-  return {
-    status: response.status,
-    ok: response.ok,
-    bytes,
-    contentType,
-    error: response.ok ? null : `HTTP ${response.status}`,
-    preview: response.ok ? null : bytes.toString('utf8').slice(0, 300),
-    endpoint: path
-  };
+  if (!response.ok) {
+    return { status: response.status, ok: false, bytes: Buffer.alloc(0), contentType, error: `HTTP ${response.status}`, preview: raw.toString('utf8').slice(0, 300), endpoint: path, method: 'POST' };
+  }
+  const isPdf = raw.slice(0, 4).toString() === '%PDF';
+  const bytes = isPdf
+    ? raw
+    : pdfFromBase64(raw.toString('utf8')) || (contentType.includes('pdf') ? raw : Buffer.alloc(0));
+  if (!bytes.length) {
+    return { status: response.status, ok: false, bytes: Buffer.alloc(0), contentType, error: 'the carrier answered with something that is not a PDF', preview: raw.toString('utf8').slice(0, 300), endpoint: path, method: 'POST' };
+  }
+  return { status: response.status, ok: true, bytes, contentType: contentType || 'application/pdf', error: null, preview: null, endpoint: path, method: 'POST' };
 }
 
 /**
