@@ -100,9 +100,6 @@ function createApp({ migrateOnBoot = true } = {}) {
   app.use('/courier', require('./routes/courier'));
   // The old shipping URLs keep working: they point at the Ship system now.
   app.use('/app/shipping', (req, res) => res.redirect(301, `/ship${req.url === '/' ? '' : req.url}`));
-  // «اربط قاعدة السيستم»: the customer's own database page, and the OAuth
-  // callback Supabase sends him back to. Mounted before the workspace router so
-  // /app/connect is not read as a workspace section.
   app.use('/app', require('./routes/app'));
   // The tenant's own address: /<slug>/app and /<slug>/ship are the same screens,
   // mounted once more under the tenant's path and bound to that tenant.

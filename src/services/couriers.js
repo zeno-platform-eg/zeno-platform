@@ -184,20 +184,12 @@ async function login({ phone, pin, req, res }) {
     };
   }
 
-  // A courier signs in before his tenant is known, so the search cannot be
-  // routed by tenant: it asks the shared table and then each merchant who keeps
-  // his own database. The workspace status is read separately, because a
-  // merchant's project has no tenants table.
-  const base = `SELECT * FROM couriers
-                 WHERE phone_normalized = ? AND login_status = 'active' AND pin_hash IS NOT NULL`;
-  const candidates = db.sharedAll(base, [key]);
-  for (const tenantId of require('../db/router').attachedIds()) {
-    candidates.push(...db.all(`${base} AND tenant_id = ?`, [key, tenantId]));
-  }
-  for (const candidate of candidates) {
-    const owner = db.get('SELECT status FROM tenants WHERE id = ?', [candidate.tenant_id]);
-    candidate.tenant_status = owner ? owner.status : null;
-  }
+  const candidates = db.all(
+    `SELECT c.*, t.status AS tenant_status
+       FROM couriers c JOIN tenants t ON t.id = c.tenant_id
+      WHERE c.phone_normalized = ? AND c.login_status = 'active' AND c.pin_hash IS NOT NULL`,
+    [key]
+  );
   const usable = candidates.filter(
     (row) => row.tenant_status !== 'closed' && !(row.locked_until && new Date(row.locked_until).getTime() > Date.now())
   );

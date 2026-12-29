@@ -17,7 +17,6 @@
 const config = require('../config');
 const { PgBridge } = require('./pg');
 const { translate } = require('./sql-translate');
-const router = require('./router');
 
 let bridge = null;
 let depth = 0;
@@ -43,19 +42,8 @@ function connect() {
 function execute(sql, params = []) {
   const plan = translate(sql);
   if (plan.skip) return { rows: [], rowCount: 0 };
-  const values = params.map(normalize);
-  /**
-   * Which database this statement belongs on. A tenant who has his own project
-   * answers here, and nothing below falls back: if his project cannot be
-   * reached the error goes to the caller.
-   */
-  const route = router.routeFor(plan.text, values);
-  if (route.kind === 'own') {
-    // Two databases cannot share one transaction, so a statement that belongs
-    // to a tenant's own project runs on its own connection, atomically there.
-    return route.bridge.query(plan.text, values);
-  }
   const conn = connect();
+  const values = params.map(normalize);
   if (depth > 0 && !plan.transactionControl) {
     // SQLite lets a failed statement leave the surrounding transaction usable.
     // PostgreSQL aborts the whole transaction instead, so each statement inside
@@ -122,42 +110,10 @@ function tx(fn) {
 }
 
 function close() {
-  router.closeAll();
   if (bridge) {
     bridge.close();
     bridge = null;
   }
 }
 
-/**
- * The platform database, explicitly.
- *
- * Used by the two places that must read the shared side even when a tenant has
- * his own project: moving his rows out of it, and reporting on it. Everything
- * else asks the router.
- */
-function sharedAll(sql, params = []) {
-  const plan = translate(sql);
-  if (plan.skip) return [];
-  return connect().query(plan.text, params.map(normalize)).rows;
-}
-
-function sharedGet(sql, params = []) {
-  const rows = sharedAll(sql, params);
-  return rows.length ? rows[0] : null;
-}
-
-function sharedRun(sql, params = []) {
-  const plan = translate(sql);
-  if (plan.skip) return { changes: 0, lastInsertRowid: 0 };
-  const result = connect().query(plan.text, params.map(normalize));
-  return { changes: result.rowCount, lastInsertRowid: 0 };
-}
-
-function sharedExec(sql) {
-  const plan = translate(sql);
-  if (plan.skip) return;
-  connect().query(plan.text, []);
-}
-
-module.exports = { connect, all, get, run, exec, tx, close, normalize, sharedAll, sharedGet, sharedRun, sharedExec };
+module.exports = { connect, all, get, run, exec, tx, close, normalize };

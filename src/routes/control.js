@@ -591,8 +591,7 @@ router.get('/tenants/:id', async (req, res, next) => {
             }
           : null,
         notices: noticesRes.status === 200 ? noticesRes.body.data : [],
-        database: dbState.status === 200 ? dbState.body : null,
-        modules: require('../services/modules').listFor(req.params.id) })
+        database: dbState.status === 200 ? dbState.body : null, modules: require('../services/modules').listFor(req.params.id) })
     );
   } catch (err) {
     next(err);
@@ -755,95 +754,6 @@ router.post('/tenants/:id/database/verify', async (req, res, next) => {
           : `${bi(req.locale, 'التحقق فشل', 'Verification failed')}: ${(result.body.error && result.body.error.message_ar) || ''}`
     });
     res.redirect(303, `/control/tenants/${req.params.id}`);
-  } catch (err) {
-    next(err);
-  }
-});
-
-/**
- * The one button: save what he pasted, then attach in the same press.
- *
- * The result is a flash that names every step: the project answering, the
- * schema, the rows copied and counted, and whether the tenant is on his own
- * project now. A refusal names the step that failed and leaves the tenant where
- * he was.
- */
-router.post('/tenants/:id/database/attach', async (req, res, next) => {
-  try {
-    const projectUrl = String(req.body.project_url || '').trim();
-    const serviceKey = String(req.body.service_key || '').trim();
-    const connectionString = String(req.body.connection_string || '').trim();
-    if (projectUrl || serviceKey || connectionString) {
-      const saved = await callPage(req, res, () =>
-        api.post(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/database`, {
-          provider: req.body.provider || 'supabase',
-          project_url: projectUrl,
-          service_key: serviceKey,
-          connection_string: connectionString || null
-        })
-      );
-      if (!saved) return;
-      if (saved.status >= 400) {
-        http.setFlash(res, {
-          type: 'error',
-          message: (saved.body.error && saved.body.error.message_ar) || bi(req.locale, 'تعذر حفظ المشروع', 'The project could not be saved')
-        });
-        return res.redirect(303, `/control/tenants/${req.params.id}#database`);
-      }
-    }
-    const result = await callPage(req, res, () =>
-      api.post(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/database/attach`, {})
-    );
-    if (!result) return;
-    const body = result.body || {};
-    if (result.status >= 400) {
-      http.setFlash(res, {
-        type: 'error',
-        message: (result.body.error && result.body.error.message_ar) || bi(req.locale, 'العملية فشلت', 'The action failed')
-      });
-      return res.redirect(303, `/control/tenants/${req.params.id}#database`);
-    }
-    if (body.ok && body.attached) {
-      const report = body.report || {};
-      http.setFlash(res, {
-        type: 'ok',
-        message: bi(
-          req.locale,
-          `تم الربط والنقل: ${report.copied || 0} صف في ${report.tables ? report.tables.length : 0} جدول، والعدد اتطابق. العميل بقى على مشروعه.`,
-          `Attached and moved: ${report.copied || 0} rows across ${report.tables ? report.tables.length : 0} tables, counts matched. The tenant is on his own project now.`
-        )
-      });
-    } else {
-      http.setFlash(res, {
-        type: 'error',
-        message: bi(
-          req.locale,
-          `وقفنا عند: ${body.failed === 'verify' ? 'التحقق من المشروع' : body.failed === 'schema' ? 'إنشاء الجداول' : 'نقل البيانات'} — ${body.reason || ''}. العميل لسه على قاعدة المنصة.`,
-          `Stopped at: ${body.failed === 'verify' ? 'verifying the project' : body.failed === 'schema' ? 'creating the schema' : 'copying the rows'} — ${body.reason || ''}. The tenant is still on the platform database.`
-        )
-      });
-    }
-    res.redirect(303, `/control/tenants/${req.params.id}#database`);
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.post('/tenants/:id/database/test', async (req, res, next) => {
-  try {
-    const result = await callPage(req, res, () =>
-      api.post(req, `/api/v1/tenants/${encodeURIComponent(req.params.id)}/database/test`, {})
-    );
-    if (!result) return;
-    const body = result.body || {};
-    http.setFlash(res, {
-      type: result.status >= 400 ? 'error' : body.ok ? 'ok' : 'error',
-      message:
-        result.status >= 400
-          ? (result.body.error && result.body.error.message_ar) || bi(req.locale, 'تعذر الاختبار', 'The test failed')
-          : (body.steps || []).map((step) => `${step.ok ? '✓' : '✕'} ${step.detail}`).join(' · ')
-    });
-    res.redirect(303, `/control/tenants/${req.params.id}#database`);
   } catch (err) {
     next(err);
   }

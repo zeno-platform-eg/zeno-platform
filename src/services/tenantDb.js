@@ -1,40 +1,54 @@
 'use strict';
 /**
- * A tenant's own database, attached by the Founder from Control.
+ * A tenant's own database.
  *
- * The client never touches Supabase and never sees a key. The Founder signs up
- * to Supabase with the client's email, creates the project, and pastes that
- * project's URL, service key and connection string into this one panel. One
- * press does the whole thing: verify the project answers, create the merchant
- * schema inside it, copy the tenant's rows across in foreign-key order, count
- * them back, and only then switch the tenant onto it.
+ * Today a tenant runs on the shared database with row isolation. This is the
+ * path off it: a tenant (or the Founder) connects a Supabase project, the
+ * connection is verified with a real request before anything is accepted, and
+ * the state is recorded honestly — including the failure reason when it fails.
  *
- * Rules that hold here, in the order they can hurt:
- *   · nothing is switched until the rows are copied and counted — a half-moved
- *     tenant is worse than a tenant still on the shared database;
- *   · a failure changes nothing about where the tenant runs, and records the
- *     real reason so the screen can show it;
- *   · a project belongs to one tenant: a second tenant can never be pointed at a
- *     project that already holds somebody's orders;
- *   · the service key and the connection string are stored encrypted and are
- *     never returned to a page, a log or an audit row. The screen sees that a
- *     key is set, and its last four characters.
+ * Two rules hold here:
+ *   · a failed verification changes nothing about where the tenant runs
+ *   · the service key is stored encrypted and is never returned to a page
+ *
+ * Schema creation and the data move are deliberately not in this file yet: they
+ * need a Postgres driver the project does not carry, and they must be resumable
+ * rather than a single switch. Until they exist, `provider` stays 'shared' and
+ * the screens say so.
  */
+const crypto = require('node:crypto');
 const db = require('../db');
 const security = require('../core/security');
+const config = require('../config');
 const audit = require('../core/audit');
-const secrets = require('../core/secrets');
 const providers = require('./dbProviders');
 const tenantSchema = require('./tenantSchema');
-const router = require('../db/router');
-const tableScope = require('../db/table-scope');
 
-const encrypt = secrets.encrypt;
-const decrypt = secrets.decrypt;
+const SALT = 'zeno.tenant.db.v1';
 
-/** The tables that hold one tenant's trading data, in the order we copy them. */
-function merchantTables() {
-  return tableScope.TENANT.filter((name) => name !== 'shipment_status_catalog');
+function derivedKey() {
+  return crypto.scryptSync(String(config.sessionSecret || 'zeno-dev-secret'), SALT, 32);
+}
+
+function encrypt(plain) {
+  const value = String(plain || '');
+  if (!value) return null;
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', derivedKey(), iv);
+  const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  return `v1.${iv.toString('base64url')}.${cipher.getAuthTag().toString('base64url')}.${body.toString('base64url')}`;
+}
+
+function decrypt(stored) {
+  const parts = String(stored || '').split('.');
+  if (parts.length !== 4 || parts[0] !== 'v1') return null;
+  try {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', derivedKey(), Buffer.from(parts[1], 'base64url'));
+    decipher.setAuthTag(Buffer.from(parts[2], 'base64url'));
+    return Buffer.concat([decipher.update(Buffer.from(parts[3], 'base64url')), decipher.final()]).toString('utf8');
+  } catch (err) {
+    return null;
+  }
 }
 
 /** A project URL has to be https, with no path, credentials or query. */
@@ -55,53 +69,10 @@ function parseUrl(raw) {
   return { ok: true, origin: `${url.protocol}//${url.host}` };
 }
 
-function row(tenantId) {
-  return db.get('SELECT * FROM tenant_databases WHERE tenant_id = ?', [tenantId]);
-}
-
-function parseJson(value) {
-  if (!value) return null;
-  try {
-    return JSON.parse(value);
-  } catch (err) {
-    return null;
-  }
-}
-
-/**
- * What the Control screen is allowed to know. Whitelisted on purpose: a column
- * added later cannot leak by accident, and no cipher ever leaves this function.
- */
 function state(tenantId) {
-  const found = row(tenantId);
-  if (!found) {
-    return {
-      tenant_id: tenantId,
-      provider: 'shared',
-      status: 'none',
-      schema_version: 0,
-      where: 'shared',
-      key_set: false,
-      conn_set: false
-    };
-  }
-  return {
-    tenant_id: found.tenant_id,
-    provider: found.provider,
-    project_url: found.project_url || null,
-    key_set: secrets.isSet(found.key_cipher),
-    key_last4: found.key_last4 || null,
-    conn_set: secrets.isSet(found.conn_cipher),
-    status: found.status,
-    schema_version: Number(found.schema_version) || 0,
-    last_checked_at: found.last_checked_at || null,
-    last_error: found.last_error || null,
-    updated_at: found.updated_at || null,
-    attached_at: found.attached_at || null,
-    copy_report: parseJson(found.copy_report),
-    last_test: parseJson(found.last_test),
-    where: found.status === 'attached' ? 'own' : 'shared'
-  };
+  const row = db.get('SELECT * FROM tenant_databases WHERE tenant_id = ?', [tenantId]);
+  if (!row) return { tenant_id: tenantId, provider: 'shared', status: 'none', schema_version: 0 };
+  return { ...row, key_cipher: undefined };
 }
 
 function ensureRow(tenantId, now) {
@@ -114,7 +85,7 @@ function ensureRow(tenantId, now) {
   );
 }
 
-/** Save the project, its key and its connection string. Nothing is switched. */
+/** Save the project and its key. Nothing is switched; this only records them. */
 function saveCredentials({ tenantId, projectUrl, serviceKey, connectionString = null, provider = 'supabase', actor = null, req = null }) {
   const adapter = providers.get(provider);
   if (!adapter) return { ok: false, reason: 'مزوّد غير معروف' };
@@ -145,33 +116,18 @@ function saveCredentials({ tenantId, projectUrl, serviceKey, connectionString = 
   return { ok: true, status: 'pending' };
 }
 
-function pgClient(connectionString) {
-  const { Client } = require('pg');
-  // A project on this machine carries no certificate; a Supabase project
-  // requires TLS.
-  const local = /@(127\.0\.0\.1|localhost)[:/]/.test(String(connectionString || ''));
-  return new Client({
-    connectionString,
-    ssl: local ? false : { rejectUnauthorized: false },
-    connectionTimeoutMillis: 15000,
-    query_timeout: 60000
-  });
-}
-
-function withTimeout(connectionString) {
-  if (!connectionString) return connectionString;
-  return /connect_timeout=/.test(connectionString)
-    ? connectionString
-    : `${connectionString}${connectionString.includes('?') ? '&' : '?'}connect_timeout=15`;
-}
-
-/** A real request to the project with the stored key. Nothing switches here. */
+/**
+ * Verify the project answers with the stored key. A real request, not a guess:
+ * the REST root answers 200 with a valid key and 401 with a wrong one. Nothing
+ * about where the tenant runs changes here either way.
+ */
 async function verify({ tenantId, actor = null, req = null, fetchImpl = null }) {
-  const found = row(tenantId);
-  if (!found || !found.project_url || !found.key_cipher) return { ok: false, reason: 'لا يوجد مشروع محفوظ' };
-  const key = decrypt(found.key_cipher);
+  const row = db.get('SELECT * FROM tenant_databases WHERE tenant_id = ?', [tenantId]);
+  if (!row || !row.project_url || !row.key_cipher) return { ok: false, reason: 'لا يوجد مشروع محفوظ' };
+  const key = decrypt(row.key_cipher);
   if (!key) return { ok: false, reason: 'المفتاح المحفوظ غير قابل للقراءة' };
-  const adapter = providers.get(found.provider);
+
+  const adapter = providers.get(row.provider);
   if (!adapter) return { ok: false, reason: 'مزوّد غير معروف' };
   const doFetch = fetchImpl || globalThis.fetch;
   const now = new Date().toISOString();
@@ -181,7 +137,7 @@ async function verify({ tenantId, actor = null, req = null, fetchImpl = null }) 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     const result = await adapter.verify({
-      projectUrl: found.project_url,
+      projectUrl: row.project_url,
       key,
       fetchImpl: (url, options) => doFetch(url, { ...options, signal: controller.signal })
     });
@@ -191,6 +147,7 @@ async function verify({ tenantId, actor = null, req = null, fetchImpl = null }) 
   } catch (err) {
     reason = err && err.name === 'AbortError' ? 'انتهت مدة المحاولة بدون رد' : `تعذر الوصول للمشروع: ${err.message}`;
   }
+
   db.run(
     `UPDATE tenant_databases
         SET status = ?, last_checked_at = ?, last_error = ?, updated_at = ?, updated_by = ?
@@ -207,29 +164,36 @@ async function verify({ tenantId, actor = null, req = null, fetchImpl = null }) 
   return ok ? { ok: true } : { ok: false, reason };
 }
 
+module.exports = { state, saveCredentials, verify, parseUrl, encrypt, decrypt, randomId: () => security.randomId('tdb') };
+
 /**
  * Create the schema inside the tenant's own project.
  *
  * Runs the generated baseline through the same planner and applier the tests
- * exercise. It never drops anything, and a run that fails records where it
- * stopped so the next run continues instead of starting over.
+ * exercise, against a Postgres connection. It refuses to start unless the
+ * connection was verified first, it refuses if there is no connection string,
+ * it never drops anything, and a run that fails records where it stopped so the
+ * next run continues instead of starting over.
  */
 async function provision({ tenantId, actor = null, req = null, clientFactory = null }) {
-  const found = row(tenantId);
-  if (!found || !found.project_url) return { ok: false, reason: 'لا يوجد مشروع محفوظ' };
-  const allowed = ['verified', 'pending', 'provisioned', 'attached'];
-  if (!allowed.includes(found.status)) return { ok: false, reason: 'لازم التحقق من الاتصال الأول' };
-  const connectionString = decrypt(found.conn_cipher);
+  const row = db.get('SELECT * FROM tenant_databases WHERE tenant_id = ?', [tenantId]);
+  if (!row || !row.project_url) return { ok: false, reason: 'لا يوجد مشروع محفوظ' };
+  if (row.status !== 'verified') return { ok: false, reason: 'لازم التحقق من الاتصال الأول' };
+  const connectionString = decrypt(row.conn_cipher);
   if (!connectionString) return { ok: false, reason: 'مفيش سلسلة اتصال محفوظة، وبدونها مينفعش إنشاء الجداول' };
 
-  const from = Number(found.schema_version || 0);
+  const from = Number(row.schema_version || 0);
   const { steps, refused } = tenantSchema.plan({ from });
-  if (refused.length) return { ok: false, reason: 'الخطة تحتوي على أمر مدمّر — مرفوضة قبل التنفيذ' };
+  if (refused.length) {
+    return { ok: false, reason: 'الخطة تحتوي على أمر مدمّر — مرفوضة قبل التنفيذ' };
+  }
   if (!steps.length) return { ok: true, applied: 0, alreadyCurrent: true, schemaVersion: from };
 
   let client = null;
   try {
-    client = clientFactory ? clientFactory(connectionString) : pgClient(withTimeout(connectionString));
+    client = clientFactory
+      ? clientFactory(connectionString)
+      : new (require('pg').Client)({ connectionString, ssl: { rejectUnauthorized: false }, connectionTimeoutMillis: 15000 });
     if (client.connect) await client.connect();
   } catch (err) {
     const reason = `تعذر الاتصال بقاعدة البيانات: ${err.message}`;
@@ -244,16 +208,14 @@ async function provision({ tenantId, actor = null, req = null, clientFactory = n
     client,
     from,
     onStep: ({ index }) => {
-      db.run('UPDATE tenant_databases SET schema_version = ?, updated_at = ? WHERE tenant_id = ?', [index, new Date().toISOString(), tenantId]);
+      db.run('UPDATE tenant_databases SET schema_version = ?, updated_at = ? WHERE tenant_id = ?', [
+        index, new Date().toISOString(), tenantId
+      ]);
     }
   });
 
   if (client.end) {
-    try {
-      await client.end();
-    } catch (err) {
-      /* the schema result is what matters */
-    }
+    try { await client.end(); } catch (err) { /* the schema result is what matters */ }
   }
 
   const now = new Date().toISOString();
@@ -272,313 +234,4 @@ async function provision({ tenantId, actor = null, req = null, clientFactory = n
   return { ok: false, reason: result.reason, resumableFrom: result.resumableFrom };
 }
 
-// ── Moving the rows, then the switch ──────────────────────────────────────
-
-const COPY_CHUNK = 200;
-
-function quoteIdent(name) {
-  return `"${String(name).replace(/"/g, '""')}"`;
-}
-
-async function targetColumns(client, table) {
-  const res = await client.query(
-    `SELECT column_name FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position`,
-    [table]
-  );
-  return res.rows.map((r) => r.column_name);
-}
-
-/** Tables ordered so that a table comes after the tables it points at. */
-async function dependencyOrder(client, tables) {
-  const present = new Set(tables);
-  const res = await client.query(
-    `SELECT DISTINCT src.relname AS table_name, ref.relname AS ref_name
-       FROM pg_constraint c
-       JOIN pg_class src ON src.oid = c.conrelid
-       JOIN pg_class ref ON ref.oid = c.confrelid
-      WHERE c.contype = 'f' AND src.relname = ANY($1) AND ref.relname = ANY($1)`,
-    [tables]
-  );
-  const deps = new Map(tables.map((t) => [t, new Set()]));
-  for (const r of res.rows) {
-    if (r.table_name !== r.ref_name) deps.get(r.table_name).add(r.ref_name);
-  }
-  const ordered = [];
-  const seen = new Set();
-  let guard = 0;
-  while (ordered.length < tables.length && guard < tables.length * tables.length + 10) {
-    guard += 1;
-    for (const table of tables) {
-      if (seen.has(table)) continue;
-      const waiting = [...deps.get(table)].filter((dep) => present.has(dep) && !seen.has(dep));
-      if (waiting.length === 0) {
-        ordered.push(table);
-        seen.add(table);
-      }
-    }
-  }
-  for (const table of tables) if (!seen.has(table)) ordered.push(table);
-  return ordered;
-}
-
-/** The rows of one merchant table that belong to this tenant, from the shared database. */
-function sharedRowsFor(table, tenantId) {
-  if (table === 'shipment_status_catalog') return db.sharedAll('SELECT * FROM shipment_status_catalog');
-  if (table === 'cart_items') {
-    return db.sharedAll('SELECT ci.* FROM cart_items ci JOIN carts c ON c.id = ci.cart_id WHERE c.tenant_id = ?', [tenantId]);
-  }
-  return db.sharedAll(`SELECT * FROM ${quoteIdent(table)} WHERE tenant_id = ?`, [tenantId]);
-}
-
-async function insertRows(client, table, columns, rows) {
-  if (!rows.length) return 0;
-  let inserted = 0;
-  for (let start = 0; start < rows.length; start += COPY_CHUNK) {
-    const chunk = rows.slice(start, start + COPY_CHUNK);
-    const values = [];
-    const tuples = chunk.map((row) => {
-      const placeholders = columns.map((column) => {
-        values.push(row[column] === undefined ? null : row[column]);
-        return `$${values.length}`;
-      });
-      return `(${placeholders.join(', ')})`;
-    });
-    const sql = `INSERT INTO ${quoteIdent(table)} (${columns.map(quoteIdent).join(', ')})
-                 VALUES ${tuples.join(', ')} ON CONFLICT DO NOTHING`;
-    const res = await client.query(sql, values);
-    inserted += res.rowCount || 0;
-  }
-  return inserted;
-}
-
-/**
- * Copy the tenant's rows into his own project and count them back.
- *
- * The shared copy is left exactly as it is: if the copy fails half way, nothing
- * about where he runs has changed, and running it again picks up what is
- * missing instead of duplicating what landed.
- */
-async function copyTenantData({ tenantId, client }) {
-  const startedAt = new Date().toISOString();
-  const identity = db.get('SELECT id, slug, name, created_at FROM tenants WHERE id = ?', [tenantId]);
-  if (!identity) return { ok: false, reason: 'العميل مش موجود' };
-
-  const present = await client.query(`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`);
-  const ownTables = new Set(present.rows.map((r) => r.table_name));
-  if (!ownTables.has('tenant_identity')) return { ok: false, reason: 'المشروع مفيهوش مخطط ZENO — أنشئ الجداول الأول' };
-
-  await client.query(
-    `INSERT INTO tenant_identity (id, slug, name, created_at) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, name = EXCLUDED.name`,
-    [identity.id, identity.slug, identity.name, identity.created_at]
-  );
-
-  const wanted = merchantTables().filter((table) => ownTables.has(table));
-  const missingTables = merchantTables().filter((table) => !ownTables.has(table));
-  const order = await dependencyOrder(client, wanted);
-  const report = { started_at: startedAt, tables: [], total: 0, copied: 0, missing_tables: missingTables, mismatches: [] };
-
-  for (const table of order) {
-    const rows = sharedRowsFor(table, tenantId);
-    const columns = (await targetColumns(client, table)).filter((column) => rows.length === 0 || column in rows[0]);
-    let copied = 0;
-    if (rows.length) copied = await insertRows(client, table, columns, rows);
-    const check = await client.query(`SELECT count(*)::int AS n FROM ${quoteIdent(table)}`);
-    const wholeTable = table === 'shipment_status_catalog' || table === 'cart_items';
-    const ownCount = wholeTable
-      ? check.rows[0].n
-      : (await client.query(`SELECT count(*)::int AS n FROM ${quoteIdent(table)} WHERE tenant_id = $1`, [tenantId])).rows[0].n;
-    const ok = ownCount >= rows.length;
-    report.tables.push({ table, shared: rows.length, copied, own: ownCount, ok });
-    report.total += rows.length;
-    report.copied += copied;
-    if (!ok) report.mismatches.push({ table, shared: rows.length, own: ownCount });
-  }
-  report.finished_at = new Date().toISOString();
-  return {
-    ok: report.mismatches.length === 0,
-    report,
-    reason: report.mismatches.length ? 'عدد الصفوف في المشروع أقل من المتوقع' : null
-  };
-}
-
-/**
- * The one button: verify, create the schema, copy the rows, count them, switch.
- *
- * Every step is safe to run twice, and the switch is the last thing that
- * happens. A run that dies at any point leaves the tenant exactly where he was,
- * with the reason recorded.
- */
-async function attach({ tenantId, actor = null, req = null, clientFactory = null }) {
-  const found = row(tenantId);
-  if (!found) return { ok: false, reason: 'مفيش مشروع محفوظ للعميل ده' };
-  if (!found.project_url || !found.key_cipher) return { ok: false, reason: 'المشروع أو المفتاح مش محفوظين' };
-  if (found.status === 'attached') return { ok: true, already: true, report: parseJson(found.copy_report) };
-  if (!decrypt(found.conn_cipher)) return { ok: false, reason: 'مفيش سلسلة اتصال محفوظة، وبدونها مينفعش النقل' };
-
-  const taken = db.get('SELECT tenant_id FROM tenant_databases WHERE project_url = ? AND tenant_id <> ? AND status = ?', [
-    found.project_url,
-    tenantId,
-    'attached'
-  ]);
-  if (taken) return { ok: false, reason: 'المشروع ده مربوط بعميل تاني. مشروع واحد لعميل واحد.' };
-
-  const steps = [];
-
-  // 1. The project answers with this key.
-  const verified = await verify({ tenantId, actor, req });
-  if (!verified.ok) {
-    return { ok: false, failed: 'verify', reason: `المشروع ما ردّش بالمفتاح ده: ${verified.reason}`, steps };
-  }
-  steps.push({ step: 'verify', ok: true, detail: found.project_url });
-
-  // 2. The schema is in the project.
-  db.run("UPDATE tenant_databases SET status = 'verified', updated_at = ? WHERE tenant_id = ?", [new Date().toISOString(), tenantId]);
-  const provisioned = await provision({ tenantId, actor, req, clientFactory });
-  if (!provisioned.ok) {
-    return { ok: false, failed: 'schema', reason: provisioned.reason, steps };
-  }
-  steps.push({ step: 'schema', ok: true, detail: `v${provisioned.schemaVersion}` });
-  db.run("UPDATE tenant_databases SET status = 'provisioned', updated_at = ? WHERE tenant_id = ?", [new Date().toISOString(), tenantId]);
-
-  // 3. The rows move, and are counted back.
-  const connectionString = decrypt(row(tenantId).conn_cipher);
-  let client = null;
-  try {
-    client = clientFactory ? clientFactory(connectionString) : pgClient(withTimeout(connectionString));
-    if (client.connect) await client.connect();
-    const copied = await copyTenantData({ tenantId, client });
-    if (!copied.ok) {
-      const reason = copied.reason || 'النقل فشل';
-      db.run('UPDATE tenant_databases SET last_error = ?, copy_report = ?, updated_at = ? WHERE tenant_id = ?', [
-        reason,
-        JSON.stringify(copied.report || {}),
-        new Date().toISOString(),
-        tenantId
-      ]);
-      audit.log(req, { action: 'tenant.db.copy_failed', entityType: 'tenant_database', entityId: tenantId, tenantId, meta: { reason } });
-      return { ok: false, failed: 'copy', reason, report: copied.report, steps };
-    }
-    steps.push({ step: 'copy', ok: true, detail: `${copied.report.copied}/${copied.report.total}` });
-
-    // 4. The switch, and only now.
-    const now = new Date().toISOString();
-    db.run(
-      `UPDATE tenant_databases
-          SET status = 'attached', attached_at = ?, copy_report = ?, last_error = NULL, last_checked_at = ?, updated_at = ?, updated_by = ?
-        WHERE tenant_id = ?`,
-      [now, JSON.stringify(copied.report), now, now, actor ? actor.id : null, tenantId]
-    );
-    router.invalidate(tenantId);
-    audit.log(req, {
-      action: 'tenant.db.attached',
-      entityType: 'tenant_database',
-      entityId: tenantId,
-      tenantId,
-      meta: { rows: copied.report.copied, tables: copied.report.tables.length }
-    });
-    steps.push({ step: 'attach', ok: true, detail: 'attached' });
-    return { ok: true, attached: true, report: copied.report, schemaVersion: provisioned.schemaVersion, steps };
-  } catch (err) {
-    const reason = `تعذر النقل: ${err.message}`;
-    db.run('UPDATE tenant_databases SET last_error = ?, updated_at = ? WHERE tenant_id = ?', [reason, new Date().toISOString(), tenantId]);
-    audit.log(req, { action: 'tenant.db.copy_failed', entityType: 'tenant_database', entityId: tenantId, tenantId, meta: { reason } });
-    return { ok: false, failed: 'copy', reason, steps };
-  } finally {
-    if (client && client.end) {
-      try {
-        await client.end();
-      } catch (err) {
-        /* the copy result is what matters */
-      }
-    }
-  }
-}
-
-/**
- * «اختبار الاتصال»: the truth about the saved connection, in steps.
- *
- * It talks to the project the way the platform will talk to it when the tenant
- * runs there: the REST root with the stored key, then a real Postgres
- * connection, then the schema it expects to find.
- */
-async function testConnection({ tenantId, actor = null, req = null }) {
-  const found = row(tenantId);
-  if (!found) return { ok: false, steps: [], reason: 'مفيش مشروع محفوظ' };
-  const steps = [];
-  const key = decrypt(found.key_cipher);
-  const connectionString = decrypt(found.conn_cipher);
-
-  if (found.project_url && key) {
-    try {
-      const provider = providers.get(found.provider) || providers.get('supabase');
-      const result = await provider.verify({ projectUrl: found.project_url, key, fetchImpl: globalThis.fetch });
-      steps.push({ key: 'rest', ok: result.ok === true, detail: result.ok ? found.project_url : result.reason });
-    } catch (err) {
-      steps.push({ key: 'rest', ok: false, detail: err.message });
-    }
-  }
-
-  if (connectionString) {
-    let client = null;
-    try {
-      client = pgClient(withTimeout(connectionString));
-      await client.connect();
-      await client.query('select 1');
-      const tables = await client.query(
-        `SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ANY($1)`,
-        [[...merchantTables(), 'tenant_identity', 'shipment_status_catalog']]
-      );
-      steps.push({ key: 'postgres', ok: true, detail: `اتصال ناجح · ${tables.rows[0].n} جدول من مخطط ZENO` });
-    } catch (err) {
-      steps.push({ key: 'postgres', ok: false, detail: err.message });
-    } finally {
-      if (client && client.end) {
-        try {
-          await client.end();
-        } catch (err) {
-          /* the result is what matters */
-        }
-      }
-    }
-  }
-
-  if (!steps.length) return { ok: false, steps, reason: 'مفيش مشروع أو مفتاح أو سلسلة اتصال تختبرها' };
-  const ok = steps.every((step) => step.ok);
-  const result = {
-    ok,
-    at: new Date().toISOString(),
-    steps,
-    reason: ok ? null : (steps.find((step) => !step.ok) || {}).detail || 'الاختبار فشل'
-  };
-  db.run('UPDATE tenant_databases SET last_test = ?, last_checked_at = ?, updated_at = ? WHERE tenant_id = ?', [
-    JSON.stringify(result),
-    result.at,
-    result.at,
-    tenantId
-  ]);
-  audit.log(req, {
-    action: ok ? 'tenant.db.test_ok' : 'tenant.db.test_failed',
-    entityType: 'tenant_database',
-    entityId: tenantId,
-    tenantId,
-    meta: ok ? undefined : { reason: result.reason }
-  });
-  return result;
-}
-
-module.exports = {
-  state,
-  saveCredentials,
-  verify,
-  provision,
-  attach,
-  testConnection,
-  copyTenantData,
-  parseUrl,
-  encrypt,
-  decrypt,
-  merchantTables,
-  randomId: () => security.randomId('tdb')
-};
+module.exports.provision = provision;

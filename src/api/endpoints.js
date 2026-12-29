@@ -776,36 +776,6 @@ def({
 
 def({
   method: 'POST',
-  path: '/tenants/:id/database/attach',
-  tags: ['tenants'],
-  summary: 'Verify the project, create the schema, copy the rows, count them, and switch the tenant onto it',
-  auth: 'platform',
-  permission: 'control.tenants.manage',
-  csrf: true,
-  handler: async (ctx) => {
-    const result = await tenantDb.attach({ tenantId: ctx.params.id, actor: ctx.user, req: ctx.req });
-    // A refusal is an answer, not an error: the screen shows which step failed
-    // and the reason in the project's own words.
-    return { status: 200, body: result };
-  }
-});
-
-def({
-  method: 'POST',
-  path: '/tenants/:id/database/test',
-  tags: ['tenants'],
-  summary: 'Test the saved connection and report each step',
-  auth: 'platform',
-  permission: 'control.tenants.manage',
-  csrf: true,
-  handler: async (ctx) => ({
-    status: 200,
-    body: await tenantDb.testConnection({ tenantId: ctx.params.id, actor: ctx.user, req: ctx.req })
-  })
-});
-
-def({
-  method: 'POST',
   path: '/tenants/:id/extend-trial',
   tags: ['tenants'],
   summary: 'Extend a trial by N days (audited, keeps all data)',

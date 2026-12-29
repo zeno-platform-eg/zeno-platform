@@ -91,9 +91,11 @@ function load(surface) {
     if (!token) return next();
 
     const row = db.get(
-      `SELECT s.*, u.status AS user_status, u.full_name, u.email, u.is_platform, u.platform_role, u.locale, u.title
+      `SELECT s.*, u.status AS user_status, u.full_name, u.email, u.is_platform, u.platform_role, u.locale, u.title,
+              c.name AS courier_name, c.phone AS courier_phone, c.login_status AS courier_login_status
          FROM sessions s
          LEFT JOIN users u ON u.id = s.user_id
+         LEFT JOIN couriers c ON c.id = s.courier_id
         WHERE s.token_hash = ? AND s.surface = ?`,
       [security.sha256(token), surface]
     );
@@ -109,15 +111,6 @@ function load(surface) {
     // A courier session carries a courier, never a platform user: the two
     // principals stay apart so one cookie can only ever be one of them.
     if (surface === 'courier') {
-      // The courier row belongs to his merchant, so it is read through the
-      // router with the session's own tenant id: his own project when he has
-      // one, the shared database otherwise.
-      const courier = row.courier_id
-        ? db.get('SELECT id, name, phone, login_status FROM couriers WHERE id = ? AND tenant_id = ?', [row.courier_id, row.tenant_id])
-        : null;
-      row.courier_name = courier ? courier.name : null;
-      row.courier_phone = courier ? courier.phone : null;
-      row.courier_login_status = courier ? courier.login_status : null;
       if (!row.courier_id || row.courier_login_status !== 'active') return next();
       const tenant = row.tenant_id ? db.get('SELECT * FROM tenants WHERE id = ?', [row.tenant_id]) : null;
       if (!tenant || tenant.status === 'closed') return next();
