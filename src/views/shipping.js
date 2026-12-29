@@ -209,7 +209,7 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
           </form>`
         : '';
       return `<div class="carrier-card">
-        <div class="panel-head"><h3>${esc(carrier.name_ar || carrier.name)}</h3>${badge}</div>
+        <div class="panel-head"><h3>${esc(carrier.name_ar || carrier.name)}</h3>${badge}<span class="badge badge-muted">${esc(carrier.environment === 'staging' ? bi(locale, 'بيئة الاختبار', 'Sandbox') : bi(locale, 'الإنتاج', 'Production'))}</span></div>
         <p class="muted">${esc(carrier.name)} · ${esc(carrier.environment === 'staging' ? bi(locale, 'بيئة الاختبار', 'Staging') : bi(locale, 'الإنتاج', 'Production'))}${carrier.last_tested_at ? ` · ${esc(bi(locale, 'آخر اختبار', 'last tested'))} ${esc(dateTime(carrier.last_tested_at, locale))}` : ''}</p>
         ${lastError}
         ${districtChooser}

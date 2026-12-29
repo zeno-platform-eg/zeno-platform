@@ -30,8 +30,7 @@
  */
 const CARRIER = 'bosta';
 const crypto = require('node:crypto');
-
-const BASE = 'https://app.bosta.co/api/v2';
+const hosts = require('./hosts');
 
 /**
  * Their state codes, as published. ZENO keeps five states, so several of theirs
@@ -158,14 +157,15 @@ function packageTypeFor(size) {
   return PACKAGE_TYPES[Math.round(Number(text))] || PACKAGE_TYPES[1];
 }
 
-async function call({ apiKey, method, path, body }) {
+async function call({ apiKey, environment, method, path, body }) {
   if (!apiKey) return { status: 0, ok: false, json: null, raw: '', error: 'No API key is stored for Bosta', endpoint: path, method };
+  const base = hosts.baseUrl(CARRIER, environment);
   const headers = { Authorization: apiKey, accept: 'application/json' };
   if (body !== undefined) headers['content-type'] = 'application/json';
   let response;
   let raw = '';
   try {
-    response = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    response = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     raw = await response.text();
   } catch (err) {
     return { status: 0, ok: false, json: null, raw: '', error: `Network error: ${err.message}`, endpoint: path, method };
@@ -201,8 +201,8 @@ async function call({ apiKey, method, path, body }) {
  * with a call Bosta rejected, which is said in those words instead of being
  * reported as a bad key.
  */
-async function testConnection({ apiKey }) {
-  const cities = await call({ apiKey, method: 'GET', path: '/cities' });
+async function testConnection({ apiKey, environment }) {
+  const cities = await call({ apiKey, environment, method: 'GET', path: '/cities' });
   const cityCount = cities.ok ? rowsOf(cities.json).length : null;
   const probes = [
     { method: 'POST', path: '/deliveries/search', body: { trackingNumbers: '0' } },
@@ -270,9 +270,9 @@ function buildOrderBody({ order, city, districtId = null, zoneId = null, webhook
   return body;
 }
 
-async function createDeliveryOrder({ apiKey, order, city, districtId, zoneId, webhookUrl, webhookHeaders, packageSize, businessLocationId }) {
+async function createDeliveryOrder({ apiKey, environment, order, city, districtId, zoneId, webhookUrl, webhookHeaders, packageSize, businessLocationId }) {
   const body = buildOrderBody({ order, city, districtId, zoneId, webhookUrl, webhookHeaders, packageSize, businessLocationId });
-  const result = await call({ apiKey, method: 'POST', path: '/deliveries?apiVersion=1', body });
+  const result = await call({ apiKey, environment, method: 'POST', path: '/deliveries?apiVersion=1', body });
   const payload = result.json || {};
   const data = payload.data || payload;
   return {
@@ -288,12 +288,12 @@ async function createDeliveryOrder({ apiKey, order, city, districtId, zoneId, we
  * One delivery, by tracking number. Bosta has no GET /deliveries/{id} — it
  * reads through a search, which returns the same delivery object.
  */
-async function getOrder({ apiKey, trackingNumber, carrierOrderId }) {
+async function getOrder({ apiKey, environment, trackingNumber, carrierOrderId }) {
   const wanted = trackingNumber || carrierOrderId;
   if (!wanted) {
     return { status: 0, ok: false, json: null, raw: '', error: 'No tracking number is stored for this shipment', endpoint: '/deliveries/search' };
   }
-  const result = await call({ apiKey, method: 'POST', path: '/deliveries/search', body: { trackingNumbers: String(wanted) } });
+  const result = await call({ apiKey, environment, method: 'POST', path: '/deliveries/search', body: { trackingNumbers: String(wanted) } });
   const rows = rowsOf(result.json);
   const delivery = rows[0] || (result.json && result.json.data && !Array.isArray(result.json.data) ? result.json.data : null);
   return {
@@ -322,15 +322,16 @@ function pdfFromBase64(text) {
   return bytes.length > 4 && bytes.slice(0, 4).toString() === '%PDF' ? bytes : null;
 }
 
-async function downloadLabel({ apiKey, trackingNumber }) {
+async function downloadLabel({ apiKey, environment, trackingNumber }) {
   const path = '/deliveries/mass-awb';
   if (!apiKey) return { status: 0, ok: false, bytes: Buffer.alloc(0), contentType: '', error: 'No API key is stored for Bosta', endpoint: path, method: 'POST' };
   if (!trackingNumber) return { status: 0, ok: false, bytes: Buffer.alloc(0), contentType: '', error: 'No tracking number is stored for this shipment', endpoint: path, method: 'POST' };
   const body = { trackingNumbers: String(trackingNumber), requestedAwbType: 'A4', lang: 'ar' };
+  const base = hosts.baseUrl(CARRIER, environment);
   let response;
   let raw;
   try {
-    response = await fetch(`${BASE}${path}`, {
+    response = await fetch(`${base}${path}`, {
       method: 'POST',
       headers: { Authorization: apiKey, 'content-type': 'application/json', accept: 'application/pdf, application/json' },
       body: JSON.stringify(body)
@@ -363,8 +364,8 @@ async function downloadLabel({ apiKey, trackingNumber }) {
  * carrier_coverage table stores, so a merchant's zone can point at a real
  * district instead of a name typed by hand.
  */
-async function listCoverage({ apiKey }) {
-  const cities = await call({ apiKey, method: 'GET', path: '/cities' });
+async function listCoverage({ apiKey, environment }) {
+  const cities = await call({ apiKey, environment, method: 'GET', path: '/cities' });
   if (!cities.ok) throw new Error(`تعذر قراءة مدن الشركة — ${cities.error}`);
   const cityRows = rowsOf(cities.json);
   const rows = [];

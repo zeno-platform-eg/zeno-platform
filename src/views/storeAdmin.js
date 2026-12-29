@@ -805,6 +805,11 @@ function carriersPanel(ctx, carriers = []) {
     if (carrier.has_key) return `<span class="badge badge-warn">${esc(bi(locale, 'مفتاح محفوظ، مش متأكد', 'Key saved, unconfirmed'))}</span>`;
     return `<span class="badge badge-muted">${esc(bi(locale, 'مش متصل', 'Not connected'))}</span>`;
   };
+  // Which carrier the key is talking to. Next to the badge, in his language, so
+  // a refusal reads as "wrong environment" and not as "bad key".
+  const envWord = (carrier) => (carrier.environment === 'staging'
+    ? `<span class="badge badge-muted">${esc(bi(locale, 'بيئة الاختبار', 'Sandbox'))}</span>`
+    : `<span class="badge badge-muted">${esc(bi(locale, 'الإنتاج', 'Production'))}</span>`);
   // One sentence, in his language, with the carrier's own words after it when
   // the carrier sent any. Never two statuses glued together.
   const failureLine = (carrier) => {
@@ -824,6 +829,7 @@ function carriersPanel(ctx, carriers = []) {
       <div class="carrier-head">
         <strong>${esc(c.name || c.carrier)}</strong>
         ${stateWord(c)}
+        ${envWord(c)}
       </div>
       <p class="muted">${esc(
         bi(
@@ -836,12 +842,24 @@ function carriersPanel(ctx, carriers = []) {
       ${c.last_error ? `<p class="alert alert-danger">${esc(failureLine(c))}</p>` : ''}
       <form method="post" action="/app/store/carriers/${attr(c.carrier)}" class="form-grid">
         ${csrfInput(ctx.csrf)}
+        ${(c.environments || []).length > 1
+          ? field({
+            name: 'environment',
+            label: bi(locale, 'البيئة', 'Environment'),
+            type: 'select',
+            value: c.environment,
+            options: (c.environments || []).map((env) => ({ value: env, label: env === 'staging' ? bi(locale, 'تجريبية (Sandbox)', 'Sandbox') : bi(locale, 'الإنتاج', 'Production') })),
+            hint: bi(locale, 'الإنتاج هو الأساسي لأنه حسابك الحقيقي. اختار التجريبية بس لو المفتاح بتاعك تجريبي.', 'Production is the default because this is your real account. Choose sandbox only when the key itself is a test key.'),
+            locale
+          })
+          : `<p class="muted span-2">${esc(bi(locale, 'البيئة: الإنتاج — الشركة دي مش بتوفر بيئة تجريبية.', 'Environment: production — this carrier documents no sandbox.'))}</p>`}
         ${field({ name: 'api_key', label: bi(locale, 'مفتاح الربط من الشركة', 'The key from the carrier'), value: '', hint: c.has_key ? bi(locale, 'سيب الخانة فاضية عشان تسيب المفتاح المحفوظ زي ما هو.', 'Leave it empty to keep the saved key.') : '', locale })}
         ${field({ name: 'zone_id', label: bi(locale, 'منطقة الشحن عند الشركة', 'Carrier zone'), value: c.zone_id || '', locale })}
         <div class="form-actions span-2">
           <button class="btn btn-primary btn-sm" type="submit">${esc(bi(locale, 'احفظ', 'Save'))}</button>
           <button class="btn btn-secondary btn-sm" type="submit" formaction="/app/store/carriers/${attr(c.carrier)}/test"${c.has_key ? '' : ' disabled'}>${esc(bi(locale, 'اختبر الربط', 'Test the connection'))}</button>
         </div>
+        ${c.has_key && c.status !== 'connected' ? `<p class="muted span-2">${esc(bi(locale, 'المفتاح المحفوظ لازم يتختبر على البيئة المختارة قبل ما نقول إن الربط شغال.', 'The saved key has to be tested on the chosen environment before this counts as connected.'))}</p>` : ''}
       </form>
     </div>`
       )
@@ -1259,4 +1277,4 @@ function replyPanel(ctx, { order, replyText = '', replyError = '', message = '' 
   </section>`;
 }
 
-module.exports = { replyPanel, overview, walletPage, categoriesPage, returnsPage, reportsPage, customersPage, productsPage, productForm, ordersPage, orderDetail, couponsPage, settingsPage, orderBadge, ORDER_LABEL };
+module.exports = { replyPanel, overview, walletPage, categoriesPage, returnsPage, reportsPage, customersPage, productsPage, productForm, ordersPage, orderDetail, couponsPage, settingsPage, carriersPanel, orderBadge, ORDER_LABEL };

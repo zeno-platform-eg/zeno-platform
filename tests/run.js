@@ -2866,6 +2866,97 @@ async function main() {
     db.run("DELETE FROM carrier_connections WHERE tenant_id = ? AND carrier = 'bosta'", [tenantAId]);
   });
 
+  await test('a new connection is production unless the sandbox is asked for on purpose', async () => {
+    db.run("DELETE FROM carrier_connections WHERE tenant_id = ? AND carrier = 'shipblu'", [tenantAId]);
+    const saved = carriersService.saveConnection({ tenantId: tenantAId, carrier: 'shipblu', apiKey: 'sb_suite_prod_1111', packageSize: 1 });
+    equal(saved.environment, 'production', 'a new connection defaulted away from production');
+    equal(saved.environment_changed, false);
+    const listed = carriersService.listConnections(tenantAId).find((carrier) => carrier.carrier === 'shipblu');
+    equal(listed.environment, 'production');
+    equal(listed.environments.length, 2, 'ShipBlu must offer both environments');
+    // The sandbox stays reachable when a developer asks for it by name.
+    const sandbox = carriersService.saveConnection({ tenantId: tenantAId, carrier: 'shipblu', apiKey: '', environment: 'staging' });
+    equal(sandbox.environment, 'staging');
+    equal(sandbox.environment_changed, true);
+    // An environment the carrier does not document is never stored.
+    const forged = carriersService.saveConnection({ tenantId: tenantAId, carrier: 'shipblu', apiKey: '', environment: 'qa' });
+    equal(forged.environment, 'production');
+    db.run("DELETE FROM carrier_connections WHERE tenant_id = ? AND carrier = 'shipblu'", [tenantAId]);
+  });
+
+  await test('changing the environment drops a green connection until the new pair is tested', async () => {
+    db.run("DELETE FROM carrier_connections WHERE tenant_id = ? AND carrier = 'shipblu'", [tenantAId]);
+    carriersService.saveConnection({ tenantId: tenantAId, carrier: 'shipblu', apiKey: 'sb_suite_green_2222', environment: 'staging', zoneId: '216' });
+    const row = db.get("SELECT * FROM carrier_connections WHERE tenant_id = ? AND carrier = 'shipblu'", [tenantAId]);
+    db.run("UPDATE carrier_connections SET status = 'connected', connected_at = ? WHERE id = ?", [new Date().toISOString(), row.id]);
+    const switched = carriersService.saveConnection({ tenantId: tenantAId, carrier: 'shipblu', apiKey: '', environment: 'production' });
+    equal(switched.environment_changed, true);
+    const after = db.get("SELECT * FROM carrier_connections WHERE tenant_id = ? AND carrier = 'shipblu'", [tenantAId]);
+    equal(after.status, 'not_connected', 'a green badge survived an environment change');
+    equal(after.connected_at, null, 'the old connection date survived an environment change');
+    equal(after.zone_id, '216', 'the mapped zone was lost with the environment');
+    // Saving on the environment it is already on changes nothing about the pair.
+    db.run("UPDATE carrier_connections SET status = 'connected' WHERE id = ?", [row.id]);
+    const same = carriersService.saveConnection({ tenantId: tenantAId, carrier: 'shipblu', apiKey: '', environment: 'production' });
+    equal(same.environment_changed, false);
+    db.run("DELETE FROM carrier_connections WHERE tenant_id = ? AND carrier = 'shipblu'", [tenantAId]);
+  });
+
+  await test('the card shows its environment and offers a choice only where one exists', async () => {
+    const storeAdminViews = require('../src/views/storeAdmin');
+    const html = storeAdminViews.carriersPanel(
+      { locale: 'ar', csrf: 'test-csrf' },
+      [
+        { carrier: 'shipblu', name: 'ShipBlu', name_ar: 'شيب بلو', environments: ['staging', 'production'], environment: 'staging', status: 'connected', has_key: true, zone_id: '216', package_size: 1 },
+        { carrier: 'bosta', name: 'Bosta', name_ar: 'بوسطة', environments: ['production'], environment: 'production', status: 'not_connected', has_key: false, zone_id: null, package_size: 1 }
+      ]
+    );
+    assert(html.includes('name="environment"'), 'the card has no environment selector');
+    assert(html.includes('بيئة الاختبار'), 'the card does not name its environment in Arabic');
+    assert(html.includes('الإنتاج'), 'production is not offered or labelled');
+    assert(html.includes('value="production"'), 'production is not a choice');
+    // Bosta documents one environment: a selector there would pretend to offer a choice.
+    equal((html.match(/name="environment"/g) || []).length, 1, 'a single-environment carrier got a selector');
+    assert(html.includes('الشركة دي مش بتوفر بيئة تجريبية'), 'the single-environment card does not say so');
+  });
+
+  await test('a sandbox key is accepted on the sandbox host, and the same pair on production is not connected', async () => {
+    const http = require('node:http');
+    const serve = (status, body) => new Promise((resolve) => {
+      const server = http.createServer((req, res) => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(body));
+      });
+      server.listen(0, '127.0.0.1', () => resolve(server));
+    });
+    const sandboxHost = await serve(200, [{ id: 1, name: 'Cairo - القاهرة', code: 'EGC' }]);
+    const productionHost = await serve(403, { detail: 'Invalid API key' });
+    process.env.ZENO_CARRIER_HOST_SHIPBLU_STAGING = `http://127.0.0.1:${sandboxHost.address().port}/api/v1`;
+    process.env.ZENO_CARRIER_HOST_SHIPBLU_PRODUCTION = `http://127.0.0.1:${productionHost.address().port}/api/v1`;
+    try {
+      db.run("DELETE FROM carrier_connections WHERE tenant_id = ? AND carrier = 'shipblu'", [tenantAId]);
+      carriersService.saveConnection({ tenantId: tenantAId, carrier: 'shipblu', apiKey: 'sb_suite_host_3333', environment: 'staging', zoneId: '216' });
+      const ok = await carriersService.testConnection({ tenantId: tenantAId, carrier: 'shipblu' });
+      equal(ok.ok, true, 'a sandbox key was not accepted by the sandbox host');
+      equal(ok.status, 'connected');
+      equal(db.get("SELECT status FROM carrier_connections WHERE tenant_id = ? AND carrier = 'shipblu'", [tenantAId]).status, 'connected');
+      // The same stored key on production: the carrier refuses it, and the card
+      // must report the carrier's own words instead of a green badge.
+      carriersService.saveConnection({ tenantId: tenantAId, carrier: 'shipblu', apiKey: '', environment: 'production' });
+      const refused = await carriersService.testConnection({ tenantId: tenantAId, carrier: 'shipblu' });
+      equal(refused.ok, false);
+      equal(refused.status, 'error');
+      assert(String(refused.raw).includes('Invalid API key'), 'the carrier’s own words were not kept');
+      equal(carriersService.listConnections(tenantAId).find((carrier) => carrier.carrier === 'shipblu').status, 'error');
+    } finally {
+      delete process.env.ZENO_CARRIER_HOST_SHIPBLU_STAGING;
+      delete process.env.ZENO_CARRIER_HOST_SHIPBLU_PRODUCTION;
+      sandboxHost.close();
+      productionHost.close();
+      db.run("DELETE FROM carrier_connections WHERE tenant_id = ? AND carrier = 'shipblu'", [tenantAId]);
+    }
+  });
+
   await test('the Bosta adapter speaks Bosta’s own endpoints and payload shape', async () => {
     const bosta = require('../src/services/carriers/bosta');
     // The two paths that answered 404 in production: /governorates, and a GET

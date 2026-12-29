@@ -628,7 +628,7 @@ router.post('/carriers/:code', async (req, res, next) => {
     if (!page.can(identity, 'app.store.settings')) {
       return errorView.send(res, 403, { titleAr: 'مش مسموح', titleEn: 'Not allowed', messageAr: 'مش من حقك تعدل إعدادات المتجر.', messageEn: 'You cannot change the store settings.' });
     }
-    carriers.saveConnection({
+    const saved = carriers.saveConnection({
       tenantId: req.tenant.id,
       carrier: String(req.params.code || ''),
       apiKey: req.body.api_key,
@@ -638,9 +638,15 @@ router.post('/carriers/:code', async (req, res, next) => {
       actor: identity && identity.user ? identity.user.id : null,
       req
     });
+    // A new environment is a new question for the carrier: the stored key has
+    // not been tested there, so the card must not stay green and the merchant is
+    // told to test again rather than left to guess.
+    const envName = saved.environment === 'staging' ? bi(req.locale, 'بيئة الاختبار', 'the sandbox') : bi(req.locale, 'الإنتاج', 'production');
     http.setFlash(res, {
       type: 'ok',
-      message: bi(req.locale, 'اتحفظ المفتاح. اضغط «اختبر الربط» عشان الشركة نفسها تأكده.', 'The key is saved. Press "Test the connection" so the carrier itself confirms it.')
+      message: saved.environment_changed
+        ? bi(req.locale, `اتغيرت البيئة لـ${envName}. المفتاح المحفوظ لازم يتختبر تاني عليها، والربط مش هيتحسب متصل غير لما الاختبار ينجح.`, `The environment changed to ${envName}. The saved key must be tested on it again; the connection does not count as connected until that test succeeds.`)
+        : bi(req.locale, 'اتحفظ المفتاح. اضغط «اختبر الربط» عشان الشركة نفسها تأكده.', 'The key is saved. Press "Test the connection" so the carrier itself confirms it.')
     });
   } catch (err) {
     http.setFlash(res, { type: 'error', message: err.message });

@@ -13,10 +13,7 @@
  * Nothing in this file pretends a call succeeded. Every method returns the
  * carrier's own status code and raw body, and the caller stores both.
  */
-const ENVIRONMENTS = {
-  staging: 'https://api.staging.shipblu.com/api/v1',
-  production: 'https://api.shipblu.com/api/v1'
-};
+const hosts = require('./hosts');
 
 const CARRIER = 'shipblu';
 const crypto = require('node:crypto');
@@ -38,8 +35,9 @@ function localPhone(value) {
   return digits;
 }
 
+/** The host comes from hosts.js, with the environment stored on the connection. */
 function baseUrl(environment) {
-  return ENVIRONMENTS[environment] || ENVIRONMENTS.staging;
+  return hosts.baseUrl(CARRIER, environment);
 }
 
 async function call({ apiKey, environment, method, path, body, idempotencyKey }) {
@@ -248,7 +246,7 @@ module.exports = {
   localPhone,
   name: 'ShipBlu',
   nameAr: 'شيب بلو',
-  environments: Object.keys(ENVIRONMENTS),
+  environments: hosts.environmentsFor(CARRIER),
   baseUrl,
   testConnection,
   createDeliveryOrder,

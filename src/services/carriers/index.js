@@ -28,15 +28,18 @@ function adapterFor(code) {
 /**
  * The environment a carrier really runs in.
  *
- * A carrier that documents one environment has no sandbox to switch to, so the
- * adapter's own list wins over whatever the form posted or an older row stored.
- * Bosta is that case: no public sandbox, production only, and the form has no
- * environment field to post at all.
+ * Production is the default, because a merchant connects his own live account:
+ * a sandbox is the exception a developer chooses on purpose, never something he
+ * falls into. The adapter's own list is the only source of what exists, so a
+ * carrier that documents one environment cannot be told it has two, and an
+ * environment the carrier does not document falls back to its default instead of
+ * being stored and later used to pick a host.
  */
 function environmentFor(adapter, requested) {
   const documented = adapter.environments || [];
-  if (documented.length === 1) return documented[0];
-  return requested === 'production' ? 'production' : 'staging';
+  if (!documented.length) return 'production';
+  if (requested && documented.includes(String(requested))) return String(requested);
+  return documented.includes('production') ? 'production' : documented[0];
 }
 
 function listConnections(tenantId) {
@@ -96,11 +99,15 @@ function recentLogs(tenantId, carrier = null, limit = 20) {
 }
 
 /** Save the key and the mapping. The status goes back to not_connected: a
- *  stored key proves nothing until a call answers. */
+ *  stored key proves nothing until a call answers. Changing the environment
+ *  also drops the connection: a staging key against production is exactly the
+ *  failure the badge must never hide. */
 function saveConnection({ tenantId, carrier, apiKey, environment, zoneId, packageSize, actor, req }) {
   const adapter = adapterFor(carrier);
   const env = environmentFor(adapter, environment);
   const existing = connectionRow(tenantId, carrier);
+  const previousEnvironment = existing ? environmentFor(adapter, existing.environment) : null;
+  const environmentChanged = !!existing && previousEnvironment !== env;
   const cipher = apiKey ? crypto.encrypt(String(apiKey).trim()) : existing ? existing.api_key_cipher : null;
   if (!cipher) throw new Error('API key is required — مفتاح الربط مطلوب');
   const now = new Date().toISOString();
@@ -109,8 +116,9 @@ function saveConnection({ tenantId, carrier, apiKey, environment, zoneId, packag
   if (existing) {
     db.run(
       `UPDATE carrier_connections SET environment = ?, api_key_cipher = ?, zone_id = ?, package_size = ?,
-         status = 'not_connected', last_error = NULL, updated_at = ? WHERE id = ?`,
-      [env, cipher, zone, size, now, existing.id]
+         status = 'not_connected', last_error = NULL,
+         connected_at = CASE WHEN ? = 1 THEN NULL ELSE connected_at END, updated_at = ? WHERE id = ?`,
+      [env, cipher, zone, size, environmentChanged ? 1 : 0, now, existing.id]
     );
   } else {
     db.run(
@@ -119,8 +127,13 @@ function saveConnection({ tenantId, carrier, apiKey, environment, zoneId, packag
       [security.randomId('ccn'), tenantId, carrier, env, cipher, zone, size, now, now]
     );
   }
-  audit.log(req, { action: 'shipping.carrier_saved', entityType: 'carrier_connection', entityId: carrier, tenantId, meta: { environment: env, zone_id: zone } });
-  return listConnections(tenantId);
+  audit.log(req, { action: 'shipping.carrier_saved', entityType: 'carrier_connection', entityId: carrier, tenantId, meta: { environment: env, zone_id: zone, environment_changed: environmentChanged } });
+  return {
+    connections: listConnections(tenantId),
+    environment: env,
+    previous_environment: previousEnvironment,
+    environment_changed: environmentChanged
+  };
 }
 
 /** A real call with the merchant's own key. This is what flips the status. */

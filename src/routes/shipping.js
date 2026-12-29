@@ -594,7 +594,7 @@ router.post('/zones/:id/delete', async (req, res, next) => {
 router.post('/carriers/:code', async (req, res, next) => {
   try {
     if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
-    carriers.saveConnection({
+    const saved = carriers.saveConnection({
       tenantId: req.tenant.id,
       carrier: req.params.code,
       apiKey: req.body.api_key,
@@ -604,7 +604,13 @@ router.post('/carriers/:code', async (req, res, next) => {
       actor: req.user,
       req
     });
-    http.setFlash(res, { type: 'ok', message: bi(req.locale, 'المفتاح اتخزن مشفّر. اختبر الاتصال عشان الحالة تتغير.', 'The key is stored encrypted. Test the connection to change the status.') });
+    const envName = saved.environment === 'staging' ? bi(req.locale, 'بيئة الاختبار', 'the sandbox') : bi(req.locale, 'الإنتاج', 'production');
+    http.setFlash(res, {
+      type: 'ok',
+      message: saved.environment_changed
+        ? bi(req.locale, `اتغيرت البيئة لـ${envName}. اختبر الاتصال تاني على البيئة الجديدة قبل ما الحالة تتغير.`, `The environment changed to ${envName}. Test the connection again on it before the status changes.`)
+        : bi(req.locale, 'المفتاح اتخزن مشفّر. اختبر الاتصال عشان الحالة تتغير.', 'The key is stored encrypted. Test the connection to change the status.')
+    });
     return res.redirect(303, '/ship#carriers');
   } catch (err) {
     http.setFlash(res, { type: 'error', message: err.message });
