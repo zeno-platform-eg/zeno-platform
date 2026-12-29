@@ -4629,7 +4629,7 @@ async function main() {
     }
   });
 
-  await test('the router says where a tenant lives, and changes its mind only on a verified project', async () => {
+  await test('the router says where a tenant lives, and changes its mind only on an attached project', async () => {
     const router = require('../src/db/router');
     let before = db.get('SELECT * FROM tenant_databases WHERE tenant_id = ?', [tenantBId]);
     if (!before) {
@@ -4637,14 +4637,18 @@ async function main() {
       db.run("INSERT INTO tenant_databases (tenant_id, provider, status, schema_version, created_at, updated_at) VALUES (?, 'shared', 'none', 0, ?, ?)", [tenantBId, now, now]);
       before = db.get('SELECT * FROM tenant_databases WHERE tenant_id = ?', [tenantBId]);
     }
-    equal(router.homeOf(tenantBId).kind, before && before.status === 'verified' ? 'own' : 'shared');
+    equal(router.homeOf(tenantBId).kind, before && before.status === 'attached' ? 'own' : 'shared');
     // A saved but unverified project is not a home yet.
     db.run("UPDATE tenant_databases SET provider = 'supabase', project_url = 'https://example.supabase.co', status = 'failed' WHERE tenant_id = ?", [tenantBId]);
     equal(router.homeOf(tenantBId).kind, 'shared', 'an unverified project was treated as a home');
     equal(router.isSeparate(tenantBId), false);
+    // Verified means the project answered; the rows have not moved yet, so he
+    // still reads the platform database. Only an attached project is his home.
     db.run("UPDATE tenant_databases SET status = 'verified' WHERE tenant_id = ?", [tenantBId]);
+    equal(router.homeOf(tenantBId).kind, 'shared', 'a verified but unattached project was treated as a home');
+    db.run("UPDATE tenant_databases SET status = 'attached' WHERE tenant_id = ?", [tenantBId]);
     const own = router.homeOf(tenantBId);
-    equal(own.kind, 'own', 'a verified project was not treated as a home');
+    equal(own.kind, 'own', 'an attached project was not treated as a home');
     equal(own.projectUrl, 'https://example.supabase.co');
     // put the row back the way the rest of the suite expects it
     if (before) {

@@ -225,7 +225,9 @@ async function verify({ tenantId, actor = null, req = null, fetchImpl = null }) 
 async function provision({ tenantId, actor = null, req = null, clientFactory = null }) {
   const found = row(tenantId);
   if (!found || !found.project_url) return { ok: false, reason: 'لا يوجد مشروع محفوظ' };
-  const allowed = ['verified', 'pending', 'provisioned', 'attached'];
+  // Verified first: attach() verifies the project before it provisions, and a
+  // saved-but-unverified row must not be able to create anything.
+  const allowed = ['verified', 'provisioned', 'attached'];
   if (!allowed.includes(found.status)) return { ok: false, reason: 'لازم التحقق من الاتصال الأول' };
   const connectionString = decrypt(found.conn_cipher);
   if (!connectionString) return { ok: false, reason: 'مفيش سلسلة اتصال محفوظة، وبدونها مينفعش إنشاء الجداول' };
