@@ -94,6 +94,8 @@ function tenantLoginView(req, res, tenant, extra = {}) {
     csrf: http.publicCsrf(req, res),
     next: String((req.query && req.query.next) || ''),
     action: String(req.path || `/${tenant.slug}/login`),
+    system: /\/ship\//.test(String(req.path || '')) ? 'ship' : 'app',
+    role: String((req.body && req.body.role) || (req.query && req.query.role) || ''),
     ...extra
   });
 }

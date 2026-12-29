@@ -62,20 +62,6 @@
   box-shadow: inset 0 0 0 1px rgba(151, 186, 255, 0.18);
 }
 
-.tlogin-initial {
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  margin: 0 auto 12px;
-  border-radius: 16px;
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 700;
-  color: #041020;
-  background: linear-gradient(135deg, var(--tb-accent, var(--z-cyan)) 0%, var(--tb-secondary, var(--z-blue)) 100%);
-}
-
 .tlogin-brand h1 {
   margin: 0 0 6px;
   font-family: var(--font-display);
@@ -124,8 +110,35 @@
   background: linear-gradient(135deg, color-mix(in srgb, var(--tb-accent, #22d3ee) 88%, #ffffff) 0%, var(--tb-accent, #22d3ee) 100%);
 }
 
-.tlogin-body :focus-visible,
-.tlogin-body input:focus {
+/* The submit button is one clean shape.
+ *
+ * The platform's primary buttons wear a travelling light: a two-pixel ring, a
+ * comet head and three sparkles, all drawn as a rectangle around the border
+ * box. This button is cut on the diagonal, so that ring's straight edges end
+ * in stubs at the two cut corners and its glow spills past them; in a still it
+ * reads as a second, offset blue rectangle sitting behind the button instead of
+ * as light travelling round it. Off on this one button: one fill, one crisp
+ * inner edge, one silhouette. */
+body.tlogin-body .btn-primary::before,
+body.tlogin-body .btn-primary::after {
+  content: none;
+  animation: none;
+}
+
+/* Focus has to be visible inside a clipped shape. An outline or an outer shadow
+ * is cut away by the clip-path — which is why this button had no visible focus
+ * at all — so the ring is drawn inside the fill instead. */
+.tlogin-body .btn-primary:focus-visible {
+  outline: none;
+  border-radius: 0;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, #ffffff 26%, transparent),
+    inset 0 0 0 3px color-mix(in srgb, #ffffff 70%, transparent);
+}
+
+.tlogin-body input:focus,
+.tlogin-body a:focus-visible,
+.tlogin-body summary:focus-visible {
   outline-color: var(--tb-accent, #22d3ee);
   border-color: var(--tb-accent, #22d3ee);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--tb-accent, #22d3ee) 26%, transparent);
@@ -186,3 +199,37 @@
 /* The door is one template; only the identity changes. A tenant's primary colour
    paints the button and the selected tile when they have set one. */
 .tlogin-card .role-tile input:checked + .role-tile-face { border-color: var(--tb-accent, var(--cyan, #67e8f9)); background: color-mix(in srgb, var(--tb-primary, #2563eb) 22%, transparent); color: var(--tb-accent, var(--cyan, #67e8f9)); }
+
+/* The four doors on the sign-in card. The choice is carried by fill and colour
+   alone: no ring, no outline, no border change on the selected tile. */
+.role-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 0 0 18px;
+}
+.role-tile { position: relative; display: block; cursor: pointer; }
+.role-tile input {
+  position: absolute; width: 1px; height: 1px; margin: 0;
+  opacity: 0; pointer-events: none;
+}
+.role-tile-face {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; height: 66px; padding: 0 4px; border-radius: 18px;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
+  color: rgba(255, 255, 255, 0.70);
+  transition: background 140ms ease, color 140ms ease;
+}
+.role-tile-label { font-size: 12px; font-weight: 600; line-height: 1; }
+.role-tile:hover .role-tile-face { background: rgba(255, 255, 255, 0.075); color: #fff; }
+.role-tile input:checked + .role-tile-face {
+  background: rgba(37, 99, 235, 0.24);
+  color: #dbeafe;
+}
+.role-tile input:focus-visible + .role-tile-face { outline: 2px solid #60a5fa; outline-offset: 2px; }
+@media (max-width: 430px) {
+  .role-tiles { gap: 6px; }
+  .role-tile-face { border-radius: 16px; }
+  .role-tile-label { font-size: 11px; }
+}

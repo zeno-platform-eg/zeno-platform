@@ -657,14 +657,74 @@ function errorPage({ locale, brand, status = 404, titleAr = 'الصفحة مش �
  * platform chrome, and nothing that changes or requests a password — a forgotten one goes to whoever runs his system, and the
  * page says so in one plain line.
  */
-function tenantLoginPage({ locale, tenant, branding, csrf = '', error = '', email = '', next = '', action = '' }) {
+/**
+ * The role picker on the sign-in card: one tile per door. The card is the
+ * tenant's, so the tiles carry no platform mark; the only thing that changes
+ * with the choice is the submit button's label.
+ *
+ * Lucide geometry, 20x20, stroke 2, drawn in the tile's own colour.
+ */
+const ROLE_ICONS = {
+  owner: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>',
+  user: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  store: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/></svg>',
+  courier: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>'
+};
+
+/**
+ * The four doors, with the definite spellings: المالك / المستخدم / التاجر /
+ * المندوب. A door's label is the role it opens; the button under the fields
+ * names the same door.
+ */
+const LOGIN_ROLES = {
+  app: [
+    { key: 'owner', ar: 'المالك', en: 'Owner', icon: 'owner', buttonAr: 'دخول بوابة المالك', buttonEn: 'Owner portal sign-in' },
+    { key: 'manager', ar: 'المستخدم', en: 'Staff', icon: 'user', buttonAr: 'دخول بوابة المستخدم', buttonEn: 'Staff portal sign-in' },
+    { key: 'merchant', ar: 'التاجر', en: 'Merchant', icon: 'store', buttonAr: 'دخول بوابة التاجر', buttonEn: 'Merchant portal sign-in' },
+    { key: 'courier', ar: 'المندوب', en: 'Delegate', icon: 'courier', buttonAr: 'دخول بوابة المندوب', buttonEn: 'Delegate portal sign-in' }
+  ],
+  ship: [
+    { key: 'owner', ar: 'المالك', en: 'Owner', icon: 'owner', buttonAr: 'دخول بوابة المالك', buttonEn: 'Owner portal sign-in' },
+    { key: 'manager', ar: 'المشرف', en: 'Supervisor', icon: 'user', buttonAr: 'دخول بوابة المشرف', buttonEn: 'Supervisor portal sign-in' },
+    { key: 'courier', ar: 'المندوب', en: 'Courier', icon: 'courier', buttonAr: 'دخول بوابة المندوب', buttonEn: 'Courier portal sign-in' },
+    { key: 'receiving', ar: 'الاستلام', en: 'Receiving', icon: 'user', buttonAr: 'دخول بوابة الاستلام', buttonEn: 'Receiving portal sign-in' }
+  ]
+};
+
+/**
+ * The tiles, for a tenant's own list of doors. The first door is selected when
+ * nothing is chosen yet, so the card always has exactly one filled tile.
+ */
+function roleTilesFrom(locale, doors, selected) {
+  if (!doors || !doors.length) return '';
+  const active = doors.some((d) => d.key === selected) ? selected : doors[0].key;
+  return `<div class="role-tiles" role="radiogroup" aria-label="${attr(bi(locale, 'نوع الحساب', 'Account type'))}">${doors
+    .map((d) => `<label class="role-tile" data-role="${attr(d.key)}">
+      <input type="radio" name="role" value="${attr(d.key)}" ${d.key === active ? 'checked' : ''}>
+      <span class="role-tile-face">${ROLE_ICONS[d.icon] || ROLE_ICONS.user}<span class="role-tile-label">${esc(locale === 'en' ? d.en : d.ar)}</span></span>
+    </label>`)
+    .join('')}</div>`;
+}
+
+/** The submit button's label follows the chosen door. */
+function roleButtonLabel(locale, doors, selected) {
+  if (!doors || !doors.length) return bi(locale, 'دخول', 'Sign in');
+  const hit = doors.find((d) => d.key === selected) || doors[0];
+  return locale === 'en' ? hit.buttonEn : hit.buttonAr;
+}
+
+function tenantLoginPage({ locale, tenant, branding, csrf = '', error = '', email = '', next = '', action = '', doors = null, role = '', system = 'app' }) {
   const name = (branding && branding.display_name) || tenant.name;
+  const doorsShown = Array.isArray(doors) && doors.length ? doors : LOGIN_ROLES[system === 'ship' ? 'ship' : 'app'];
   // A platform asset is never a tenant's mark: /brand/ belongs to us, so it is
-  // ignored here and the tenant gets their initial in their own colour.
+  // ignored here. A tenant who has uploaded a logo gets their logo. A tenant
+  // who has not gets nothing at all — no letter in a coloured square, because a
+  // square with the first letter of the name in it reads as a logo and is not
+  // one, and he saw it and asked what it was.
   const ownLogo = branding && branding.logo_url && !String(branding.logo_url).startsWith('/brand/') ? branding.logo_url : null;
   const logo = ownLogo
     ? `<img class="tlogin-logo" src="${attr(ownLogo)}" alt="" width="64" height="64">`
-    : `<span class="tlogin-initial">${esc(String(name || 'Z').trim().charAt(0))}</span>`;
+    : '';
   const contact = [branding && branding.contact_phone, branding && branding.contact_email].filter((v) => v && String(v).trim()).join(' \u00b7 ');
   const body = `<div class="tlogin">
   <div class="tlogin-card">
@@ -677,9 +737,11 @@ function tenantLoginPage({ locale, tenant, branding, csrf = '', error = '', emai
     <form method="post" action="${attr(action || '#')}${action && action.includes('?') ? '&' : '?'}lang=${locale}">
       <input type="hidden" name="next" value="${attr(next)}">
       ${csrf ? `<input type="hidden" name="_csrf" value="${attr(csrf)}">` : ''}
+      <input type="hidden" name="tenantSlug" value="${attr(tenant.slug)}">
+      ${roleTilesFrom(locale, doorsShown, role)}
       ${field({ name: 'email', label: t(locale, 'label.email'), type: 'email', value: email, required: true, locale })}
       ${field({ name: 'password', label: t(locale, 'label.password'), type: 'password', required: true, locale })}
-      <button class="btn btn-primary btn-block" type="submit">${esc(bi(locale, 'دخول', 'Sign in'))}</button>
+      <button class="btn btn-primary btn-block" type="submit" data-role-submit>${esc(roleButtonLabel(locale, doorsShown, role))}</button>
     </form>
     <p class="tlogin-note">${esc(bi(locale, 'لو نسيت كلمة المرور، تواصل مع مدير النظام.', 'If you forget your password, contact your system administrator.'))}</p>
     <p class="tlogin-foot">${contact ? `<span dir="ltr">${esc(contact)}</span>` : esc(bi(locale, 'دخول المالك والموظفين على عنوان الشركة.', 'Owner and staff sign-in, on the company address.'))}</p>
@@ -702,6 +764,7 @@ ${tenantIcon({ logoUrl: ownLogo, name, color: branding && branding.color_primary
 </head>
 <body class="tlogin-body">
 ${body}
+<script src="/assets/role-tiles.js" defer></script>
 </body>
 </html>`;
 }
