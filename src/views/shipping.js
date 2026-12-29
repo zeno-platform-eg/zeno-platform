@@ -163,8 +163,14 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
         citySeen.add(id);
         coverageCities.push({ id, name: row.governorate || id });
       }
-      const districts = coverageCity ? coverageRows.filter((row) => String(row.governorate_id) === String(coverageCity)) : [];
       const selectedDistrict = coverageRows.find((row) => String(row.zone_id) === String(carrier.zone_id || '')) || null;
+      // The picker opens on the city the saved district belongs to, so the city
+      // control and the chosen-district line can never disagree: a merchant
+      // reading "El Kalioubia - Benha" must not see another city selected above.
+      const askedCity = coverageCity && coverageCities.some((city) => String(city.id) === String(coverageCity)) ? String(coverageCity) : null;
+      const cardCity = askedCity || (selectedDistrict && selectedDistrict.governorate_id ? String(selectedDistrict.governorate_id) : null);
+      const cardCityName = (coverageCities.find((city) => String(city.id) === String(cardCity)) || {}).name || null;
+      const districts = cardCity ? coverageRows.filter((row) => String(row.governorate_id) === String(cardCity)) : [];
       const badge = carrier.status === 'connected'
         ? `<span class="badge badge-ok">${esc(bi(locale, 'متصلة', 'connected'))}</span>`
         : carrier.status === 'error'
@@ -182,10 +188,10 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
               : `<p class="muted">${esc(bi(locale, 'البيئة: الإنتاج (الشركة دي مش بتوفر بيئة تجريبية)', 'Environment: production (this carrier documents no sandbox)'))}</p>`}
             ${carrier.carrier === 'shipblu' ? field({ name: 'zone_id', label: bi(locale, 'معرّف المنطقة عند الشركة', 'Carrier zone id'), value: carrier.zone_id || '', hint: bi(locale, 'من قائمة مناطق الشركة، مش من عندنا.', "From the carrier's own zone list, not ours.") }) : ''}
             ${carrier.address_kind === 'district' ? (coverageCities.length
-              ? `<label class="field"><span class="field-label">${esc(bi(locale, 'منطقة الشركة (مدينة ثم منطقة)', 'Carrier district (city, then district)'))}</span>
-                  ${coverageCity
+              ? `<label class="field"><span class="field-label">${esc(bi(locale, 'المنطقة اللي بتتبعت مع كل عنوان', 'District sent with every address'))}</span>
+                  ${cardCity
                     ? `<select name="zone_id">${districts.map((row) => `<option value="${attr(row.zone_id)}"${selectedDistrict && selectedDistrict.zone_id === row.zone_id ? ' selected' : ''}>${esc(row.city || '')} — ${esc(row.zone_name || '')}</option>`).join('')}</select>
-                       <span class="field-hint">${esc(bi(locale, 'المنطقة دي هي اللي بتتبعت للشركة مع العنوان.', 'This is the district the address is sent with.'))}</span>`
+                       <span class="field-hint">${esc(bi(locale, 'بتتحط على عنوان العميل في كل شحنة للشركة دي.', "It goes on the customer's address on every shipment with this carrier."))}</span>`
                     : `<span class="field-hint">${esc(bi(locale, 'اختار المدينة الأول من فوق، وبعدين المنطقة هتظهر هنا.', 'Choose the city above first; its districts appear here.'))}</span>`}
                  </label>`
               : `<p class="muted">${esc(bi(locale, 'اقرأ تغطية الشركة الأول عشان تختار المنطقة.', "Read the carrier's coverage first, then pick the district."))}</p>`) : ''}
@@ -202,7 +208,7 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
       const districtChooser = carrier.address_kind === 'district' && coverageCities.length && canConnect
         ? `<form method="get" action="/ship#carriers" class="inline-form carrier-district-city">
             <label class="field"><span class="field-label">${esc(bi(locale, 'مدينة الشركة', 'Carrier city'))}</span>
-              <select name="coverage_city">${coverageCities.map((city) => `<option value="${attr(city.id)}"${String(coverageCity) === String(city.id) ? ' selected' : ''}>${esc(city.name)}</option>`).join('')}</select>
+              <select name="coverage_city">${coverageCities.map((city) => `<option value="${attr(city.id)}"${String(cardCity) === String(city.id) ? ' selected' : ''}>${esc(city.name)}</option>`).join('')}</select>
             </label>
             <button class="btn btn-ghost btn-sm" type="submit">${esc(bi(locale, 'اعرض المناطق', 'Show districts'))}</button>
             ${selectedDistrict ? `<span class="muted">${esc(bi(locale, 'المختار', 'selected'))}: <strong>${esc(selectedDistrict.governorate)} — ${esc(selectedDistrict.zone_name || '')}</strong></span>` : ''}
@@ -242,7 +248,7 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
                 ${csrfInput(ctx.csrf)}
                 <button class="btn btn-ghost btn-sm" type="submit">${esc(bi(locale, 'اقرأ التغطية من الشركة', "Read the coverage from the carrier"))}</button>
               </form>
-              ${coverage.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>${esc(bi(locale, 'المحافظة', 'Governorate'))}</th><th>${esc(bi(locale, 'مدن', 'Cities'))}</th><th>${esc(bi(locale, 'مناطق', 'Zones'))}</th></tr></thead><tbody>${coverage
+              ${coverage.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>${esc(bi(locale, 'المحافظة', 'Governorate'))}</th><th>${esc(bi(locale, 'مدن', 'Cities'))}</th><th>${esc(bi(locale, 'مناطق', 'Zones'))}</th></tr></thead><tbody>${(cardCityName ? coverage.filter((row) => String(row.governorate) === String(cardCityName)) : coverage)
                 .map((row) => `<tr><td>${esc(row.governorate)}</td><td>${row.cities}</td><td>${row.zones}</td></tr>`)
                 .join('')}</tbody></table></div>` : ''}
             </div>

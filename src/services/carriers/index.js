@@ -98,28 +98,41 @@ function recentLogs(tenantId, carrier = null, limit = 20) {
     : db.all('SELECT * FROM carrier_logs WHERE tenant_id = ? ORDER BY created_at DESC LIMIT ?', [tenantId, limit]);
 }
 
-/** Save the key and the mapping. The status goes back to not_connected: a
- *  stored key proves nothing until a call answers. Changing the environment
- *  also drops the connection: a staging key against production is exactly the
- *  failure the badge must never hide. */
+/** Save the key and the mapping. A new key, or a new environment, drops the
+ *  connection back to not_connected: what the last call proved was that key on
+ *  that host, and a staging key against production is exactly the failure the
+ *  badge must never hide. Changing only the district or the package size keeps
+ *  the proof, so picking a district never disconnects a working carrier. */
 function saveConnection({ tenantId, carrier, apiKey, environment, zoneId, packageSize, actor, req }) {
   const adapter = adapterFor(carrier);
   const env = environmentFor(adapter, environment);
   const existing = connectionRow(tenantId, carrier);
   const previousEnvironment = existing ? environmentFor(adapter, existing.environment) : null;
   const environmentChanged = !!existing && previousEnvironment !== env;
-  const cipher = apiKey ? crypto.encrypt(String(apiKey).trim()) : existing ? existing.api_key_cipher : null;
+  // A stored key is a new claim, and so is a new environment: the last real call
+  // proved that key on that host. Editing only the district or the package size
+  // keeps what the last call proved, so a merchant who picks his district does
+  // not find his carrier disconnected afterwards.
+  const newKey = Boolean(apiKey && String(apiKey).trim());
+  const cipher = newKey ? crypto.encrypt(String(apiKey).trim()) : existing ? existing.api_key_cipher : null;
   if (!cipher) throw new Error('API key is required — مفتاح الربط مطلوب');
   const now = new Date().toISOString();
   const zone = zoneId === undefined || zoneId === null || zoneId === '' ? null : String(zoneId).trim();
   const size = Math.max(1, Math.min(4, Math.round(Number(packageSize) || 1)));
   if (existing) {
-    db.run(
-      `UPDATE carrier_connections SET environment = ?, api_key_cipher = ?, zone_id = ?, package_size = ?,
-         status = 'not_connected', last_error = NULL,
-         connected_at = CASE WHEN ? = 1 THEN NULL ELSE connected_at END, updated_at = ? WHERE id = ?`,
-      [env, cipher, zone, size, environmentChanged ? 1 : 0, now, existing.id]
-    );
+    if (newKey || environmentChanged) {
+      db.run(
+        `UPDATE carrier_connections SET environment = ?, api_key_cipher = ?, zone_id = ?, package_size = ?,
+           status = 'not_connected', last_error = NULL,
+           connected_at = CASE WHEN ? = 1 THEN NULL ELSE connected_at END, updated_at = ? WHERE id = ?`,
+        [env, cipher, zone, size, environmentChanged ? 1 : 0, now, existing.id]
+      );
+    } else {
+      db.run(
+        'UPDATE carrier_connections SET environment = ?, zone_id = ?, package_size = ?, updated_at = ? WHERE id = ?',
+        [env, zone, size, now, existing.id]
+      );
+    }
   } else {
     db.run(
       `INSERT INTO carrier_connections (id, tenant_id, carrier, environment, api_key_cipher, zone_id, package_size, status, created_at, updated_at)
@@ -203,7 +216,7 @@ async function createShipment({ tenantId, carrier, orderId, req }) {
   // A carrier whose address is a district needs the district id and the city
   // name, both of which come from the coverage the merchant imported: the
   // connection stores the district, and its governorate is the city Bosta wants.
-  const address = { zoneId: row.zone_id };
+  const address = {};
   if (adapter.addressKind === 'district') {
     const covered = row.zone_id
       ? db.get(
@@ -214,8 +227,18 @@ async function createShipment({ tenantId, carrier, orderId, req }) {
     if (!covered) {
       throw new Error('اختار منطقة الشركة الأول — pick the carrier district first (read the coverage, then choose the district on the carrier card)');
     }
+    // What the connection stores is a district id, so it goes out as the
+    // district and never as the zone: a carrier's zone id is a different id, and
+    // sending one wearing the other's name is a rejected address. The district
+    // and the city are all their address requires; the zone goes with it only
+    // when the coverage row carries the district's own zone.
     address.districtId = covered.zone_id;
     address.city = covered.governorate;
+    if (covered.city_id && String(covered.city_id) !== String(covered.zone_id)) {
+      address.zoneId = String(covered.city_id);
+    }
+  } else {
+    address.zoneId = row.zone_id;
   }
   const result = await adapter.createDeliveryOrder({
     apiKey,

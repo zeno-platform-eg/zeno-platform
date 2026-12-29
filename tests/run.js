@@ -2957,6 +2957,25 @@ async function main() {
     }
   });
 
+  await test('changing the district keeps a working connection, and a new key clears it', async () => {
+    // Saving the card used to reset the status on every save, so a merchant who
+    // picked his district found his carrier disconnected and his create button
+    // dead until he thought to test again.
+    carriersService.saveConnection({ tenantId: tenantAId, carrier: 'bosta', apiKey: 'bst_suite_key_district', environment: 'production', packageSize: 1 });
+    const saved = db.get("SELECT * FROM carrier_connections WHERE tenant_id = ? AND carrier = 'bosta'", [tenantAId]);
+    assert(saved, 'the Bosta connection was not saved');
+    db.run("UPDATE carrier_connections SET status = 'connected' WHERE id = ?", [saved.id]);
+    carriersService.saveConnection({ tenantId: tenantAId, carrier: 'bosta', apiKey: '', environment: 'production', zoneId: 'zoJP71_5Ca1', packageSize: 2 });
+    const kept = db.get('SELECT * FROM carrier_connections WHERE id = ?', [saved.id]);
+    equal(kept.status, 'connected', 'saving the district threw away a working connection');
+    equal(kept.zone_id, 'zoJP71_5Ca1', 'the district was not saved');
+    equal(Number(kept.package_size), 2);
+    // A new key is a new claim: what the last call proved was the old key.
+    carriersService.saveConnection({ tenantId: tenantAId, carrier: 'bosta', apiKey: 'bst_suite_key_other', environment: 'production', zoneId: 'zoJP71_5Ca1', packageSize: 2 });
+    equal(db.get('SELECT * FROM carrier_connections WHERE id = ?', [saved.id]).status, 'not_connected', 'a new key kept the old proof');
+    db.run("DELETE FROM carrier_connections WHERE tenant_id = ? AND carrier = 'bosta'", [tenantAId]);
+  });
+
   await test('the Bosta adapter speaks Bosta’s own endpoints and payload shape', async () => {
     const bosta = require('../src/services/carriers/bosta');
     // The two paths that answered 404 in production: /governorates, and a GET
