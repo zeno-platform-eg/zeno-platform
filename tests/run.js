@@ -5183,10 +5183,13 @@ async function main() {
   const projectDatabase = 'zeno_oauth_project';
   const testDbUrl = new URL(TEST_DATABASE_URL);
 
+  // The scratch project is dropped and rebuilt for every run: a project that
+  // still holds last run's tables makes the row counts drift, and a test that
+  // passes one run in three is worse than no test at all.
   const projectAdmin = new Client({ connectionString: TEST_DATABASE_URL, ssl: false });
   await projectAdmin.connect();
-  const existingProjectDb = await projectAdmin.query('SELECT 1 FROM pg_database WHERE datname = $1', [projectDatabase]);
-  if (!existingProjectDb.rowCount) await projectAdmin.query(`CREATE DATABASE ${projectDatabase}`);
+  await projectAdmin.query(`DROP DATABASE IF EXISTS ${projectDatabase} WITH (FORCE)`);
+  await projectAdmin.query(`CREATE DATABASE ${projectDatabase}`);
   await projectAdmin.end();
 
   const projectUrl = new URL(TEST_DATABASE_URL);
@@ -5366,10 +5369,21 @@ async function main() {
     const after = tenantDb.state(tenantAId);
     equal(after.status, before.status, 'the callback changed a tenant it was not started for');
     equal(after.supabase_ref, before.supabase_ref, 'the callback attached a project to the wrong tenant');
+    // That attempt did attach its own tenant to the stub project, and one
+    // project belongs to one tenant: leave nothing behind for the tests after.
+    db.run('DELETE FROM tenant_databases WHERE tenant_id = ?', ['tnt_oauth_other']);
   });
 
   await test('the whole press works: token, project, key, role, schema, copy, switch', async () => {
     db.run('DELETE FROM tenant_databases WHERE tenant_id = ?', [tenantAId]);
+    // Nothing else may hold the stub project while this tenant is attached to
+    // it, and the project itself starts empty.
+    db.run('DELETE FROM tenant_databases WHERE project_url = ? AND tenant_id <> ?', [`http://127.0.0.1:${supabaseStub.address().port}`, tenantAId]);
+    const reset = new Client({ connectionString: projectUrl.toString(), ssl: false });
+    await reset.connect();
+    await reset.query('DROP SCHEMA IF EXISTS public CASCADE');
+    await reset.query('CREATE SCHEMA public');
+    await reset.end();
     const started = tenantDb.startOAuth({ tenantId: tenantAId, actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
     equal(started.ok, true);
     const state = new URL(started.url).searchParams.get('state');
