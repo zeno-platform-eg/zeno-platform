@@ -1448,6 +1448,69 @@ function systemsPage(ctx, { systems = [], modules = [], tenants = {} }) {
  * him, and the link of a system he already has if he wrote one. Nothing is
  * created from this page; the owner reads it and decides.
  */
+/**
+ * One client's page. It answers five questions and stops: who is he, has he got
+ * an account, what does he run, has he paid, and when does it end. The state is
+ * the subscription's own word — شغال / تجريبي / موقوف / منتهي / ملغي — and the
+ * end date is one date, read from one row.
+ */
+function clientDetail(ctx, { client, activity = [] } = {}) {
+  const locale = ctx.locale;
+  const clientsService = require('../services/clients');
+  const SUB = {
+    active: { tone: 'badge-ok', ar: 'شغال', en: 'Running' },
+    trial: { tone: 'badge-warn', ar: 'تجريبي', en: 'Trial' },
+    suspended: { tone: 'badge-warn', ar: 'موقوف', en: 'Suspended' },
+    cancelled: { tone: 'badge-muted', ar: 'ملغي', en: 'Cancelled' },
+    none: { tone: 'badge-muted', ar: 'منتهي', en: 'Ended' }
+  };
+  const state = clientsService.stateOf(client);
+  const sub = SUB[String(client.sub_status || '')] || SUB.none;
+  const endsAt = client.current_period_end || client.trial_ends_at || null;
+  const plan = locale === 'en' ? client.plan_name_en : client.plan_name_ar;
+  const dash = '—';
+
+  const person = `<div class="panel">
+    <div class="panel-head"><h2>${esc(client.name)}</h2>
+      <span class="badge ${state === 'running' ? 'badge-ok' : state === 'account' ? 'badge-warn' : 'badge-muted'}">${esc(
+        bi(locale, { registered: 'سجل بس', account: 'عنده حساب', running: 'نظامه شغال', ended: 'منتهي' }[state] || state,
+          { registered: 'Registered only', account: 'Has an account', running: 'Running', ended: 'Ended' }[state] || state)
+      )}</span></div>
+    <div class="detail-grid">
+      <div class="detail"><span>${esc(bi(locale, 'الموبايل', 'Mobile'))}</span><strong class="mono" dir="ltr">${esc(client.phone || dash)}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'البريد', 'Email'))}</span><strong class="mono" dir="ltr">${esc(client.email || dash)}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'إزاي نوصله', 'How to reach him'))}</span><strong>${esc(client.contact || dash)}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'سجل في', 'Registered'))}</span><strong>${esc(dateTime(client.created_at, locale))}</strong></div>
+    </div>
+  </div>`;
+
+  const account = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'حسابه', 'His account'))}</h2></div>
+    <div class="detail-grid">
+      <div class="detail"><span>${esc(bi(locale, 'حساب مستخدم', 'User account'))}</span><strong>${client.user_id ? esc(client.user_name || client.user_email || '—') : esc(bi(locale, 'لسه مفيش', 'Not yet'))}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'النظام', 'System'))}</span><strong>${client.tenant_name ? esc(client.tenant_name) : esc(dash)}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'الباقة', 'Plan'))}</span><strong>${plan ? esc(plan) : esc(dash)}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'حالة الاشتراك', 'Subscription'))}</span><strong><span class="badge ${sub.tone}">${esc(bi(locale, sub.ar, sub.en))}</span></strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'دفع', 'Paid'))}</span><strong>${Number(client.paid_count || 0) > 0 ? esc(bi(locale, 'دفع', 'Paid')) : esc(bi(locale, 'مفيش دفع', 'Not paid'))}</strong></div>
+      <div class="detail"><span>${esc(bi(locale, 'ينتهي في', 'Ends on'))}</span><strong>${endsAt ? esc(date(endsAt, locale)) : esc(dash)}</strong></div>
+    </div>
+    ${client.tenant_id
+      ? `<div class="split-actions"><a class="btn btn-secondary btn-sm" href="/control/tenants/${attr(client.tenant_id)}">${esc(bi(locale, 'افتح حسابه في المتاجر', 'Open the tenant'))}</a></div>`
+      : `<p class="muted">${esc(bi(locale, 'لسه مفيش نظام على حسابه. طلبه في «طلبات التسجيل».', 'No system on his account yet. His request is in the registration queue.'))}</p>`}
+  </div>`;
+
+  const activityList = activity.length
+    ? `<ul class="timeline">${activity.map((a) => `<li><strong>${esc(actionLabel(locale, a.action))}</strong><time>${esc(dateTime(a.ts, locale))} · ${esc(a.actor_label || '—')}</time></li>`).join('')}</ul>`
+    : `<div class="empty">${esc(bi(locale, 'مفيش نشاط لسه.', 'No activity yet.'))}</div>`;
+
+  return page(ctx, {
+    title: client.name,
+    active: 'clients',
+    subtitle: esc(bi(locale, 'كل حاجة عن حسابه عندنا. مفيش هنا حاجة عن شغل العميل نفسه.', "Everything about his account with us. Nothing here is about the client's own business.")),
+    body: `<div class="two-col"><div>${person}${account}</div><div><div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'النشاط', 'Activity'))}</h2></div>${activityList}</div></div></div>`
+  });
+}
+
 function clientsPage(ctx, { rows = [] } = {}) {
   const locale = ctx.locale;
   const clientsService = require('../services/clients');
@@ -1469,7 +1532,7 @@ function clientsPage(ctx, { rows = [] } = {}) {
         ? `<a class="btn btn-secondary btn-sm" href="/control/registrations">${esc(bi(locale, 'افتح طلبه', 'Open his request'))}</a>`
         : `<span class="muted">${esc(dash)}</span>`;
     return [
-      esc(row.name),
+      `<a href="/control/clients/${attr(row.id)}">${esc(row.name)}</a>`,
       `<span class="mono" dir="ltr">${esc(row.phone)}</span>`,
       row.email ? `<span class="mono" dir="ltr">${esc(row.email)}</span>` : esc(dash),
       `<span class="badge ${state.tone}">${esc(bi(locale, state.ar, state.en))}</span>`,

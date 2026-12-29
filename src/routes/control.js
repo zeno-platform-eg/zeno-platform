@@ -310,6 +310,25 @@ router.get('/money.csv', async (req, res, next) => {
 });
 
 // ── Registrations ──────────────────────────────────────────────────────────
+router.get('/clients/:id', async (req, res, next) => {
+  try {
+    const clientsService = require('../services/clients');
+    const found = clientsService.get(req.params.id);
+    if (!found) {
+      return errorView.send(res, 404, {
+        titleAr: 'العميل مش موجود',
+        titleEn: 'Client not found',
+        messageAr: 'العميل ده مش موجود.',
+        messageEn: 'That client does not exist.'
+      });
+    }
+    const ctx = await page.ctxFor(req);
+    return res.type('html').send(views.clientDetail(ctx, { client: found.row, activity: found.activity }));
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/clients', async (req, res, next) => {
   try {
     const ctx = await page.ctxFor(req);

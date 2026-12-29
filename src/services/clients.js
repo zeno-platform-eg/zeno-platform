@@ -172,4 +172,40 @@ function stateOf(row) {
   return 'account';
 }
 
-module.exports = { create, ensureRequest, linkApproved, list, count, stateOf };
+
+/**
+ * One client, for his own page. Everything here is about his ACCOUNT: who he is,
+ * whether he has a user, what tenant he holds, the plan on it, the state of that
+ * plan, whether anything was paid, and the one date it ends. Nothing about his
+ * business — no orders, no products, no customers of his.
+ */
+function get(id) {
+  const row = db.get(
+    `SELECT c.*,
+            u.full_name AS user_name, u.email AS user_email, u.phone AS user_phone, u.status AS user_status,
+            t.slug AS tenant_slug, t.name AS tenant_name, t.status AS tenant_status,
+            s.status AS sub_status, s.current_period_end, s.trial_ends_at, s.billing_cycle, s.price_amount, s.currency,
+            p.name_ar AS plan_name_ar, p.name_en AS plan_name_en, p.system AS plan_system,
+            (SELECT count(*) FROM payments pm WHERE pm.tenant_id = c.tenant_id AND pm.status = 'confirmed') AS paid_count,
+            (SELECT max(pm.confirmed_at) FROM payments pm WHERE pm.tenant_id = c.tenant_id AND pm.status = 'confirmed') AS paid_at
+       FROM client_registrations c
+       LEFT JOIN users u ON u.id = c.user_id
+       LEFT JOIN tenants t ON t.id = c.tenant_id
+       LEFT JOIN subscriptions s ON s.id = (
+         SELECT s2.id FROM subscriptions s2 WHERE s2.tenant_id = c.tenant_id ORDER BY s2.created_at DESC LIMIT 1
+       )
+       LEFT JOIN plans p ON p.id = s.plan_id
+      WHERE c.id = ?`,
+    [id]
+  );
+  if (!row) return null;
+  const activity = db.all(
+    `SELECT action, actor_label, ts FROM audit_logs
+      WHERE (tenant_id IS NOT NULL AND tenant_id = ?) OR (entity_id = ?)
+      ORDER BY ts DESC LIMIT 20`,
+    [row.tenant_id || '', row.id]
+  );
+  return { row, activity };
+}
+
+module.exports = { create, ensureRequest, linkApproved, list, count, stateOf, get };
