@@ -24,7 +24,22 @@ const PLATFORM = [
   'plans', 'plan_features', 'plan_includes', 'features',
   'platform_invoices', 'invoice_items', 'payments',
   'registration_requests', 'support_access_grants',
-  'platform_settings', 'notification_templates', 'sessions'
+  'platform_settings', 'notification_templates', 'sessions',
+  // Three tables the roles and clients work added. Each is on the platform side
+  // because the row is the platform's record, not the merchant's trading:
+  // · tenant_notices — written by the Founder and its receipt names a platform
+  //   user (`sent_by`, `read_by` are users.id), and its read path joins `users`,
+  //   which a merchant database does not have. The merchant is the subject of
+  //   the notice, not its owner: he reads it through the platform database even
+  //   after he has a project of his own, and Control keeps the receipt.
+  // · client_registrations — a person who asked for a system before any tenant
+  //   existed; the row carries user_id and tenant_id and is read by Control's
+  //   clients screen. It is the platform's intake record.
+  // · member_permissions — per-person permission overrides that point at
+  //   tenant_members and permissions, both platform tables, and are loaded once
+  //   for the whole request in core/rbac.js. Splitting it per merchant would
+  //   mean one round trip per tenant database on every request.
+  'tenant_notices', 'client_registrations', 'member_permissions'
 ];
 
 const TENANT = [
@@ -43,10 +58,24 @@ const TENANT = [
   'pos_settings', 'pos_shifts', 'pos_sales', 'pos_cash_movements', 'pos_holds',
   'sales_returns', 'sales_return_items',
   'ship_merchants', 'document_counters', 'shipment_status_catalog',
-  'ledger_accounts', 'ledger_journals', 'ledger_lines'
+  'ledger_accounts', 'ledger_journals', 'ledger_lines',
+  // tenant_identity — the one row in a merchant's project that says which
+  // company it is (id, slug, name, created_at). It is generated into the
+  // merchant baseline by scripts/build-baselines.js and does not exist in the
+  // platform database, so it belongs to the merchant side. It is not in the
+  // copy list in tenantDb.js: the copy writes that row from `tenants` itself.
+  'tenant_identity'
 ];
 
-/** Written on both sides, about its own side's events. */
+/**
+ * Written on both sides, about its own side's events.
+ *
+ * Neither baseline creates these, so the table physically lives in the platform
+ * database and a statement that names only one of them runs there. A statement
+ * that names one of them *together with* a merchant table cannot run on either
+ * side — the merchant's project has no audit_logs table — so the router refuses
+ * it instead of sending it somewhere it will fail halfway.
+ */
 const SHARED = ['audit_logs', 'notifications'];
 
 

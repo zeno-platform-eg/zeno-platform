@@ -110,12 +110,23 @@ function routeFor(sql, params = []) {
   const tables = tablesIn(sql);
   if (!tables.size) return SHARED;
   let merchant = false;
+  let straddling = null;
   for (const table of tables) {
     const side = scope.scopeOf(table);
     if (side === 'tenant') merchant = true;
     else if (side === 'platform') return SHARED;
+    else if (side === 'shared') straddling = table;
   }
   if (!merchant) return SHARED;
+  // A shared table (audit_logs, notifications) exists in the platform database
+  // and not in a merchant's project. A statement that names it beside a merchant
+  // table would fail on whichever side it ran, so it is refused here rather than
+  // discovered as a missing relation later.
+  if (straddling) {
+    const err = new Error(`a statement names ${straddling} beside a merchant table, and that table lives on the platform side`);
+    err.code = 'SHARED_AND_MERCHANT_REFUSED';
+    throw err;
+  }
   const attached = attachedIds();
   if (!attached.size) return SHARED;
   const named = new Set();

@@ -32,9 +32,15 @@ const tableScope = require('../db/table-scope');
 const encrypt = secrets.encrypt;
 const decrypt = secrets.decrypt;
 
-/** The tables that hold one tenant's trading data, in the order we copy them. */
+/**
+ * The tables that hold one tenant's trading data, in the order we copy them.
+ *
+ * shipment_status_catalog is a lookup the project creates for itself, and
+ * tenant_identity is the project's own row: the copy writes it from `tenants`
+ * before it copies anything, so neither is read out of the platform database.
+ */
 function merchantTables() {
-  return tableScope.TENANT.filter((name) => name !== 'shipment_status_catalog');
+  return tableScope.TENANT.filter((name) => name !== 'shipment_status_catalog' && name !== 'tenant_identity');
 }
 
 /** A project URL has to be https, with no path, credentials or query. */

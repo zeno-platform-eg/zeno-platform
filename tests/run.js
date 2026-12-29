@@ -4656,6 +4656,28 @@ async function main() {
     }
   });
 
+  await test('the router refuses a statement that straddles the line instead of running it where it cannot work', async () => {
+    const router = require('../src/db/router');
+    // A statement about the platform's business runs on the platform database.
+    equal(router.routeFor('SELECT * FROM users WHERE id = ?', [tenantAId]).kind, 'shared');
+    // A shared table on its own is written in the platform database too.
+    equal(router.routeFor('INSERT INTO audit_logs (id) VALUES (?)', [tenantAId]).kind, 'shared');
+    // The merchant's trading, with no attached project, still runs on the shared
+    // database — that is the shared database being his home, not a fallback.
+    equal(router.routeFor('SELECT * FROM products WHERE tenant_id = ?', [tenantAId]).kind, 'shared');
+    // But audit_logs does not exist in a merchant project, so a statement that
+    // names it beside a merchant table is refused, never sent to one side.
+    let straddle = null;
+    try {
+      router.routeFor('SELECT * FROM products p JOIN audit_logs a ON a.id = p.id WHERE p.tenant_id = ?', [tenantAId]);
+    } catch (err) {
+      straddle = err;
+    }
+    assert(straddle, 'a statement naming audit_logs and products was routed anyway');
+    equal(straddle.code, 'SHARED_AND_MERCHANT_REFUSED');
+    assert(/audit_logs/.test(straddle.message), 'the refusal does not name the shared table');
+  });
+
   await test('a journal cannot be sealed unless it balances, and a sealed journal takes no more lines', async () => {
     // The ledger is written line by line, so the balance is enforced at the
     // moment the entry is sealed rather than on each row.
@@ -4704,8 +4726,54 @@ async function main() {
     const tables = db
       .all("SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")
       .map((row) => row.name);
-    const unclassified = tables.filter((name) => !scope.scopeOf(name));
-    equal(unclassified.length, 0, `tables with no side: ${unclassified.join(', ')}`);
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const tenantSchema = require('../src/services/tenantSchema');
+    const tablesIn = (sql) =>
+      [...String(sql).matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?"?([\w.]+)"?/gi)].map((m) => m[1].toLowerCase());
+    const read = (name) => fs.readFileSync(path.join(__dirname, '..', 'src', 'db', name), 'utf8');
+    const platformBaseline = tablesIn(read('platform-baseline.sql'));
+    const merchantBaseline = tablesIn(read('merchant-baseline.sql'));
+    const supplement = tablesIn(tenantSchema.SUPPLEMENT.join('\n'));
+
+    // Every table the code can meet, from the live schema and from both
+    // baselines, must have a side. A table with no side is never routed and
+    // never created in a merchant's project, so a write to it would land in the
+    // platform database for a tenant who was told his data had left. A new table
+    // must be given a side in src/db/table-scope.js in the same change that adds
+    // it, and this test is what says so.
+    const known = [...new Set([...tables, ...platformBaseline, ...merchantBaseline, ...supplement])];
+    const unclassified = known.filter((name) => !scope.scopeOf(name));
+    equal(
+      unclassified.length,
+      0,
+      `tables with no side (add each to src/db/table-scope.js): ${unclassified.join(', ')}`
+    );
+
+    // The two baselines are generated from this same classification, so each is
+    // independent evidence of the side its tables were put on. A disagreement
+    // means the lists and the schemas have drifted apart.
+    for (const name of platformBaseline) {
+      equal(scope.scopeOf(name), 'platform', `${name} is in the platform baseline but is not classified platform`);
+    }
+    for (const name of merchantBaseline) {
+      equal(scope.scopeOf(name), 'tenant', `${name} is in the merchant baseline but is not classified tenant`);
+    }
+    // A shared table is created by neither baseline: each side records its own
+    // events, but the shape physically lives in the platform database, and a
+    // statement that names it beside a merchant table is refused by the router.
+    for (const name of scope.SHARED) {
+      assert(
+        !platformBaseline.includes(name) && !merchantBaseline.includes(name),
+        `${name} is classified shared but a baseline creates it`
+      );
+    }
+
+    // And a merchant table must exist in a merchant project, or it would be
+    // routed there without ever being created.
+    const provisioned = new Set([...merchantBaseline, ...supplement]);
+    const missing = known.filter((name) => scope.scopeOf(name) === 'tenant' && !provisioned.has(name));
+    equal(missing.length, 0, `merchant tables with no place in a merchant project: ${missing.join(', ')}`);
     const counts = tables.reduce((acc, name) => {
       const side = scope.scopeOf(name);
       acc[side] = (acc[side] || 0) + 1;
