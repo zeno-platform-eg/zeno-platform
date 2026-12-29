@@ -34,7 +34,10 @@ const SECTION_MODULE = {
   billing: 'seller',
   wallet: 'seller',
   reports: 'seller',
-  users: 'seller',
+  // A store owner hires staff as surely as a seller does: the same screen, the
+  // same permissions. Claiming it for the seller alone left the one screen he
+  // asked for by name with no way in from a store's own menu.
+  users: ['store', 'seller'],
   returns: 'seller',
   'store-settings': 'store',
   store: 'store',

@@ -927,6 +927,38 @@ function threadPage(ctx, { thread, draft = '', error = '' }) {
 const accountView = require('./account');
 
 
+/**
+ * The permission categories, in the owner's language.
+ *
+ * These are the `category` values the permissions table itself carries — the same
+ * rows the server checks against — so a group shown here is a group that exists,
+ * and a category with no label still renders under its own key rather than
+ * vanishing. Adding a category to the seed adds a group to this editor.
+ */
+/**
+ * The systems a role belongs to, in the owner's language. The values are the
+ * `system` column on roles: store, seller, ship, or null for a role that
+ * belongs to no single system (the owner, and the custom roles an owner builds).
+ */
+const SYSTEM_LABELS = {
+  store: { ar: 'نظام المتجر', en: 'Store' },
+  seller: { ar: 'نظام البيع', en: 'Selling' },
+  ship: { ar: 'نظام الشحن', en: 'Shipping' },
+  business: { ar: 'بزنس', en: 'Business' },
+  platform: { ar: 'المنصة', en: 'Platform' }
+};
+
+const PERMISSION_GROUPS = {
+  store: { ar: 'المتجر', en: 'Store' },
+  seller: { ar: 'البيع', en: 'Selling' },
+  inventory: { ar: 'المخزون', en: 'Inventory' },
+  shipping: { ar: 'الشحن والتوصيل', en: 'Shipping' },
+  billing: { ar: 'الفواتير والاشتراك', en: 'Billing' },
+  workspace: { ar: 'مساحة العمل', en: 'Workspace' },
+  control: { ar: 'إدارة المنصة', en: 'Platform control' },
+  tenants: { ar: 'الشركات', en: 'Tenants' }
+};
+
 function memberPermissions(ctx, { detail, groups, roles, canManage }) {
   const locale = ctx.locale;
   const { member, roleSet, effective, overrides } = detail;
