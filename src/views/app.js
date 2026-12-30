@@ -816,8 +816,55 @@ function packagesPanel(ctx, { subscription, plans }) {
   </div>`;
 }
 
+const planCompareRows = require('./planCompare');
+
 function subscription(ctx, { subscription, entitlements, events, billing = null, plans }) {
   const locale = ctx.locale;
+  // What the next package would give him, in the same numbers the Founder sees
+  // when he approves a client: a merchant should be able to read the difference
+  // between his package and the one above it on his own page. Only the
+  // allowances the two packages differ on are drawn.
+  const nextPackage = (() => {
+    if (!subscription || !subscription.plan_code) return '';
+    const current = plans.find((p) => p.code === subscription.plan_code);
+    if (!current) return '';
+    const siblings = plans
+      .filter((p) => planCompareRows.familyOf(p.system) === planCompareRows.familyOf(current.system))
+      .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
+    const index = siblings.findIndex((p) => p.code === current.code);
+    const next = index >= 0 ? siblings[index + 1] : null;
+    if (!next) return '';
+    const rows = planCompareRows.rowsFor(current, next, locale);
+    if (!rows.length) return '';
+    const table = rows
+      .map((row) => `<tr><td><span>${esc(row.label)}</span></td><td><strong>${esc(row.first.text)}</strong></td><td><strong>${esc(row.second.text)}</strong></td></tr>`)
+      .join('');
+    const currentName = locale === 'en' ? current.name_en : current.name_ar;
+    const nextName = locale === 'en' ? next.name_en : next.name_ar;
+    const compact = rows
+      .map(
+        (row) => `<li>
+          <span class="plan-compare-label">${esc(row.label)}</span>
+          <span class="plan-compare-pair"><em>${esc(currentName)}</em> ${esc(row.first.text)}</span>
+          <span class="plan-compare-pair"><em>${esc(nextName)}</em> ${esc(row.second.text)}</span>
+        </li>`
+      )
+      .join('');
+    return `<div class="panel">
+      <div class="panel-head"><h2>${esc(bi(locale, 'الفرق بين باقتك والباقة الأعلى', 'Your package and the one above it'))}</h2></div>
+      <div class="plan-compare">
+        <div class="table-wrap"><table class="table plan-compare-table">
+          <thead><tr>
+            <th>${esc(bi(locale, 'اللي بتاخده', 'What you get'))}</th>
+            <th>${esc(currentName)}</th>
+            <th>${esc(nextName)}</th>
+          </tr></thead>
+          <tbody>${table}</tbody>
+        </table></div>
+        <ul class="plan-compare-list">${compact}</ul>
+      </div>
+    </div>`;
+  })();
   const ent = Object.entries(entitlements.features || {})
     .map(
       ([key, f]) =>
@@ -873,7 +920,7 @@ function subscription(ctx, { subscription, entitlements, events, billing = null,
       ${field({ name: 'note', label: t(locale, 'label.note'), type: 'textarea', locale })}
       <div class="form-actions"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'اطلب اتفاق مخصص', 'Ask for a custom arrangement'))}</button></div>
     </form>`;
-  const body = `${terms}<div class="two-col">
+  const body = `${terms}${nextPackage}<div class="two-col">
     <div>${subscriptionCard(ctx, { subscription, entitlements })}
       ${packagesPanel(ctx, { subscription, plans })}
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المزايا والحدود', 'Features and limits'))}</h2></div>${ent || `<div class="empty">—</div>`}</div>

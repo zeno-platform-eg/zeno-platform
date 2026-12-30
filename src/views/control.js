@@ -415,6 +415,61 @@ function pager(locale, current, pages, href) {
   return `<div class="pager">${links.join('')}</div>`;
 }
 
+/**
+ * The two tiers of a system, side by side, with what each one actually gives.
+ *
+ * A Founder approving a client is choosing between these two packages, and the
+ * difference used to live only in the pricing table he could not see from the
+ * approval screen. The numbers come from plan_features, so the card can never
+ * promise an allowance the plan does not carry.
+ */
+const planCompareRows = require('./planCompare');
+
+/**
+ * The two tiers of a system, side by side, with what each one actually gives.
+ *
+ * A Founder approving a client is choosing between these two packages, and the
+ * difference used to live only in the pricing table he could not see from the
+ * approval screen. The rows come from plan_features and only the allowances the
+ * two packages differ on are drawn, so a store comparison shows its ceilings and
+ * a shipping comparison shows what Pro opens for shipping.
+ */
+function planCompare(ctx, { plans, system, locale }) {
+  const tiers = planCompareRows.tiersFor(plans, system);
+  if (tiers.length < 2) return '';
+  const rows = planCompareRows.rowsFor(tiers[0], tiers[1], locale);
+  if (!rows.length) return '';
+  const body = rows
+    .map((row) => `<tr><td><span>${esc(row.label)}</span></td><td><strong>${esc(row.first.text)}</strong></td><td><strong>${esc(row.second.text)}</strong></td></tr>`)
+    .join('');
+  const firstName = locale === 'en' ? tiers[0].name_en : tiers[0].name_ar;
+  const secondName = locale === 'en' ? tiers[1].name_en : tiers[1].name_ar;
+  // On a phone the two plan columns do not fit side by side without scrolling,
+  // and a comparison nobody can see whole is not a comparison: the same numbers
+  // are listed under each other, one line per thing counted.
+  const compact = rows
+    .map(
+      (row) => `<li>
+        <span class="plan-compare-label">${esc(row.label)}</span>
+        <span class="plan-compare-pair"><em>${esc(firstName)}</em> ${esc(row.first.text)}</span>
+        <span class="plan-compare-pair"><em>${esc(secondName)}</em> ${esc(row.second.text)}</span>
+      </li>`
+    )
+    .join('');
+  return `<div class="plan-compare" data-compare-system="${attr(system)}">
+      <div class="plan-compare-head">${esc(bi(locale, 'الفرق بين الباقتين', 'What the two packages give'))}</div>
+      <div class="table-wrap"><table class="table plan-compare-table">
+        <thead><tr>
+          <th>${esc(bi(locale, 'اللي بتاخده', 'What you get'))}</th>
+          <th>${esc(firstName)}</th>
+          <th>${esc(secondName)}</th>
+        </tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>
+      <ul class="plan-compare-list">${compact}</ul>
+    </div>`;
+}
+
 function registrationDetail(ctx, { request, plans, defaults, accessOptions = [], database = null, takenSlugs = [], reservedSlugs = [], prospectiveSlug = '' }) {
   const locale = ctx.locale;
   const reviewable = ['pending', 'info_requested'].includes(request.status);
@@ -424,8 +479,7 @@ function registrationDetail(ctx, { request, plans, defaults, accessOptions = [],
   }));
   // The composite plans are one family, so the filter on the plan list is the
   // same rule the server applies when it validates the approval.
-  const planFamily = (system) =>
-    ['business', 'business_pro', 'enterprise'].includes(system) ? 'business' : system;
+  const planFamily = planCompareRows.familyOf;
   const links = {};
   for (const option of accessOptions) links[option.key] = option;
   const logoUpload = `<div class="upload-field field" data-upload data-action="/control/registrations/${attr(request.id)}/logo">
@@ -531,6 +585,9 @@ function registrationDetail(ctx, { request, plans, defaults, accessOptions = [],
               ${plans.map((p) => `<option value="${attr(p.code)}" data-system="${attr(planFamily(p.system))}"${p.code === defaults.planCode ? ' selected' : ''}>${esc(`${locale === 'en' ? p.name_en : p.name_ar} — ${money(p.price_monthly, p.currency)}/${bi(locale, 'شهر', 'mo')}`)}</option>`).join('')}
             </select>
           </label>
+          <div class="span-2" data-plan-compare-host>
+            ${Array.from(new Set(plans.map((p) => planFamily(p.system)))).map((family) => planCompare(ctx, { plans, system: family, locale })).join('')}
+          </div>
           ${field({
             name: 'trial_mode',
             label: bi(locale, 'نوع الاشتراك', 'Subscription type'),

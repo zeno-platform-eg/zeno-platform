@@ -583,6 +583,46 @@ async function main() {
     assert(list.text.includes(requestId), 'the request is missing from the review inbox');
     await bindDatabase(founder, requestId);
     const detail = await founder.get(`/control/registrations/${requestId}`);
+    // Basic vs Pro where he approves: both tiers of the requested system, with
+    // the numbers the plan rows actually carry, and one block per system so the
+    // screen follows the system select.
+    assert(detail.text.includes('data-compare-system="store"'), 'the approval screen shows no package comparison');
+    assert(detail.text.includes('data-compare-system="ship"'), 'the comparison is not offered for the shipping system');
+    const storeCompare = (detail.text.split('data-compare-system="store"')[1] || '').split('data-compare-system=')[0];
+    // The numbers come from the plan rows, so the assertion reads them there
+    // rather than trusting a number written into the test: an earlier suite
+    // moves this plan's staff allowance, and a hardcoded 1 asserted a page that
+    // was right against a fixture that had moved on.
+    const allowance = (code, key) => {
+      const row = db.get(
+        'SELECT pf.limit_value FROM plan_features pf JOIN plans p ON p.id = pf.plan_id WHERE p.code = ? AND pf.feature_key = ?',
+        [code, key]
+      );
+      return row && row.limit_value !== null ? String(row.limit_value) : null;
+    };
+    const featureName = (key) => (db.get('SELECT name_ar FROM features WHERE key = ?', [key]) || {}).name_ar;
+    // A store approval is a choice between ceilings, not between user counts
+    // alone: the comparison has to carry the numbers the higher tier is paid for.
+    const storeText = storeCompare.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    for (const key of ['products', 'monthly_orders', 'storage_gb', 'users']) {
+      const starter = allowance('store_starter', key);
+      const pro = allowance('store_professional', key);
+      assert(starter && pro && starter !== pro, `the fixture no longer differs on ${key}`);
+      assert(storeText.includes(featureName(key)), `the store comparison does not show ${key}`);
+      // The figure is read as the page shows it: a ceiling in gigabytes carries
+      // its unit, so the assertion looks for the number, not a bare tag.
+      const row = storeText.slice(storeText.indexOf(featureName(key))).slice(0, 80);
+      assert(row.includes(starter), `${key}: the starter figure (${starter}) is missing from "${row.trim()}"`);
+      assert(row.includes(pro), `${key}: the professional figure (${pro}) is missing from "${row.trim()}"`);
+    }
+    // A row that reads the same in both columns is noise and must not be drawn.
+    const sameInBoth = db.get(
+      `SELECT f.key FROM features f
+         JOIN plan_features a ON a.feature_key = f.key JOIN plans pa ON pa.id = a.plan_id AND pa.code = 'store_starter'
+         JOIN plan_features b ON b.feature_key = f.key JOIN plans pb ON pb.id = b.plan_id AND pb.code = 'store_professional'
+        WHERE a.enabled = b.enabled AND coalesce(a.limit_value,'') = coalesce(b.limit_value,'') LIMIT 1`
+    );
+    if (sameInBoth) assert(!storeCompare.includes(`<strong>${featureName(sameInBoth.key)}</strong>`), 'the comparison draws a row the two packages agree on');
     const csrf = extractCsrf(detail.text);
     const res = await founder.post(`/control/registrations/${requestId}/approve`, {
       _csrf: csrf,
@@ -1184,6 +1224,31 @@ async function main() {
     // restore the approved launch price
     db.run("UPDATE plans SET price_monthly = 399, price_annual = 3990 WHERE code = 'store_starter'");
   });
+  await test('a merchant reads his own package against the one above it', async () => {
+    // The comparison the Founder sees at approval is the same difference the
+    // merchant should be able to read on his own page, from the same plan rows.
+    const subsService = require('../src/services/subscriptions');
+    const plansService = require('../src/services/plans');
+    const sub = subsService.currentForTenant(tenantAId);
+    assert(sub, 'the fixture tenant has no subscription');
+    const family = (system) => (['business', 'business_pro', 'enterprise'].includes(system) ? 'business' : system);
+    const siblings = plansService
+      .list()
+      .filter((p) => family(p.system) === family(sub.plan_system))
+      .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
+    const index = siblings.findIndex((p) => p.code === sub.plan_code);
+    const next = index >= 0 ? siblings[index + 1] : null;
+    if (!next) return; // the top package has nothing above it, and shows nothing
+    const page = await tenantOwner.get('/app/subscription');
+    equal(page.status, 200);
+    assert(page.text.includes('الفرق بين باقتك والباقة الأعلى'), 'the merchant page shows no package comparison');
+    const nextUsers = (next.features || []).find((f) => f.feature_key === 'users');
+    assert(page.text.includes('الفرق بين باقتك والباقة الأعلى'), 'the merchant page shows no package comparison');
+    if (nextUsers && nextUsers.enabled && nextUsers.limit_value !== null) {
+      assert(page.text.includes(String(nextUsers.limit_value)), 'the package above is not shown with its own numbers');
+    }
+  });
+
 
   await test('the plan limits screen and the catalogue both answer', async () => {
     const api = await founder.get('/api/v1/plans/catalog');

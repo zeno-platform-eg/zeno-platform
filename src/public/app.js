@@ -207,6 +207,11 @@ document.querySelectorAll('[data-approval-form]').forEach(function (form) {
       slugNote.hidden = !problem;
     }
     if (link && label) label.textContent = document.documentElement.lang === 'en' ? link.labelEn : link.labelAr;
+    // The two-package comparison follows the system too: showing a store
+    // comparison while he approves a shipping client would be a different page.
+    Array.prototype.forEach.call(form.querySelectorAll('[data-compare-system]'), function (block) {
+      block.hidden = block.getAttribute('data-compare-system') !== key;
+    });
     if (!planSelect) return;
     Array.prototype.forEach.call(planSelect.options, function (option) {
       var match = option.getAttribute('data-system') === key;
