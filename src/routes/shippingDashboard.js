@@ -25,7 +25,7 @@ router.get('/dashboard', async (req, res, next) => {
     return res.type('html').send(
       require('../views/shipShell').page(ctx, {
         title: bi(req.locale, 'لوحة الشحن', 'Shipping dashboard'),
-        active: 'shipping',
+        active: 'dashboard',
         subtitle: bi(req.locale, 'أرقام الشحن والتحصيل والمرتجعات', 'Shipping, cash and returns in numbers'),
         body: dashboardViews.dashboardPage(ctx, { stats: shippingDashboard.shippingDashboard(req.tenant.id) })
       })

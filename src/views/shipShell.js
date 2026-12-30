@@ -59,6 +59,10 @@ function navLabel(locale, key) {
 }
 
 function page(ctx, { title, subtitle = '', body, active = 'desk', scripts = [] }) {
+  // Every screen names its own section, and that name is the nav key. A screen
+  // that names something the nav does not know marks nothing, which is the
+  // honest answer: it is better than lighting up a section you are not on.
+  const current = NAV.some((item) => item.key === active) ? active : null;
   const locale = ctx.locale;
   const user = ctx.user || {};
   // White label: when the tenant has an identity, it is the brand on this bar.
@@ -71,7 +75,7 @@ function page(ctx, { title, subtitle = '', body, active = 'desk', scripts = [] }
   const dir = locale === 'en' ? 'ltr' : 'rtl';
   const flash = ctx.flash ? `<div class="alert alert-${ctx.flash.type === 'ok' ? 'ok' : 'danger'}">${esc(ctx.flash.message)}</div>` : '';
   const nav = NAV.map(
-    (item) => `<a class="ship-nav-item${item.key === active ? ' is-active' : ''}" href="${attr(item.href)}${locale === 'en' ? '?lang=en' : ''}">${esc(navLabel(locale, item.key))}</a>`
+    (item) => `<a class="ship-nav-item${item.key === current ? ' is-active' : ''}" href="${attr(item.href)}${locale === 'en' ? '?lang=en' : ''}"${item.key === current ? ' aria-current="page"' : ''}>${esc(navLabel(locale, item.key))}</a>`
   ).join('');
   return `<!doctype html>
 <html lang="${locale}" dir="${dir}">
@@ -87,13 +91,16 @@ function page(ctx, { title, subtitle = '', body, active = 'desk', scripts = [] }
 <link rel="stylesheet" href="/theme.css${tb && tb.tenant_id ? `?t=${encodeURIComponent(tb.tenant_id)}` : ''}">
 </head>
 <body class="ship">
+<input type="checkbox" id="ship-drawer" class="ship-drawer-toggle">
 <header class="ship-bar">
   <div class="ship-bar-inner">
+    <label for="ship-drawer" class="ship-drawer-btn" aria-label="${attr(bi(locale, 'القائمة', 'Menu'))}">
+      <span class="ship-drawer-lines" aria-hidden="true"></span>
+    </label>
     <div class="ship-brand">
       ${brandMark}
       <span class="ship-word">${esc(bi(locale, 'الشحن', 'Ship'))}</span>
     </div>
-    <nav class="ship-nav" aria-label="${attr(bi(locale, 'تنقل نظام الشحن', 'Ship navigation'))}">${nav}</nav>
     <div class="ship-user">
       <span class="ship-user-name">${esc(user.full_name || '')}</span>
       <form method="post" action="/ship/logout" class="inline-form">
@@ -103,6 +110,13 @@ function page(ctx, { title, subtitle = '', body, active = 'desk', scripts = [] }
     </div>
   </div>
 </header>
+<aside class="ship-side" id="ship-side">
+  <label for="ship-drawer" class="ship-drawer-close" aria-label="${attr(bi(locale, 'إغلاق القائمة', 'Close menu'))}">
+    <span aria-hidden="true">×</span>
+  </label>
+  <nav class="ship-nav" aria-label="${attr(bi(locale, 'تنقل نظام الشحن', 'Ship navigation'))}">${nav}</nav>
+</aside>
+<label for="ship-drawer" class="ship-scrim" aria-hidden="true"></label>
 <main class="ship-main">
   <div class="ship-head">
     <h1>${esc(title)}</h1>

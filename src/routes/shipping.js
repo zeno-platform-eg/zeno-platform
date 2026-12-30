@@ -92,7 +92,7 @@ router.get('/', async (req, res, next) => {
     return res.type('html').send(
       require('../views/shipShell').page(ctx, {
         title: bi(req.locale, 'الشحن', 'Shipping'),
-        active: 'shipping',
+        active: 'desk',
         subtitle: bi(req.locale, 'مناطق التوصيل وأسعارها', 'Delivery zones and their prices'),
         body: views.zonesPage(ctx, { zones, shipments, editing, carriers: carrierRows, carrierLogs, webhooks: webhookStates, coverage, coverageByCarrier, coverageRowsByCarrier, coverageCity, attemptRows, openReturns, reasons: returns.REASONS, canConnect })
       })
@@ -1192,7 +1192,7 @@ router.post('/carriers/:carrier/webhook/prepare', async (req, res, next) => {
     return res.type('html').send(
       require('../views/shipShell').page(ctx, {
         title: bi(req.locale, 'الـwebhook', 'Webhook'),
-        active: 'shipping',
+        active: 'settings',
         subtitle: bi(req.locale, 'العنوان والسر اللي بيتحطوا عند الشركة', 'The address and secret to set at the carrier'),
         body: views.webhookSecretPage(ctx, {
           carrier: req.params.carrier,
@@ -1261,7 +1261,7 @@ router.get('/settlements', async (req, res, next) => {
     return res.type('html').send(
       require('../views/shipShell').page(ctx, {
         title: bi(req.locale, 'التسويات', 'Settlements'),
-        active: 'shipping',
+        active: 'settlements',
         subtitle: bi(req.locale, 'التحصيل عند الاستلام ومطابقته مع تحويل الشركة', 'Cash on delivery, reconciled against the carrier transfer'),
         body: views.settlementsPage(ctx, { list, open })
       })

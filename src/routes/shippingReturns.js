@@ -83,7 +83,7 @@ router.get('/returns', async (req, res, next) => {
     return res.type('html').send(
       require('../views/shipShell').page(ctx, {
         title: bi(req.locale, 'المرتجعات', 'Returns'),
-        active: 'shipping',
+        active: 'returns',
         subtitle: bi(req.locale, 'الشحنة الراجعة: استلام، فحص، مخزون، واسترداد', 'The parcel coming back: receive it, inspect it, restock, refund'),
         body: views.returnsPage(ctx, { list, open, reasons: returns.REASONS })
       })

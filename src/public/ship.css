@@ -34,7 +34,9 @@ body.ship {
 .ship-word { font-weight: 800; font-size: 19px; color: #2dd4bf; letter-spacing: 0.02em; }
 .ship-word-ar { font-size: 12.5px; color: #9fd6d0; }
 
-.ship-nav { display: flex; gap: 6px; flex-wrap: wrap; margin-inline-start: auto; }
+/* The sections are in the side bar (see the block at the end of this file);
+   this is the list itself, and it is a column wherever it appears. */
+.ship-nav { display: flex; flex-direction: column; gap: 2px; margin: 0; }
 .ship-nav-item {
   color: #c9d8e8;
   text-decoration: none;
@@ -45,6 +47,7 @@ body.ship {
 }
 .ship-nav-item:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .ship-nav-item.is-active { background: #0f766e; color: #fff; }
+.ship-bar-inner { justify-content: flex-start; }
 
 .ship-user { display: flex; align-items: center; gap: 10px; }
 .ship-user-name { font-size: 12.5px; color: #b7cade; }
@@ -74,23 +77,6 @@ body.ship {
 }
 
 @media (max-width: 720px) {
-  /* Every section, including the one you are on, visible without guessing.
-     Wrapping beats a scroller here: a scroller hides the active item. */
-  .ship-nav {
-    margin-inline-start: 0;
-    width: 100%;
-    overflow: visible;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding-bottom: 2px;
-  }
-  .ship-nav-item {
-    white-space: nowrap;
-    flex: 0 0 auto;
-    font-size: 12.5px;
-    padding: 9px 11px;
-    border-radius: 10px;
-  }
   .ship-user { margin-inline-start: auto; }
   .ship-main { padding: 16px 12px 30px; }
   .ship-head h1 { font-size: 20px; }
@@ -217,3 +203,130 @@ body.ship {
 .day-figures span { color: var(--muted, #94a3b8); font-size: 12.5px; }
 .day-figures strong { color: var(--ink, #f8fafc); font-size: 13.5px; font-weight: 700; }
 .day-difference { margin: 0 0 14px; }
+
+
+/* ── The side bar: seventeen sections, always in the same place ──────────────
+ * Ship has seventeen sections. In a bar across the top they wrapped to three
+ * rows at desktop width and became a wall of links on a phone, with the one you
+ * were on lost in the middle of it. They live on the side now: one column, the
+ * current section marked, every name and every position unchanged. On a phone
+ * the same column is a drawer, opened from the bar and closed by the scrim or
+ * the same button. A checkbox holds its state, so it works with JavaScript off.
+ */
+.ship-drawer-toggle { position: absolute; opacity: 0; pointer-events: none; }
+
+.ship-drawer-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.ship-drawer-lines,
+.ship-drawer-lines::before,
+.ship-drawer-lines::after {
+  display: block;
+  position: relative;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: #e6eef7;
+}
+.ship-drawer-lines::before,
+.ship-drawer-lines::after { content: ''; position: absolute; inset-inline-start: 0; }
+.ship-drawer-lines::before { top: -5px; }
+.ship-drawer-lines::after { top: 5px; }
+
+/* body.ship > * sets position: relative on every direct child (theme-dark.css),
+   so the side bar's own rule carries the same specificity to win. */
+body.ship > .ship-side {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 252px;
+  padding: 16px 10px 28px;
+  overflow-y: auto;
+  background: #08182b;
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.08);
+  z-index: 30;
+}
+.ship-side .ship-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+.ship-side .ship-nav-item {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #c9d8e8;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.ship-side .ship-nav-item:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+.ship-side .ship-nav-item.is-active {
+  background: rgba(45, 212, 191, 0.16);
+  color: #7ff0df;
+  box-shadow: inset -3px 0 0 #2dd4bf;
+}
+[dir='ltr'] .ship-side .ship-nav-item.is-active { box-shadow: inset 3px 0 0 #2dd4bf; }
+
+.ship-bar { margin-inline-start: 252px; }
+.ship-main { margin-inline-start: 252px; }
+.ship-foot { margin-inline-start: 252px; }
+.ship-scrim { display: none; }
+
+/* The drawer's own close control: a person who opens it looks for a way to
+   shut it, and the scrim is not a control they can see. Hidden on a desktop
+   side bar, where there is nothing to close. */
+.ship-drawer-close { display: none; }
+
+@media (max-width: 959px) {
+  .ship-drawer-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    inset-block-start: 10px;
+    inset-inline-start: 10px;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #e6eef7;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .ship-drawer-close:hover { background: rgba(255, 255, 255, 0.08); }
+  body.ship > .ship-side { padding-block-start: 54px; }
+  .ship-bar, .ship-main, .ship-foot { margin-inline-start: 0; }
+  .ship-drawer-btn { display: inline-flex; }
+  body.ship > .ship-side {
+    width: 282px;
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.45);
+  }
+  [dir='rtl'] body.ship > .ship-side { transform: translateX(100%); }
+  html[dir='rtl'] .ship-drawer-toggle:checked ~ .ship-side,
+  .ship-drawer-toggle:checked ~ .ship-side { transform: translateX(0); }
+  .ship-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 12, 22, 0.55);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+    z-index: 25;
+  }
+  .ship-drawer-toggle:checked ~ .ship-scrim { opacity: 1; pointer-events: auto; }
+  .ship-drawer-toggle:focus-visible ~ .ship-bar .ship-drawer-btn { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+}
