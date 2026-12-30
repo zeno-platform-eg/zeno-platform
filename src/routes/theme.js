@@ -27,6 +27,8 @@ const INK_LIGHT = '#ffffff';
 // the platform's own; the ink written on it is derived from them here, so a
 // change to either colour can never leave white text on a pale strip.
 const IMPERSONATION = { from: '#67e8f9', to: '#38bdf8' };
+// The panel's own dark surface: the colour a merchant's accent has to read against.
+const PANEL_SURFACE = '#0b1424';
 
 function color(value, fallback) {
   return typeof value === 'string' && HEX.test(value.trim()) ? value.trim() : fallback;
@@ -65,6 +67,36 @@ function inkFor(value) {
   const l = luminance(value);
   if (l === null) return INK_LIGHT;
   return l > 0.42 ? INK_DARK : INK_LIGHT;
+}
+
+/** Contrast ratio between two relative luminances. */
+function contrast(a, b) {
+  const hi = Math.max(a, b) + 0.05;
+  const lo = Math.min(a, b) + 0.05;
+  return hi / lo;
+}
+
+/**
+ * A usable version of a merchant's colour for text and icons on the panel's own
+ * dark surface. His stored value is never touched: when the colour is too close
+ * to the surface to read, this walks it toward white until it clears 3:1, which
+ * is what makes a black or a near-black accent legible on a dark bar instead of
+ * invisible. Anything already readable comes back unchanged.
+ */
+function usableOn(value, surface = PANEL_SURFACE, minRatio = 3) {
+  const base = color(value, null);
+  if (!base) return value;
+  const surfaceL = luminance(surface);
+  if (surfaceL === null) return base;
+  if (contrast(luminance(base), surfaceL) >= minRatio) return base;
+  const rgb = rgbOf(base);
+  for (let step = 1; step <= 10; step += 1) {
+    const p = step / 10;
+    const mixed = rgb.map((channel) => Math.round(channel + (255 - channel) * p));
+    const hex = `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+    if (contrast(luminance(hex), surfaceL) >= minRatio) return hex;
+  }
+  return INK_LIGHT;
 }
 
 function resolveTenant(req) {
@@ -153,6 +185,9 @@ function theme(req, res) {
     `--ui-on-primary:${inkFor(uiPrimary)};`,
     `--ui-on-secondary:${inkFor(uiSecondary)};`,
     `--ui-on-accent:${inkFor(uiAccent)};`,
+    `--ui-primary-text:${usableOn(uiPrimary)};`,
+    `--ui-secondary-text:${usableOn(uiSecondary)};`,
+    `--ui-accent-text:${usableOn(uiAccent)};`,
     '}'
   ].join('');
   res.set('Content-Type', 'text/css; charset=utf-8');
@@ -167,4 +202,6 @@ router.get('/theme.css', theme);
 module.exports = router;
 module.exports.theme = theme;
 module.exports.inkFor = inkFor;
+module.exports.usableOn = usableOn;
+module.exports.contrast = contrast;
 module.exports.luminance = luminance;

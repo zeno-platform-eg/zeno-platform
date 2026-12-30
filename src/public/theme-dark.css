@@ -1842,7 +1842,7 @@ body.shell.is-tenant .nav-item.is-active {
   color: var(--ui-on-primary, #fff);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent, #22d3ee) 26%, transparent);
 }
-body.shell.is-tenant .nav-item.is-active svg { color: var(--ui-accent, #22d3ee); }
+body.shell.is-tenant .nav-item.is-active svg { color: var(--ui-accent-text, var(--ui-accent, #22d3ee)); }
 body.shell.is-tenant .avatar {
   background: linear-gradient(135deg, var(--ui-secondary, #1b6bff), color-mix(in srgb, var(--ui-secondary, #1b6bff) 74%, #000));
   color: var(--ui-on-secondary, #fff);
@@ -1867,7 +1867,9 @@ body.shell.is-tenant .btn-primary:hover {
 body.shell.is-tenant .brand-strip { border-inline-start-color: var(--ui-secondary, #1b6bff); }
 body.shell.is-tenant .badge-info {
   background: color-mix(in srgb, var(--ui-secondary, #1b6bff) 18%, transparent);
-  color: var(--ui-secondary, #1b6bff);
+  /* --ui-secondary-text is the merchant's colour lifted until it reads on the
+     dark panel, so a black accent is not invisible text. */
+  color: var(--ui-secondary-text, var(--ui-secondary, #1b6bff));
 }
 /* The store preview inside the identity screen wears the store's own colours,
    not the platform's: what the merchant sees there is what his shop shows. */
@@ -1879,3 +1881,16 @@ body.shell.is-tenant .badge-info {
 }
 .font-preview .shop-price { color: var(--shop-primary, #0f2a47); }
 .font-option.is-on { border-color: var(--shop-primary, #1b6bff); box-shadow: 0 0 0 2px color-mix(in srgb, var(--shop-primary, #1b6bff) 18%, transparent); }
+
+/* The identity preview wears the same colours the real workspace does, so what
+   the merchant sees in «معاينة» is what every page of his panel shows: his
+   primary behind his name and contacts, his ink on it, not grey on navy. */
+.brand-preview {
+  background: linear-gradient(180deg, var(--ui-primary, #0f2a47), color-mix(in srgb, var(--ui-primary, #0f2a47) 58%, #04101f));
+  border: 1px solid color-mix(in srgb, var(--ui-on-primary, #fff) 16%, transparent);
+  border-radius: 14px;
+  padding: 18px;
+  color: var(--ui-on-primary, #fff);
+}
+.brand-preview strong { display: block; color: var(--ui-on-primary, #fff); font-size: 17px; margin-bottom: 6px; }
+.brand-preview-line { color: color-mix(in srgb, var(--ui-on-primary, #fff) 78%, transparent); font-size: 13px; line-height: 1.85; overflow-wrap: anywhere; }

@@ -633,10 +633,10 @@ function company(ctx, { tenant, branding, canManage }) {
   </form>`;
   const preview = `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'معاينة', 'Preview'))}</h2></div>
-    <div class="brand-strip">
-      <strong class="u-1">${esc(branding.display_name)}</strong>
-      <div class="muted">${esc(branding.contact_phone || '')} ${branding.contact_email ? `· ${esc(branding.contact_email)}` : ''}</div>
-      <div class="muted">${esc(branding.address || '')}</div>
+    <div class="brand-preview">
+      <strong>${esc(branding.display_name)}</strong>
+      <div class="brand-preview-line">${esc(branding.contact_phone || '')} ${branding.contact_email ? `· ${esc(branding.contact_email)}` : ''}</div>
+      <div class="brand-preview-line">${esc(branding.address || '')}</div>
     </div>
     <div class="swatch-row">
       <span class="swatch">${L.swatch(branding.color_primary)}${esc(bi(locale, 'أساسي', 'Primary'))}</span>

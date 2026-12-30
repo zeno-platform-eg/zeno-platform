@@ -1518,6 +1518,16 @@ async function main() {
     });
   });
 
+  await test('an accent too dark for the panel is lifted, and his stored value is untouched', async () => {
+    const theme = require('../src/routes/theme');
+    const surface = theme.luminance('#0b1424');
+    const lifted = theme.usableOn('#000000');
+    assert(lifted !== '#000000', 'a black accent was passed through raw');
+    assert(theme.contrast(theme.luminance(lifted), surface) >= 3, `the lifted accent still does not read: ${lifted}`);
+    equal(theme.usableOn('#ffffff'), '#ffffff', 'an accent that already reads was changed');
+    equal(theme.usableOn('#1b6bff'), '#1b6bff', 'a readable accent was changed');
+  });
+
   await test('the impersonation bar carries an ink that reads on its own colour', async () => {
     // The strip that says Control is inside a customer's account used to write a
     // near-white label on a pale cyan gradient. The ink is derived from the two
