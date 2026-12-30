@@ -143,6 +143,36 @@ function reconcile(files, { silent = false } = {}) {
   return repaired;
 }
 
+/** The number a migration file starts with, or null when it has none. */
+function versionNumber(version) {
+  const match = String(version).match(/^(\d+)/);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * Refuse a migration numbered below one that is already applied.
+ *
+ * The runner applies any file whose version is not in schema_migrations, so a
+ * file numbered below the highest applied migration used to run here and be
+ * recorded — while a fresh database would apply it in file order. The two then
+ * disagree, silently, and the disagreement is only found when something is
+ * missing on one of them. Failing loudly at the top of the run is cheaper.
+ */
+function outOfOrder(files, applied) {
+  const appliedNumbers = [...applied].map(versionNumber).filter((n) => n !== null);
+  if (!appliedNumbers.length) return null;
+  const highest = Math.max(...appliedNumbers);
+  const highestVersion = [...applied].find((v) => versionNumber(v) === highest) || String(highest);
+  const pending = files
+    .map((file) => file.replace(/\.sql$/, ''))
+    .filter((version) => !applied.has(version));
+  const offender = pending.find((version) => {
+    const number = versionNumber(version);
+    return number !== null && number < highest;
+  });
+  return offender ? { offender, highestVersion } : null;
+}
+
 function migrate({ silent = false } = {}) {
   ensureTable();
   const files = migrationFiles();
@@ -153,6 +183,15 @@ function migrate({ silent = false } = {}) {
     applyBaseline(files);
     applied = appliedVersions();
     if (!silent) console.log('applied the PostgreSQL schema baseline');
+  }
+
+  const order = outOfOrder(files, applied);
+  if (order) {
+    throw new Error(
+      `migration ${order.offender} is numbered below ${order.highestVersion}, which is already applied. ` +
+        'Running it here would leave this database different from a fresh one. ' +
+        'Renumber the file above the highest applied migration.'
+    );
   }
 
   for (const file of files) {
@@ -182,4 +221,4 @@ if (require.main === module) {
   db.close();
 }
 
-module.exports = { migrate, migrationFiles };
+module.exports = { migrate, migrationFiles, outOfOrder, versionNumber };

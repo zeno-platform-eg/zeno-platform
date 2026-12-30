@@ -344,6 +344,43 @@ async function main() {
   const founder = client();
 
   // ── 1. Public surface ────────────────────────────────────────────────────
+  suite('Migrations');
+  await test('a migration numbered below one already applied is refused, not run', async () => {
+    const migrator = require('../src/db/migrate');
+    // The runner applies anything it has not recorded, so a file numbered below
+    // the highest applied migration used to run here while a fresh database
+    // applied it in file order — two databases, two schemas, no warning.
+    const pending = migrator.outOfOrder(['010_late.sql', '011_also_late.sql'], new Set(['012_newest']));
+    assert(pending, 'a file below the highest applied migration was not refused');
+    equal(pending.offender, '010_late', 'the guard named the wrong file');
+    equal(pending.highestVersion, '012_newest', 'the guard named the wrong applied migration');
+    const inOrder = migrator.outOfOrder(['013_next.sql'], new Set(['012_newest']));
+    equal(inOrder, null, 'an in-order migration was refused');
+    const firstRun = migrator.outOfOrder(['001_first.sql'], new Set());
+    equal(firstRun, null, 'a database with nothing applied refused its first migration');
+
+    // And the real runner refuses it: a late file is written, migrate() throws
+    // before applying it, and both the file and the record are removed so the
+    // rest of the suite runs on a clean history.
+    const fs = require('fs');
+    const path = require('path');
+    const probe = path.join(__dirname, '..', 'src', 'db', 'migrations', '001_guard_probe.sql');
+    fs.writeFileSync(probe, 'CREATE TABLE IF NOT EXISTS guard_probe_marker (id INTEGER);\n');
+    let refused = null;
+    try {
+      migrator.migrate({ silent: true });
+    } catch (err) {
+      refused = err;
+    } finally {
+      fs.unlinkSync(probe);
+      db.run("DELETE FROM schema_migrations WHERE version = '001_guard_probe'");
+      db.run('DROP TABLE IF EXISTS guard_probe_marker');
+    }
+    assert(refused, 'the runner applied a migration numbered below the ones already applied');
+    assert(/numbered below/.test(refused.message), `the refusal did not say why: ${refused.message}`);
+    assert(!db.get("SELECT 1 AS x FROM schema_migrations WHERE version = '001_guard_probe'"), 'the refused migration was recorded anyway');
+  });
+
   suite('Public pages');
   await test('health endpoint reports ok', async () => {
     const res = await anon.get('/health');
