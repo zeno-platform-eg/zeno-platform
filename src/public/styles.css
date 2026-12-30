@@ -584,6 +584,10 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid
    lays out in four (the wrap is 1074px, so 240px minimums give four columns),
    and a sparse row lets its cards take the space instead of leaving gaps. */
 .shop-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+/* auto-fit hands a lone card the whole row, which turned a one-product shop into
+   a 1132px picture. The cap keeps a card the size it is in a full row and lets it
+   sit at the start of the row instead of stretching across it. */
+.shop-grid > .shop-card { width: 100%; max-width: 340px; justify-self: start; }
 .shop-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
 .shop-card-media { display: grid; place-items: center; aspect-ratio: 1/1; background: linear-gradient(140deg, #eef2f8, #dde6f2 60%, #eaf0f8); color: #8fa3bb; font-size: 46px; font-weight: 800; overflow: hidden; border-bottom: 1px solid #e6ecf4; }
 .shop-card-media img { width: 100%; height: 100%; object-fit: cover; }
