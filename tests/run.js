@@ -3177,6 +3177,40 @@ async function main() {
     equal(db.get('SELECT count(*) AS c FROM products WHERE tenant_id = ?', [tenantAId]).c, storeCount);
   });
 
+  await test('a change that lands now closes the modules the new plan does not carry', async () => {
+    const subscriptionsService = require('../src/services/subscriptions');
+    const modulesService = require('../src/services/modules');
+    const before = subscriptionsService.currentForTenant(tenantAId);
+    const held = modulesService.modulesFor(tenantAId);
+    try {
+      // A shipping tenant moving to the merchant bundle: the change lands now,
+      // because it adds two systems, and the ship system he no longer buys must
+      // not stay open on the strength of the plan before it.
+      db.run('UPDATE subscriptions SET plan_id = ?, pending_plan_id = NULL, pending_effective_at = NULL WHERE tenant_id = ?', [
+        'plan_ship_pro',
+        tenantAId
+      ]);
+      modulesService.setModule(tenantAId, 'ship', 'active', 'ship_professional');
+      const result = subscriptionsService.changePlan({ tenantId: tenantAId, planCode: 'business' });
+      equal(result.applied, 'now');
+      const after = modulesService.modulesFor(tenantAId);
+      assert(!after.includes('ship'), 'the change left the ship module open on a plan that does not carry it');
+      assert(after.includes('store') && after.includes('seller'), 'the change did not grant the modules the new plan carries');
+    } finally {
+      // Put the fixture back where the rest of the suite expects it.
+      db.run('UPDATE subscriptions SET plan_id = ?, price_amount = ?, pending_plan_id = NULL, pending_effective_at = NULL WHERE tenant_id = ?', [
+        before.plan_id,
+        Number(before.price_amount),
+        tenantAId
+      ]);
+      for (const module of modulesService.MODULES) {
+        modulesService.setModule(tenantAId, module, held.includes(module) ? 'active' : 'suspended', null);
+      }
+      db.run("DELETE FROM subscription_events WHERE event = 'subscription.upgraded' AND tenant_id = ?", [tenantAId]);
+      require('../src/core/rbac').invalidate();
+    }
+  });
+
   await test('a seller-only tenant is never handed an order screen it cannot open', async () => {
     const modulesService = require('../src/services/modules');
     const navSource = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'views', 'app.js'), 'utf8');

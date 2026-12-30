@@ -301,7 +301,13 @@ function changePlan({ tenantId, planCode, actorId = null, now = new Date() }) {
       now.toISOString(),
       sub.id
     ]);
-    for (const module of nextModules) modulesService.setModule(tenantId, module, 'active', plan.code);
+    // The modules move with the plan in both directions, the way a scheduled
+    // downgrade and Control's plan change already move them: the new tier's
+    // systems open, and the ones it does not carry are suspended rather than
+    // left open on the strength of the plan before it.
+    for (const module of modulesService.MODULES) {
+      modulesService.setModule(tenantId, module, nextModules.includes(module) ? 'active' : 'suspended', plan.code);
+    }
     recordEvent({
       subscriptionId: sub.id,
       tenantId,
