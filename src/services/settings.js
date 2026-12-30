@@ -15,9 +15,39 @@ function decode(raw, fallback) {
   }
 }
 
+/**
+ * The table is small, it changes only when the Founder saves a setting, and a
+ * page asks for eight brand keys before it draws anything. So it is read once
+ * and kept for a few seconds, and a save in this process drops it immediately.
+ *
+ * The window is deliberately short: another process (or a hand-written UPDATE)
+ * is seen within it, and nothing here decides who someone is — it holds the
+ * rules the platform runs by, which are read again on the next request anyway.
+ */
+const CACHE_MS = 5000;
+let cache = null;
+let cacheAt = 0;
+
+function table() {
+  const now = Date.now();
+  if (cache && now - cacheAt < CACHE_MS) return cache;
+  const rows = db.all('SELECT key, value FROM platform_settings');
+  const map = new Map();
+  for (const row of rows) map.set(row.key, row.value);
+  cache = map;
+  cacheAt = now;
+  return map;
+}
+
+function forget() {
+  cache = null;
+  cacheAt = 0;
+}
+
 function get(key, fallback = null) {
-  const row = db.get('SELECT value FROM platform_settings WHERE key = ?', [key]);
-  return row ? decode(row.value, fallback) : fallback;
+  const rows = table();
+  if (!rows.has(key)) return fallback;
+  return decode(rows.get(key), fallback);
 }
 
 function set(key, value, actorId = null) {
@@ -28,6 +58,7 @@ function set(key, value, actorId = null) {
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
     [key, raw, now, actorId]
   );
+  forget();
   return value;
 }
 
@@ -38,9 +69,9 @@ function setMany(pairs, actorId = null) {
 }
 
 function all() {
-  const rows = db.all('SELECT key, value FROM platform_settings ORDER BY key');
+  const rows = table();
   const out = {};
-  for (const row of rows) out[row.key] = decode(row.value, null);
+  for (const key of [...rows.keys()].sort()) out[key] = decode(rows.get(key), null);
   return out;
 }
 
@@ -58,4 +89,4 @@ function brand() {
   };
 }
 
-module.exports = { get, set, setMany, all, brand };
+module.exports = { get, set, setMany, all, brand, forget };

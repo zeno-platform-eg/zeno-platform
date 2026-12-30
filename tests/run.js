@@ -536,6 +536,18 @@ async function main() {
         equal(await probe(live.cookie, stale), 200, 'a tampered assertion was refused by failing the request instead of falling through');
       });
 
+      await test('a brand setting saved in this process is read back on the next read, not five seconds later', async () => {
+        const before = settings.brand().name;
+        settings.set('brand.name', 'ZENO اختبار');
+        try {
+          equal(settings.brand().name, 'ZENO اختبار', 'a saved brand setting was not seen immediately');
+          equal(settings.get('brand.name'), 'ZENO اختبار', 'the raw key was not seen immediately');
+        } finally {
+          settings.set('brand.name', before);
+        }
+        equal(settings.brand().name, before, 'restoring the brand setting did not take effect');
+      });
+
       await test('a courier session is still checked, assertion or not', async () => {
         const courierId = security.randomId('cou');
         const nowIso = new Date().toISOString();
