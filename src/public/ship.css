@@ -209,3 +209,11 @@ body.ship {
   .intake-grid { max-width: 1060px; }
   .intake-import .form-grid { max-width: 420px; }
 }
+
+/* يومية المندوب: the computed numbers are a line of figures, not fields. On this
+   surface a bordered block reads as something to type into, and only the cash he
+   handed over and the note are the office's to type. */
+.day-figures { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 10px; }
+.day-figures span { color: var(--muted, #94a3b8); font-size: 12.5px; }
+.day-figures strong { color: var(--ink, #f8fafc); font-size: 13.5px; font-weight: 700; }
+.day-difference { margin: 0 0 14px; }

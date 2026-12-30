@@ -365,6 +365,107 @@ function incomingOrders(tenantId, limit = 100) {
  * how many were created, delivered, returned or still moving, and the money
  * collected on delivery. No estimate, no typed number.
  */
+/**
+ * يومية المندوب: one courier's day, and the office's answer to it.
+ *
+ * The parcels decide everything the sheet counts — how many he took out, how
+ * many he delivered, what cash he collected and what his commission is. The one
+ * number the system cannot know is what he actually handed over at the end of
+ * the day, so that is the only thing stored; short and over are computed against
+ * it, and nothing is ever silently rounded to "matches".
+ */
+function dayKey(value) {
+  const text = String(value || '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : new Date().toISOString().slice(0, 10);
+}
+
+function dailySheet({ tenantId, day }) {
+  const date = dayKey(day);
+  const couriers = db.all(
+    'SELECT id, name, phone, commission_per_order FROM couriers WHERE tenant_id = ? AND is_active = 1 ORDER BY name',
+    [tenantId]
+  );
+  const rows = couriers.map((courier) => {
+    const parcels = db.all(
+      `SELECT status, cod_amount FROM shipments
+        WHERE tenant_id = ? AND courier_id = ? AND substr(updated_at, 1, 10) = ?`,
+      [tenantId, courier.id, date]
+    );
+    const delivered = parcels.filter((row) => row.status === 'delivered');
+    const refused = parcels.filter((row) => row.status === 'refused').length;
+    const collected = delivered.reduce((sum, row) => sum + Number(row.cod_amount || 0), 0);
+    const commission = Math.round(delivered.length * Number(courier.commission_per_order || 0));
+    const required = Math.max(0, collected - commission);
+    const saved = db.get('SELECT handed_over, note, updated_at FROM courier_days WHERE tenant_id = ? AND courier_id = ? AND day = ?', [
+      tenantId,
+      courier.id,
+      date
+    ]);
+    const handed = saved ? Number(saved.handed_over || 0) : null;
+    const short = handed === null ? 0 : Math.max(0, required - handed);
+    const over = handed === null ? 0 : Math.max(0, handed - required);
+    return {
+      courierId: courier.id,
+      name: courier.name,
+      phone: courier.phone,
+      orders: parcels.length,
+      delivered: delivered.length,
+      refused,
+      collected,
+      commission,
+      required,
+      handed,
+      short,
+      over,
+      note: saved ? saved.note || '' : '',
+      status: handed === null ? 'open' : short > 0 ? 'short' : over > 0 ? 'over' : 'matches'
+    };
+  });
+  const totals = rows.reduce(
+    (sum, row) => ({
+      orders: sum.orders + row.orders,
+      delivered: sum.delivered + row.delivered,
+      collected: sum.collected + row.collected,
+      commission: sum.commission + row.commission,
+      required: sum.required + row.required,
+      handed: sum.handed + (row.handed === null ? 0 : row.handed),
+      short: sum.short + row.short,
+      over: sum.over + row.over
+    }),
+    { orders: 0, delivered: 0, collected: 0, commission: 0, required: 0, handed: 0, short: 0, over: 0 }
+  );
+  return { day: date, rows, totals };
+}
+
+/** «سلّم كذا»: the one number the office types, written down with its day. */
+function saveDay({ tenantId, courierId, day, handedOver, note = null, actorId = null }) {
+  const date = dayKey(day);
+  const courier = db.get('SELECT id, name FROM couriers WHERE id = ? AND tenant_id = ?', [courierId, tenantId]);
+  if (!courier) throw new Error('المندوب مش موجود في الحساب ده');
+  const amount = Math.round(Number(handedOver));
+  if (!Number.isFinite(amount) || amount < 0) throw new Error('اكتب المبلغ اللي سلّمه بالأرقام، ومينفعش يكون سالب');
+  const now = new Date().toISOString();
+  const existing = db.get('SELECT 1 AS x FROM courier_days WHERE tenant_id = ? AND courier_id = ? AND day = ?', [tenantId, courierId, date]);
+  if (existing) {
+    db.run('UPDATE courier_days SET handed_over = ?, note = ?, recorded_by = ?, updated_at = ? WHERE tenant_id = ? AND courier_id = ? AND day = ?', [
+      amount,
+      note,
+      actorId,
+      now,
+      tenantId,
+      courierId,
+      date
+    ]);
+  } else {
+    db.run(
+      `INSERT INTO courier_days (tenant_id, courier_id, day, handed_over, note, recorded_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [tenantId, courierId, date, amount, note, actorId, now, now]
+    );
+  }
+  return { courierId, day: date, handedOver: amount };
+}
+
 function report(tenantId) {
   const byStatus = db.all(
     'SELECT status, COUNT(*) AS n FROM shipments WHERE tenant_id = ? GROUP BY status ORDER BY n DESC',
@@ -826,6 +927,8 @@ function addStaff({ tenantId, fullName, email, roleKey = 'shipping_staff', passw
 }
 
 module.exports = {
+  dailySheet,
+  saveDay,
   incomingOrders,
   addStaff,
   merchantInvoices,

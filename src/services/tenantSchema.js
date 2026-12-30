@@ -146,7 +146,16 @@ const SUPPLEMENT = [
   `CREATE TABLE IF NOT EXISTS shipment_scans (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, shipment_id TEXT NOT NULL, courier_id TEXT NOT NULL,
     barcode TEXT NOT NULL, scanned_by TEXT, scanned_at TEXT NOT NULL)`,
-  `CREATE INDEX IF NOT EXISTS idx_shipment_scans_courier ON shipment_scans (tenant_id, courier_id, scanned_at)`
+  `CREATE INDEX IF NOT EXISTS idx_shipment_scans_courier ON shipment_scans (tenant_id, courier_id, scanned_at)`,
+  // يومية المندوب: the cash a courier handed over at the end of one day. The
+  // rest of the sheet is counted from the parcels; this is the only number a
+  // person types, and it belongs to the merchant's own books.
+  `CREATE TABLE IF NOT EXISTS courier_days (
+    tenant_id TEXT NOT NULL, courier_id TEXT NOT NULL, day TEXT NOT NULL,
+    handed_over INTEGER NOT NULL DEFAULT 0, note TEXT, recorded_by TEXT,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, courier_id, day))`,
+  `CREATE INDEX IF NOT EXISTS idx_courier_days_tenant_day ON courier_days (tenant_id, day)`
 ];
 
 /** Statements from SUPPLEMENT whose table the baseline does not already create. */

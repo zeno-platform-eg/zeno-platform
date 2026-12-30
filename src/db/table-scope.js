@@ -61,6 +61,7 @@ const TENANT = [
   // run is handed over. It is the office's own working state about its own
   // parcels, so it lives and dies with the merchant's database.
   'shipment_scans',
+  'courier_days',
   'carrier_connections', 'carrier_coverage', 'carrier_logs', 'carrier_settlements',
   'settlement_lines', 'carrier_webhooks',
   'couriers', 'delivery_attempts',

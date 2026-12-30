@@ -540,6 +540,90 @@ function partialPage(ctx, report) {
  * on load, every scan posts and comes back to the same page with the run one
  * row longer, and the hand-over is a single button that names the count.
  */
+/**
+ * يومية المندوب: one card per courier, because at 360 a seven-column table is a
+ * wall.
+ *
+ * The computed numbers are a summary line, not fields: on the shipping surface a
+ * bordered block reads as something to type in, and only two things on this card
+ * are the office's to type — the cash he handed over, and a note. The difference
+ * is the number that matters at hand-over, so it is the one that stands out.
+ */
+function dailyPage(ctx, sheet) {
+  const locale = ctx.locale;
+  const figure = (label, value) => `<span>${esc(label)} <strong>${esc(value)}</strong></span>`;
+  const statusMeta = {
+    open: { tone: 'badge-muted', ar: 'لسه متسجلش', en: 'Not recorded yet' },
+    matches: { tone: 'badge-ok', ar: 'مطابق', en: 'Matches' },
+    short: { tone: 'badge-warn', ar: 'ناقص', en: 'Short' },
+    over: { tone: 'badge-warn', ar: 'زيادة', en: 'Over' }
+  };
+
+  const difference = (row) => {
+    if (row.handed === null) {
+      return `<p class="day-difference"><span class="badge badge-muted">${esc(bi(locale, 'لسه متسجلش', 'Not recorded yet'))}</span></p>`;
+    }
+    if (row.short > 0) {
+      return `<p class="day-difference"><span class="badge badge-warn">${esc(bi(locale, 'ناقص', 'Short'))} ${esc(money(row.short, 'EGP'))}</span></p>`;
+    }
+    if (row.over > 0) {
+      return `<p class="day-difference"><span class="badge badge-warn">${esc(bi(locale, 'زيادة', 'Over'))} ${esc(money(row.over, 'EGP'))}</span></p>`;
+    }
+    return `<p class="day-difference"><span class="badge badge-ok">${esc(bi(locale, 'مطابق', 'Matches'))}</span></p>`;
+  };
+
+  const cards = sheet.rows.length
+    ? sheet.rows
+        .map((row) => {
+          const meta = statusMeta[row.status] || statusMeta.open;
+          return `<div class="panel">
+        <div class="panel-head"><h2>${esc(row.name)}</h2><span class="badge ${meta.tone}">${esc(locale === 'en' ? meta.en : meta.ar)}</span></div>
+        <p class="day-figures">
+          ${figure(bi(locale, 'شحنات', 'Parcels'), String(row.orders))}
+          ${figure(bi(locale, 'اتسلّم', 'Delivered'), String(row.delivered))}
+          ${figure(bi(locale, 'مرفوض', 'Refused'), String(row.refused))}
+          ${figure(bi(locale, 'حصّل', 'Collected'), money(row.collected, 'EGP'))}
+          ${figure(bi(locale, 'عمولته', 'Commission'), money(row.commission, 'EGP'))}
+          ${figure(bi(locale, 'مطلوب منه', 'He owes'), money(row.required, 'EGP'))}
+          ${figure(bi(locale, 'سلّم', 'Handed over'), row.handed === null ? bi(locale, 'مش مسجل', 'not recorded') : money(row.handed, 'EGP'))}
+        </p>
+        ${difference(row)}
+        <form method="post" action="/ship/daily/${attr(row.courierId)}" class="form-grid">
+          ${csrfInput(ctx.csrf)}
+          <input type="hidden" name="day" value="${attr(sheet.day)}">
+          ${field({ name: 'handed_over', label: bi(locale, 'اللي سلّمه (ج.م)', 'Handed over (EGP)'), type: 'number', value: row.handed === null ? '' : String(row.handed), required: true, locale })}
+          ${field({ name: 'note', label: bi(locale, 'ملاحظة', 'Note'), value: row.note, locale })}
+          <div class="form-actions span-2">
+            <button class="btn btn-primary" type="submit">${esc(bi(locale, 'سجّل التسليم', 'Record the hand-over'))}</button>
+          </div>
+        </form>
+      </div>`;
+        })
+        .join('')
+    : `<div class="panel"><p class="muted">${esc(bi(locale, 'مفيش مناديب شغالين على الحساب ده.', 'No active couriers on this account.'))}</p></div>`;
+
+  const totals = `<p class="day-figures">
+    ${figure(bi(locale, 'شحنات اليوم', "Today's parcels"), String(sheet.totals.orders))}
+    ${figure(bi(locale, 'اتسلّم', 'Delivered'), String(sheet.totals.delivered))}
+    ${figure(bi(locale, 'محصّل', 'Collected'), money(sheet.totals.collected, 'EGP'))}
+    ${figure(bi(locale, 'عمولات', 'Commission'), money(sheet.totals.commission, 'EGP'))}
+    ${figure(bi(locale, 'مطلوب من المناديب', 'Owed by the couriers'), money(sheet.totals.required, 'EGP'))}
+    ${figure(bi(locale, 'اتسلّم فعلاً', 'Actually handed over'), money(sheet.totals.handed, 'EGP'))}
+    ${figure(bi(locale, 'ناقص', 'Short'), money(sheet.totals.short, 'EGP'))}
+    ${figure(bi(locale, 'زيادة', 'Over'), money(sheet.totals.over, 'EGP'))}
+  </p>`;
+
+  return `<div class="panel" id="daily">
+    <div class="panel-head"><h2>${esc(bi(locale, 'اليوم', 'The day'))}</h2></div>
+    <form method="get" action="/ship/daily" class="form-grid">
+      ${field({ name: 'day', label: bi(locale, 'التاريخ', 'Date'), type: 'date', value: sheet.day, locale })}
+      <div class="form-actions"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'اعرض اليوم', 'Show the day'))}</button></div>
+    </form>
+    ${totals}
+  </div>
+  ${cards}`;
+}
+
 function assignPage(ctx, desk) {
   const locale = ctx.locale;
   const chosen = desk.couriers.find((row) => row.id === desk.chosen) || null;
@@ -883,6 +967,7 @@ function usersPage(ctx, { staff = [], roles = [] }) {
 }
 
 module.exports = {
+  dailyPage,
   invoicesPage,
   usersPage,
   pickupsPage,

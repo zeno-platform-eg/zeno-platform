@@ -4959,6 +4959,72 @@ async function main() {
     equal(row.phone_normalized, '1099887766', 'the phone is not reserved when the courier is created');
   });
 
+  await test('the courier day sheet counts the parcels, and the cash he handed over decides the difference', async () => {
+    // The office had nothing to reconcile a courier's day against: the portal
+    // showed him his own money and nobody could close the day. The sheet counts
+    // what the parcels say and compares it with the cash he handed over.
+    const shippingService = require('../src/services/shipping');
+    const couriersService = require('../src/services/couriers');
+    const now = new Date().toISOString();
+    const day = now.slice(0, 10);
+    const courier = couriersService.save({ tenantId: tenantAId, data: { name: 'مندوب اليومية', phone: '01022223333', commission_per_order: 5 } });
+    db.run(
+      `INSERT INTO orders (id, tenant_id, number, status, subtotal, shipping_fee, total, customer_name, phone, address, created_at, updated_at)
+       VALUES ('ord_daily_1', ?, '9101', 'delivered', 300, 0, 300, 'عميل اليومية', '01000000001', 'عنوان', ?, ?)`,
+      [tenantAId, now, now]
+    );
+    db.run(
+      `INSERT INTO shipments (id, tenant_id, order_id, carrier_name, tracking_number, status, cost, cod_amount, courier_id, created_at, updated_at)
+       VALUES ('shp_daily_1', ?, 'ord_daily_1', 'يدوي', 'DAY-1', 'delivered', 0, 300, ?, ?, ?)`,
+      [tenantAId, courier.id, now, now]
+    );
+
+    const sheet = shippingService.dailySheet({ tenantId: tenantAId, day });
+    const row = sheet.rows.find((item) => item.courierId === courier.id);
+    assert(row, 'the courier is missing from the day sheet');
+    equal(row.orders, 1);
+    equal(row.delivered, 1);
+    equal(row.collected, 300);
+    equal(row.commission, 5);
+    equal(row.required, 295, 'the required cash is not collected minus commission');
+    equal(row.status, 'open', 'a day nobody recorded is not open');
+
+    shippingService.saveDay({ tenantId: tenantAId, courierId: courier.id, day, handedOver: 200 });
+    let after = shippingService.dailySheet({ tenantId: tenantAId, day }).rows.find((item) => item.courierId === courier.id);
+    equal(after.handed, 200);
+    equal(after.short, 95, 'the shortfall is not computed');
+    equal(after.status, 'short');
+
+    shippingService.saveDay({ tenantId: tenantAId, courierId: courier.id, day, handedOver: 300 });
+    after = shippingService.dailySheet({ tenantId: tenantAId, day }).rows.find((item) => item.courierId === courier.id);
+    equal(after.over, 5, 'the overage is not computed');
+    equal(after.status, 'over');
+
+    shippingService.saveDay({ tenantId: tenantAId, courierId: courier.id, day, handedOver: 295 });
+    after = shippingService.dailySheet({ tenantId: tenantAId, day }).rows.find((item) => item.courierId === courier.id);
+    equal(after.short, 0);
+    equal(after.over, 0);
+    equal(after.status, 'matches');
+
+    let refused = null;
+    try {
+      shippingService.saveDay({ tenantId: tenantAId, courierId: courier.id, day, handedOver: -5 });
+    } catch (err) {
+      refused = err;
+    }
+    assert(refused, 'a negative hand-over was accepted');
+
+    const page = await tenantOwner.get(`/ship/daily?day=${day}`);
+    equal(page.status, 200);
+    assert(page.text.includes('مندوب اليومية'), 'the sheet does not list the courier');
+    assert(page.text.includes('سجّل التسليم'), 'the sheet has no hand-over button');
+
+    db.run('DELETE FROM courier_days WHERE courier_id = ?', [courier.id]);
+    db.run('DELETE FROM shipments WHERE id = ?', ['shp_daily_1']);
+    db.run('DELETE FROM orders WHERE id = ?', ['ord_daily_1']);
+    db.run('DELETE FROM couriers WHERE id = ?', [courier.id]);
+  });
+
   await test('a rep switched on counts against the plan, like one added', async () => {
     // The ceiling counts the reps who are working, so a rep saved switched off
     // cannot be walked past it by editing him on afterwards.

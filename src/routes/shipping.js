@@ -330,6 +330,53 @@ router.get('/cod', async (req, res, next) => {
   }
 });
 
+router.get('/daily', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    const ctx = await page.ctxFor(req);
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'يومية المندوب', "The courier's day"),
+        active: 'daily',
+        subtitle: bi(
+          req.locale,
+          'لكل مندوب في يوم: الشحنات، اللي اتسلّم، التحصيل، العمولة، واللي مطلوب منه. إنت بتكتب اللي سلّمه، والباقي النظام بيحسبه.',
+          'Per courier per day: parcels, deliveries, collected, commission and what he owes. You type what he handed over; the system works out the rest.'
+        ),
+        body: views.dailyPage(ctx, shipping.dailySheet({ tenantId: req.tenant.id, day: String(req.query.day || '') }))
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/daily/:courierId', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    const day = String(req.body.day || '');
+    try {
+      const out = shipping.saveDay({
+        tenantId: req.tenant.id,
+        courierId: req.params.courierId,
+        day,
+        handedOver: req.body.handed_over,
+        note: String(req.body.note || '').trim() || null,
+        actorId: req.user ? req.user.id : null
+      });
+      http.setFlash(res, {
+        type: 'ok',
+        message: bi(req.locale, `اتسجل إنه سلّم ${out.handedOver} ج.م يوم ${out.day}.`, `Recorded ${out.handedOver} EGP handed over on ${out.day}.`)
+      });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    return res.redirect(303, `/ship/daily?day=${encodeURIComponent(day)}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/assign', async (req, res, next) => {
   try {
     if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
