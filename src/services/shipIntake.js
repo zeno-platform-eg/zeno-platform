@@ -209,8 +209,8 @@ function create({ tenantId, data, actor = null, req = null }) {
     );
     db.run(
       `INSERT INTO shipments (id, tenant_id, order_id, carrier_name, tracking_number, waybill_url, status, cost, cod_amount, notes, created_at, updated_at,
-         source, weight_g, merchant_id, merchant_name, created_by)
-       VALUES (?, ?, ?, NULL, ?, NULL, 'pending', ?, ?, ?, ?, ?, 'walk_in', ?, ?, ?, ?)`,
+         source, weight_g, merchant_id, merchant_name, created_by, shipping_source, shipping_zone)
+       VALUES (?, ?, ?, NULL, ?, NULL, 'pending', ?, ?, ?, ?, ?, 'walk_in', ?, ?, ?, ?, ?, ?)`,
       [
         shipmentId,
         tenantId,
@@ -224,7 +224,9 @@ function create({ tenantId, data, actor = null, req = null }) {
         values.weight_g,
         merchantId,
         merchantName,
-        actorId
+        actorId,
+        values.shipping_source || null,
+        values.shipping_zone || null
       ]
     );
   });

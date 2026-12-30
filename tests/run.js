@@ -5357,6 +5357,9 @@ async function main() {
     // against the total in every case, not the fee on its own: a parcel whose
     // total and COD disagree is money leaving the office short.
     const collected = (orderId) => Number((db.get('SELECT cod_amount FROM shipments WHERE order_id = ?', [orderId]) || {}).cod_amount);
+    // The row says where the shipping price came from, so "why was I charged 60"
+    // is answered by the parcel rather than by re-reading the zone list.
+    const provenance = (orderId) => db.get('SELECT shipping_source, shipping_zone FROM shipments WHERE order_id = ?', [orderId]) || {};
     const pair = (order, label) => {
       equal(Number(order.total), Number(order.subtotal) + Number(order.shipping_fee), `${label}: total is not subtotal plus shipping`);
       equal(collected(order.id), Number(order.total), `${label}: the courier is told to collect a different number than the total`);
@@ -5366,16 +5369,22 @@ async function main() {
     const zoneOrder = db.get('SELECT * FROM orders WHERE id = ?', [inZone.order.id]);
     equal(Number(zoneOrder.shipping_fee), 60, 'the zone price did not reach the order');
     pair(zoneOrder, 'zone price');
+    equal(provenance(zoneOrder.id).shipping_source, 'zone', 'a zone-priced parcel does not record the zone as its source');
+    equal(provenance(zoneOrder.id).shipping_zone, 'القاهرة الكبرى', 'a zone-priced parcel does not record which zone priced it');
 
     const outside = intake.create({ tenantId: tenantAId, data: { ...base, phone: '01033335555', governorate: 'أسوان' } });
     const outsideOrder = db.get('SELECT * FROM orders WHERE id = ?', [outside.order.id]);
     equal(Number(outsideOrder.shipping_fee), 45, 'a governorate with no zone did not fall back to the policy');
     pair(outsideOrder, 'policy default');
+    equal(provenance(outsideOrder.id).shipping_source, 'policy', 'a policy-priced parcel does not record the policy as its source');
+    equal(provenance(outsideOrder.id).shipping_zone, null, 'a policy-priced parcel names a zone it was not priced from');
 
     const typed = intake.create({ tenantId: tenantAId, data: { ...base, phone: '01033336666', shipping: '80' } });
     const typedOrder = db.get('SELECT * FROM orders WHERE id = ?', [typed.order.id]);
     equal(Number(typedOrder.shipping_fee), 80, 'a price the clerk typed was overridden by the zone');
     pair(typedOrder, 'typed shipping');
+    equal(provenance(typedOrder.id).shipping_source, 'typed', 'a typed price does not record that the clerk typed it');
+    equal(provenance(typedOrder.id).shipping_zone, null, 'a typed price names a zone it was not priced from');
 
     // A COD the clerk typed is his instruction about what to collect, and it
     // stays even when it is not the total.
