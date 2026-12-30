@@ -12,6 +12,8 @@ const http = require('../core/http');
 const sessions = require('../core/sessions');
 const settings = require('../services/settings');
 const errorView = require('../views/error');
+const rbac = require('../core/rbac');
+const tenantsService = require('../services/tenants');
 
 /**
  * One answer per request.
@@ -51,9 +53,43 @@ function brand(req) {
   });
 }
 
+/**
+ * The /auth/me answer, built from the session this page already resolved.
+ *
+ * The screen used to ask /api/v1/auth/me over loopback for an answer the page
+ * request had already computed: the session middleware had put the user, the
+ * membership, the tenant and the surface on the request, and the endpoint's
+ * body is those fields plus the permission set. Asking cost a round trip and a
+ * second session resolution on every authenticated page.
+ *
+ * This builds the same body from the same services the endpoint uses. It is
+ * only taken when the page request really resolved a session; anything else
+ * falls back to the call, so a page reached without the guard behaves as before.
+ */
+function meFromRequest(req) {
+  const permissions = [...rbac.effectivePermissions(req)];
+  return {
+    user: req.user,
+    surface: req.surface,
+    role: req.surface === 'control' ? req.user.platformRole : req.membership ? req.membership.role_key : null,
+    permissions,
+    tenant: req.tenant
+      ? {
+          id: req.tenant.id,
+          name: req.tenant.name,
+          slug: req.tenant.slug,
+          status: req.tenant.status,
+          branding: tenantsService.branding(req.tenant.id)
+        }
+      : null,
+    csrf_token: req.session ? req.session.csrfToken : null
+  };
+}
+
 /** Current session identity, or null. */
 function me(req) {
   return remembered(req, 'me', async () => {
+    if (req.user && req.session && req.surface) return meFromRequest(req);
     const res = await api.get(req, '/api/v1/auth/me');
     return res.status === 200 ? res.body : null;
   });
