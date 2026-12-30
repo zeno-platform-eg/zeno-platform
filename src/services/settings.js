@@ -44,7 +44,20 @@ function forget() {
   cacheAt = 0;
 }
 
+/**
+ * Two keys decide an outcome on a request that may land on another process:
+ * whether a registration is approved on its own, and how long a password must
+ * be. Neither is read on a page render, so caching them buys nothing, and a
+ * five second window on either is a hole worth closing rather than a saving
+ * worth keeping. They are read straight through, every time.
+ */
+const UNCACHED = new Set(['registration.auto_approve', 'security.password_min_length']);
+
 function get(key, fallback = null) {
+  if (UNCACHED.has(key)) {
+    const row = db.get('SELECT value FROM platform_settings WHERE key = ?', [key]);
+    return row ? decode(row.value, fallback) : fallback;
+  }
   const rows = table();
   if (!rows.has(key)) return fallback;
   return decode(rows.get(key), fallback);
