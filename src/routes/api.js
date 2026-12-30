@@ -11,6 +11,7 @@ const db = require('../db');
 const config = require('../config');
 const security = require('../core/security');
 const sessions = require('../core/sessions');
+const assertions = require('../core/requestAssertion');
 const rbac = require('../core/rbac');
 const audit = require('../core/audit');
 const { endpoints, ApiError } = require('../api/endpoints');
@@ -21,12 +22,58 @@ function errorBody(status, code, message, messageAr, extra = {}) {
   return { error: { status, code, message, message_ar: messageAr || message, ...extra } };
 }
 
+/**
+ * Is the assertion still true, right now?
+ *
+ * The signed assertion says who the caller is; this says whether they may still
+ * be that person. It is one query, and it answers everything the full session
+ * resolution refuses: a revoked session, an expired one, a user who is no longer
+ * active, a closed tenant, a membership that was switched off. Read at the
+ * moment of the call, so a revocation is felt on the next request rather than
+ * when the assertion runs out.
+ *
+ * Courier sessions are not covered here (a courier row lives in the merchant's
+ * own database), so they never take the assertion path and are resolved exactly
+ * as they always were.
+ */
+function stillCurrent(identity) {
+  if (identity.surface !== 'control' && identity.surface !== 'app') return false;
+  const row = db.get(
+    `SELECT s.revoked_at, s.expires_at, s.created_at, s.last_seen_at, s.tenant_id,
+            u.status AS user_status,
+            t.status AS tenant_status,
+            m.status AS member_status
+       FROM sessions s
+       LEFT JOIN users u ON u.id = s.user_id
+       LEFT JOIN tenants t ON t.id = s.tenant_id
+       LEFT JOIN tenant_members m ON m.tenant_id = s.tenant_id AND m.user_id = s.user_id
+      WHERE s.id = ? AND s.surface = ?`,
+    [identity.session.id, identity.surface]
+  );
+  if (!row) return false;
+  if (row.revoked_at) return false;
+  if (new Date(row.expires_at).getTime() < Date.now()) return false;
+  if (sessions.expiredByAge(row)) return false;
+  if (row.user_status !== 'active') return false;
+  if (identity.surface === 'app' && row.tenant_id) {
+    if (!row.tenant_status || row.tenant_status === 'closed') return false;
+    if (row.member_status !== 'active') return false;
+    if (!identity.tenant || identity.tenant.id !== row.tenant_id) return false;
+  }
+  return true;
+}
+
 function authenticate(req, preferred = ['control', 'app']) {
   const cookies = sessions.parseCookies(req.headers.cookie);
   const order = [...new Set([...preferred, 'control', 'app', 'courier'])];
   for (const surface of order) {
     const token = cookies[sessions.COOKIE_NAMES[surface]];
     if (!token) continue;
+    // This server rendered the page that is calling, and it signed who is
+    // signed in: take that answer instead of reading the same rows again. A
+    // missing, stale or foreign assertion falls through to the database.
+    const claimed = assertions.verify(req.headers[assertions.HEADER], token);
+    if (claimed && claimed.surface === surface && stillCurrent(claimed)) return claimed;
     const row = db.get(
       `SELECT s.*, u.status AS user_status, u.full_name, u.email, u.is_platform, u.platform_role, u.locale, u.title
          FROM sessions s

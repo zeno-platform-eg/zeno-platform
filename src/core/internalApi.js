@@ -8,6 +8,9 @@
  * as an external API consumer. Set-Cookie headers from the API are relayed back
  * to the browser so sign-in and sign-out work through the API.
  */
+const assertions = require('./requestAssertion');
+const sessions = require('./sessions');
+
 let baseUrl = null;
 
 function setBaseUrl(url) {
@@ -37,6 +40,10 @@ async function call(req, method, path, { query = null, body = null, idempotencyK
   // not send it and keeps the API's own order.
   if (req && req.pageSurface) headers['x-zeno-surface'] = String(req.pageSurface);
   if (req && req.headers && req.headers.cookie) headers.cookie = req.headers.cookie;
+  // The page has already resolved the session; hand its own calls the signed
+  // answer so they do not read the same rows again. Minted once per request.
+  const assertion = assertionFor(req);
+  if (assertion) headers[assertions.HEADER] = assertion;
   if (csrf && req && req.session && req.session.csrfToken) headers['x-csrf-token'] = req.session.csrfToken;
   if (idempotencyKey) headers['idempotency-key'] = idempotencyKey;
   let payload;
@@ -53,6 +60,31 @@ async function call(req, method, path, { query = null, body = null, idempotencyK
     json = null;
   }
   return { status: response.status, body: json, text, headers: response.headers };
+}
+
+const minted = new WeakMap();
+
+/** The signed identity for this page request, minted once, or null. */
+function assertionFor(req) {
+  if (!req || !req.session || !req.user) return null;
+  if (minted.has(req)) return minted.get(req);
+  const cookies = sessions.parseCookies(req.headers && req.headers.cookie);
+  const token = cookies[sessions.COOKIE_NAMES[req.session.surface || req.surface]];
+  const value = token
+    ? assertions.mint(
+        {
+          surface: req.session.surface || req.surface,
+          session: req.session,
+          user: req.user,
+          tenant: req.tenant || null,
+          membership: req.membership || null,
+          courier: req.courier || null
+        },
+        token
+      )
+    : null;
+  minted.set(req, value);
+  return value;
 }
 
 const get = (req, path, options) => call(req, 'GET', path, options);

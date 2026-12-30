@@ -440,6 +440,127 @@ async function main() {
     assert([302, 303].includes(res.status), `unexpected status ${res.status}`);
     assert(res.location.startsWith('/control/login'), 'tenant user reached control');
   });
+  suite('a signed assertion carries the identity, and the checks still run');
+  {
+    const assertionsCore = require('../src/core/requestAssertion');
+    const sessionsCore = require('../src/core/sessions');
+
+    const tenant = db.get("SELECT * FROM tenants WHERE status = 'active' ORDER BY created_at LIMIT 1");
+    const member = tenant
+      ? db.get("SELECT * FROM tenant_members WHERE tenant_id = ? AND status = 'active' LIMIT 1", [tenant.id])
+      : null;
+    const owner = member ? db.get('SELECT * FROM users WHERE id = ?', [member.user_id]) : null;
+
+    // One signed-in browser: a session row, the cookie that names it, and the
+    // assertion a page of this server would hand to its own API calls.
+    function signIn() {
+      const session = sessionsCore.createSession({ userId: owner.id, surface: 'app', tenantId: tenant.id });
+      const identity = {
+        surface: 'app',
+        session: { id: session.id, csrfToken: session.csrf, tenantId: tenant.id },
+        user: {
+          id: owner.id,
+          email: owner.email,
+          fullName: owner.full_name,
+          isPlatform: !!owner.is_platform,
+          platformRole: owner.platform_role,
+          locale: owner.locale,
+          title: owner.title
+        },
+        tenant,
+        membership: member
+      };
+      return { session, cookie: `zeno_app=${encodeURIComponent(session.token)}`, assertion: assertionsCore.mint(identity, session.token) };
+    }
+
+    async function probe(cookie, assertion) {
+      const headers = { cookie };
+      if (assertion) headers[assertionsCore.HEADER] = assertion;
+      const res = await fetch(`${BASE}/api/v1/auth/me`, { headers, redirect: 'manual' });
+      await res.text();
+      return res.status;
+    }
+
+    if (!tenant || !owner) {
+      await test('a tenant exists to test the assertion against', async () => {
+        throw new Error('no active tenant with an active member was seeded by the earlier suites');
+      });
+    } else {
+      await test('a live assertion answers without the second read, and the database path still answers without one', async () => {
+        const first = signIn();
+        equal(await probe(first.cookie, first.assertion), 200, 'the assertion was not accepted');
+        equal(await probe(first.cookie, null), 200, 'the database path stopped working');
+      });
+
+      await test('a revoked session is refused even when it holds a valid assertion', async () => {
+        const revoked = signIn();
+        equal(await probe(revoked.cookie, revoked.assertion), 200, 'the live session was already refused');
+        db.run('UPDATE sessions SET revoked_at = ? WHERE id = ?', [new Date().toISOString(), revoked.session.id]);
+        equal(await probe(revoked.cookie, revoked.assertion), 401, 'a revoked session was let in by its assertion');
+        equal(await probe(revoked.cookie, null), 401, 'the database path let a revoked session in');
+      });
+
+      await test('a membership switched off is refused even when the session holds a valid assertion', async () => {
+        const live = signIn();
+        db.run("UPDATE tenant_members SET status = 'disabled' WHERE id = ?", [member.id]);
+        try {
+          equal(await probe(live.cookie, live.assertion), 401, 'a switched-off membership was let in by its assertion');
+          equal(await probe(live.cookie, null), 401, 'the database path let a switched-off membership in');
+        } finally {
+          db.run("UPDATE tenant_members SET status = 'active' WHERE id = ?", [member.id]);
+        }
+      });
+
+      await test('a closed tenant is refused even when the session holds a valid assertion', async () => {
+        const live = signIn();
+        db.run("UPDATE tenants SET status = 'closed' WHERE id = ?", [tenant.id]);
+        try {
+          equal(await probe(live.cookie, live.assertion), 401, 'a closed tenant was let in by its assertion');
+        } finally {
+          db.run("UPDATE tenants SET status = 'active' WHERE id = ?", [tenant.id]);
+        }
+      });
+
+      await test('an assertion minted for one cookie does not authenticate another', async () => {
+        const one = signIn();
+        const two = signIn();
+        // The second session is revoked, so only the foreign assertion could let
+        // the request through. It must not: it was signed for the first cookie.
+        db.run('UPDATE sessions SET revoked_at = ? WHERE id = ?', [new Date().toISOString(), two.session.id]);
+        equal(await probe(two.cookie, one.assertion), 401, 'an assertion signed for another cookie was accepted');
+      });
+
+      await test('an expired assertion is ignored and the database path answers', async () => {
+        const live = signIn();
+        const stale = `${Buffer.from(JSON.stringify({ s: 'app', sid: live.session.id, e: Date.now() - 1000 })).toString('base64url')}.${'x'}`;
+        equal(await probe(live.cookie, stale), 200, 'a tampered assertion was refused by failing the request instead of falling through');
+      });
+
+      await test('a courier session is still checked, assertion or not', async () => {
+        const courierId = security.randomId('cou');
+        const nowIso = new Date().toISOString();
+        db.run(
+          'INSERT INTO couriers (id, tenant_id, name, phone, commission_per_order, opening_balance, is_active, created_at, updated_at, login_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [courierId, tenant.id, 'مندوب اختبار', '01000000009', 0, 0, 1, nowIso, nowIso, 'active']
+        );
+        const session = sessionsCore.createSession({ courierId, surface: 'courier', tenantId: tenant.id });
+        const assertion = assertionsCore.mint(
+          { surface: 'courier', session: { id: session.id, csrfToken: session.csrf, tenantId: tenant.id }, user: null, tenant, membership: null, courier: { id: courierId } },
+          session.token
+        );
+        const cookie = `zeno_cour=${encodeURIComponent(session.token)}`;
+        // A courier row lives in the merchant's own database, so the assertion
+        // never answers for a courier: the checks run exactly as they always did.
+        db.run("UPDATE couriers SET login_status = 'disabled' WHERE id = ?", [courierId]);
+        try {
+          equal(await probe(cookie, assertion), 401, 'a courier whose login was disabled was let in by an assertion');
+        } finally {
+          db.run('DELETE FROM couriers WHERE id = ?', [courierId]);
+        }
+      });
+    }
+  }
+
   await test('a tenant user cannot read another tenant through the API', async () => {
     const res = await tenantOwner.get(`/api/v1/tenants/${tenantBId}`);
     equal(res.status, 403);
