@@ -559,21 +559,26 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid
 }
 
 /* ── Storefront (tenant's own shop, no platform chrome) ─────────────────── */
-.shop { background: #fbfbfd; }
-.shop-head { background: var(--shop-primary, #0F2A47); color: #fff; }
+/* The shop is one page in the merchant's own colour, at three weights: his
+   colour full strength in the header, a light tint of it behind the products,
+   and a darkened shade in the footer. Before this the header was his, the middle
+   was the platform's near-white and the footer was the platform's navy, so a red
+   shop read as a broken page rather than a red one. */
+.shop { background: color-mix(in srgb, var(--shop-primary, #0F2A47) 8%, #ffffff); }
+.shop-head { background: var(--shop-primary, #0F2A47); color: var(--shop-on-primary, #fff); }
 .shop-head-inner { display: flex; align-items: center; justify-content: space-between; height: 66px; gap: 16px; }
-.shop-brand { color: #fff; font-weight: 800; font-size: 19px; letter-spacing: 0.02em; }
+.shop-brand { color: var(--shop-on-primary, #fff); font-weight: 800; font-size: 19px; letter-spacing: 0.02em; }
 .shop-nav { display: flex; gap: 16px; align-items: center; }
-.shop-nav a { color: rgba(255, 255, 255, 0.88); font-size: 14px; font-weight: 600; }
-.shop-nav a:hover { color: #fff; text-decoration: none; }
+.shop-nav a { color: color-mix(in srgb, var(--shop-on-primary, #fff) 88%, transparent); font-size: 14px; font-weight: 600; }
+.shop-nav a:hover { color: var(--shop-on-primary, #fff); text-decoration: none; }
 /* The door into the client's own system. It belongs to the shop, so it carries
    the shop's own weight: the same size and colour as «المتجر» and «السلة», never
    a filled call to action. */
-.shop-nav .shop-door { color: rgba(255, 255, 255, 0.88); }
-.shop-nav .shop-door:hover { color: #fff; }
-.shop-hero { background: linear-gradient(160deg, var(--shop-primary, #0F2A47), #0b1b2c); color: #fff; padding: 46px 0; }
+.shop-nav .shop-door { color: color-mix(in srgb, var(--shop-on-primary, #fff) 88%, transparent); }
+.shop-nav .shop-door:hover { color: var(--shop-on-primary, #fff); }
+.shop-hero { background: linear-gradient(160deg, var(--shop-primary, #0F2A47), color-mix(in srgb, var(--shop-primary, #0F2A47) 52%, #000)); color: var(--shop-on-primary, #fff); padding: 46px 0; }
 .shop-hero h1 { font-size: 34px; margin-bottom: 8px; }
-.shop-hero p { color: rgba(255, 255, 255, 0.85); max-width: 60ch; }
+.shop-hero p { color: color-mix(in srgb, var(--shop-on-primary, #fff) 85%, transparent); max-width: 60ch; }
 .shop-search { display: flex; gap: 8px; margin-top: 18px; max-width: 460px; }
 .shop-search input { flex: 1; }
 .shop-cats { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
@@ -588,14 +593,14 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid
    a 1132px picture. The cap keeps a card the size it is in a full row and lets it
    sit at the start of the row instead of stretching across it. */
 .shop-grid > .shop-card { width: 100%; max-width: 340px; justify-self: start; }
-.shop-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
+.shop-card { background: #fff; border: 1px solid color-mix(in srgb, var(--shop-primary, #0F2A47) 14%, #e3e9f2); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
 .shop-card-media { display: grid; place-items: center; aspect-ratio: 1/1; background: linear-gradient(140deg, #eef2f8, #dde6f2 60%, #eaf0f8); color: #8fa3bb; font-size: 46px; font-weight: 800; overflow: hidden; border-bottom: 1px solid #e6ecf4; }
 .shop-card-media img { width: 100%; height: 100%; object-fit: cover; }
 .shop-card-body { padding: 12px 14px 16px; display: flex; flex-direction: column; gap: 4px; }
 .shop-card-title { font-weight: 700; color: var(--ink); font-size: 14.5px; }
 .shop-price { font-weight: 800; color: var(--shop-primary, #0F2A47); font-size: 16px; }
 .shop-product { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
-.shop-product-media { aspect-ratio: 1/1; border-radius: 18px; overflow: hidden; background: linear-gradient(135deg, #eef2f8, #dfe7f1); display: grid; place-items: center; font-size: 64px; font-weight: 800; color: #9fb0c4; }
+.shop-product-media { aspect-ratio: 1/1; border-radius: 18px; overflow: hidden; background: linear-gradient(135deg, color-mix(in srgb, var(--shop-primary, #0F2A47) 7%, #ffffff), color-mix(in srgb, var(--shop-primary, #0F2A47) 13%, #f6f7f9)); display: grid; place-items: center; font-size: 64px; font-weight: 800; color: color-mix(in srgb, var(--shop-primary, #0F2A47) 30%, #8b97a6); }
 .shop-product-media img { width: 100%; height: 100%; object-fit: cover; }
 .shop-price-lg { font-size: 30px; font-weight: 800; color: var(--shop-primary, #0F2A47); margin: 6px 0 12px; }
 .shop-add { display: flex; gap: 10px; margin: 14px 0; }
@@ -605,14 +610,16 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid
 .shop .btn-primary:hover { filter: brightness(0.93); }
 .shop .btn-primary:disabled { opacity: 0.55; }
 .shop-desc { color: var(--ink-2); font-size: 14.5px; white-space: pre-wrap; }
-.shop-foot { background: #0b1b2c; color: #93a8bf; padding: 22px 0; font-size: 13px; }
-.shop-foot strong { color: #fff; }
+/* The footer is his colour too, darkened, never the platform's navy: it was the
+   one band of the page that ignored the shop entirely. */
+.shop-foot { background: color-mix(in srgb, var(--shop-primary, #0F2A47) 78%, #04101f); color: color-mix(in srgb, var(--shop-on-primary, #fff) 76%, transparent); padding: 22px 0; font-size: 13px; }
+.shop-foot strong { color: var(--shop-on-primary, #fff); }
 @media (max-width: 1000px) { .shop-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .shop-product { grid-template-columns: 1fr; } }
 
 /* Storefront footer: three calm columns on desktop, stacked on phones. */
 .shop-foot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; text-align: start; }
 .shop-foot-grid p { margin: 6px 0 0; font-size: 14px; line-height: 1.7; }
-.shop-foot-grid a { color: #cdd8e6; }
+.shop-foot-grid a { color: color-mix(in srgb, var(--shop-on-primary, #fff) 86%, transparent); }
 @media (max-width: 760px) { .shop-foot-grid { grid-template-columns: 1fr; gap: 14px; } }
 
 .shop-was { color: #93a2b5; font-weight: 500; font-size: 0.82em; }
@@ -797,9 +804,9 @@ details.pkg-more ul li { font-size: 13.5px; color: var(--ink-2, #45596f); margin
 .shop-hero-points { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; flex: 0 1 290px; }
 .shop-hero-points li { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 12px; padding: 10px 14px; font-size: 14px; color: #fff; font-weight: 600; }
 .shop-card { display: flex; flex-direction: column; }
-.shop-card-media { position: relative; display: block; aspect-ratio: 1 / 1; background: #eef4fb; border-radius: 14px 14px 0 0; overflow: hidden; }
+.shop-card-media { position: relative; display: block; aspect-ratio: 1 / 1; background: color-mix(in srgb, var(--shop-primary, #0F2A47) 9%, #ffffff); border-radius: 14px 14px 0 0; overflow: hidden; }
 .shop-card-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.shop-card-ph { display: grid; place-items: center; height: 100%; font-size: 42px; color: #9fb3c8; }
+.shop-card-ph { display: grid; place-items: center; height: 100%; font-size: 42px; color: color-mix(in srgb, var(--shop-primary, #0F2A47) 30%, #8b97a6); }
 .shop-card-flag { position: absolute; top: 10px; inset-inline-start: 10px; background: var(--danger); color: #fff; font-size: 12px; padding: 3px 9px; border-radius: 999px; }
 .shop-card-body { display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .shop-card-cat { font-size: 12px; color: var(--muted); }
