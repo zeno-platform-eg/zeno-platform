@@ -99,6 +99,29 @@ function usableOn(value, surface = PANEL_SURFACE, minRatio = 3) {
   return INK_LIGHT;
 }
 
+/**
+ * A merchant's colour made readable as text on a light surface, the white product
+ * card. His stored value is never touched: a white or pale primary is walked
+ * toward the dark ink until it clears 4.5:1, so a price can never be white on
+ * white. Anything already readable comes back unchanged.
+ */
+function readableOnLight(value, surface = '#ffffff', minRatio = 4.5) {
+  const base = color(value, null);
+  if (!base) return value;
+  const surfaceL = luminance(surface);
+  if (surfaceL === null) return base;
+  if (contrast(luminance(base), surfaceL) >= minRatio) return base;
+  const rgb = rgbOf(base);
+  const dark = rgbOf(INK_DARK);
+  for (let step = 1; step <= 10; step += 1) {
+    const p = step / 10;
+    const mixed = rgb.map((channel, i) => Math.round(channel + (dark[i] - channel) * p));
+    const hex = `#${mixed.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+    if (contrast(luminance(hex), surfaceL) >= minRatio) return hex;
+  }
+  return INK_DARK;
+}
+
 function resolveTenant(req) {
   const fromSession = req.session && req.session.tenantId;
   if (fromSession) return String(fromSession);
@@ -179,6 +202,7 @@ function theme(req, res) {
     `--shop-accent:${color(shopAccent, DEFAULT.secondary)};`,
     `--shop-on-primary:${inkFor(shopPrimary)};`,
     `--shop-on-accent:${inkFor(shopAccent)};`,
+    `--shop-primary-ink:${readableOnLight(shopPrimary)};`,
     `--ui-primary:${uiPrimary};`,
     `--ui-secondary:${uiSecondary};`,
     `--ui-accent:${uiAccent};`,
@@ -205,3 +229,4 @@ module.exports.inkFor = inkFor;
 module.exports.usableOn = usableOn;
 module.exports.contrast = contrast;
 module.exports.luminance = luminance;
+module.exports.readableOnLight = readableOnLight;

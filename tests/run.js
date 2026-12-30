@@ -1512,10 +1512,24 @@ async function main() {
     assert(css.text.includes('--ui-on-primary:#ffffff'), 'the ink on the primary colour is not white');
     assert(css.text.includes('--ui-on-secondary:#04101f'), 'the ink on the yellow accent is not the dark ink');
     assert(css.text.includes('--shop-on-accent:#04101f'), 'the shop ink on the yellow accent is not the dark ink');
+    // The price is written in the merchant's colour on a white card, so it needs a
+    // version of that colour that reads there; this red already does.
+    assert(css.text.includes('--shop-primary-ink:#b00020'), 'the shop price ink is missing or wrong for a readable primary');
     await tenantOwner.request('PUT', '/api/v1/tenant/store/settings', {
       json: { store_name: 'متجر النور', theme_primary: '#0F2A47', theme_accent: '#1B6BFF' },
       headers: { 'x-csrf-token': me.body.csrf_token }
     });
+  });
+
+  await test('a white or pale primary still gives the shop a readable price', async () => {
+    const theme = require('../src/routes/theme');
+    const white = theme.readableOnLight('#ffffff');
+    assert(white !== '#ffffff', 'a white primary was passed through as text on white');
+    assert(theme.contrast(theme.luminance(white), 1) >= 4.5, `the price ink on a white primary still does not read: ${white}`);
+    const pale = theme.readableOnLight('#ffd400');
+    assert(theme.contrast(theme.luminance(pale), 1) >= 4.5, `the price ink on a pale yellow primary still does not read: ${pale}`);
+    equal(theme.readableOnLight('#0F2A47'), '#0F2A47', 'a readable navy primary was changed');
+    equal(theme.readableOnLight('#B00020'), '#B00020', 'a readable red primary was changed');
   });
 
   await test('an accent too dark for the panel is lifted, and his stored value is untouched', async () => {
