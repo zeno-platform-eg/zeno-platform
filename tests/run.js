@@ -5265,6 +5265,69 @@ async function main() {
     equal(row.phone_normalized, '1099887766', 'the phone is not reserved when the courier is created');
   });
 
+  await test('an order written for an area carries that zone\'s price, and the policy default when it has none', async () => {
+    // The zone list and its prices existed, but nothing read them when an order
+    // was written: the desk typed a number or got zero. The zone decides now, and
+    // the policy's default shipping price is the fallback, not an invented zero.
+    const shippingService = require('../src/services/shipping');
+    const intake = require('../src/services/shipIntake');
+    const policy = require('../src/services/shipPolicy');
+
+    const zone = shippingService.saveZone({
+      tenantId: tenantAId,
+      data: { name: 'القاهرة الكبرى', cities: 'القاهرة', fee: 60, is_active: 1 }
+    });
+    policy.save({ tenantId: tenantAId, values: { defaultShippingPrice: 45 } });
+
+    const base = {
+      name: 'عميل المنطقة',
+      phone: '01033334444',
+      governorate: 'القاهرة',
+      address: 'شارع كذا 12',
+      product: 'شنطة',
+      quantity: '1',
+      price: '200'
+    };
+    // The COD is the number the courier is told to collect, so it is checked
+    // against the total in every case, not the fee on its own: a parcel whose
+    // total and COD disagree is money leaving the office short.
+    const collected = (orderId) => Number((db.get('SELECT cod_amount FROM shipments WHERE order_id = ?', [orderId]) || {}).cod_amount);
+    const pair = (order, label) => {
+      equal(Number(order.total), Number(order.subtotal) + Number(order.shipping_fee), `${label}: total is not subtotal plus shipping`);
+      equal(collected(order.id), Number(order.total), `${label}: the courier is told to collect a different number than the total`);
+    };
+
+    const inZone = intake.create({ tenantId: tenantAId, data: { ...base } });
+    const zoneOrder = db.get('SELECT * FROM orders WHERE id = ?', [inZone.order.id]);
+    equal(Number(zoneOrder.shipping_fee), 60, 'the zone price did not reach the order');
+    pair(zoneOrder, 'zone price');
+
+    const outside = intake.create({ tenantId: tenantAId, data: { ...base, phone: '01033335555', governorate: 'أسوان' } });
+    const outsideOrder = db.get('SELECT * FROM orders WHERE id = ?', [outside.order.id]);
+    equal(Number(outsideOrder.shipping_fee), 45, 'a governorate with no zone did not fall back to the policy');
+    pair(outsideOrder, 'policy default');
+
+    const typed = intake.create({ tenantId: tenantAId, data: { ...base, phone: '01033336666', shipping: '80' } });
+    const typedOrder = db.get('SELECT * FROM orders WHERE id = ?', [typed.order.id]);
+    equal(Number(typedOrder.shipping_fee), 80, 'a price the clerk typed was overridden by the zone');
+    pair(typedOrder, 'typed shipping');
+
+    // A COD the clerk typed is his instruction about what to collect, and it
+    // stays even when it is not the total.
+    const typedCod = intake.create({ tenantId: tenantAId, data: { ...base, phone: '01033337777', cod: '150' } });
+    equal(collected(typedCod.order.id), 150, 'a COD the clerk typed was overwritten');
+
+    for (const created of [inZone, outside, typed, typedCod]) {
+      db.run('DELETE FROM order_status_history WHERE order_id = ?', [created.order.id]);
+      db.run('DELETE FROM order_items WHERE order_id = ?', [created.order.id]);
+      db.run('DELETE FROM shipments WHERE order_id = ?', [created.order.id]);
+      db.run('DELETE FROM orders WHERE id = ?', [created.order.id]);
+    }
+    db.run('DELETE FROM shipping_zones WHERE tenant_id = ?', [tenantAId]);
+    db.run('DELETE FROM ship_policy WHERE tenant_id = ?', [tenantAId]);
+    void zone;
+  });
+
   await test('the policy sets the default numbers, when a courier earns, and an office status of its own', async () => {
     // Before this, the defaults an order assumes lived nowhere: shipping price,
     // courier commission and product price had no answer, and a status could only

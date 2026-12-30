@@ -113,8 +113,12 @@ function readForm(data = {}) {
   if (!values.product) errors.product = 'اكتب المنتج أو البيان اللي جوه الشحنة';
   if (!values.quantity) errors.quantity = 'الكمية لازم تكون ١ على الأقل';
   const subtotal = values.price * values.quantity;
-  if (values.cod === null) values.cod = subtotal + values.shipping;
   values.subtotal = subtotal;
+  // The COD is not derived here. At this point the shipping price is still only
+  // what the clerk typed, and he types nothing most of the time; a COD filled in
+  // now would be the goods alone while the total carried the zone or the policy
+  // fee, and the courier would be sent to collect less than the parcel costs.
+  // create() derives it once the shipping price is final.
   values.total = subtotal + values.shipping;
   return { values, errors };
 }
@@ -128,6 +132,24 @@ function readForm(data = {}) {
  */
 function create({ tenantId, data, actor = null, req = null }) {
   const { values, errors } = readForm(data);
+  // الشحن: اللي الكاتب كتبه بيده، وإلا سعر المنطقة اللي المحافظة دي واقعة فيها،
+  // وإلا الافتراضي اللي في إعدادات السياسة. السعر اللي بيحدد الشحنة هو سعر
+  // المكتب نفسه، مش رقم مخترع في الشاشة.
+  const typedShipping = String(data && data.shipping !== undefined && data.shipping !== null ? data.shipping : '').trim() !== '';
+  if (!typedShipping) {
+    const zone = require('./shipping').feeFor(tenantId, values.governorate);
+    values.shipping = zone ? Number(zone.fee) : require('./shipPolicy').get(tenantId).defaultShippingPrice;
+    values.shipping_source = zone ? 'zone' : 'policy';
+    values.shipping_zone = zone ? zone.zone : null;
+  } else {
+    values.shipping_source = 'typed';
+    values.shipping_zone = null;
+  }
+  // The shipping price is final now, so the total and the cash the courier
+  // collects are both derived from it. A COD the clerk typed still wins: it is
+  // his instruction about what to collect, and it is never overwritten.
+  values.total = values.subtotal + values.shipping;
+  if (values.cod === null) values.cod = values.total;
   if (Object.keys(errors).length) {
     const err = new Error(Object.values(errors)[0]);
     err.fields = errors;
