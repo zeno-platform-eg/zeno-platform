@@ -68,7 +68,7 @@ const TENANT = [
   'pos_settings', 'pos_shifts', 'pos_sales', 'pos_cash_movements', 'pos_holds',
   'sales_returns', 'sales_return_items',
   'ship_merchants', 'document_counters', 'shipment_status_catalog',
-  'ledger_accounts', 'ledger_journals', 'ledger_lines',
+  'ledger_accounts', 'ledger_journals', 'ledger_lines', 'money_requests',
   // tenant_identity — the one row in a merchant's project that says which
   // company it is (id, slug, name, created_at). It is generated into the
   // merchant baseline by scripts/build-baselines.js and does not exist in the

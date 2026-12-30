@@ -5063,6 +5063,60 @@ async function main() {
     equal(row.phone_normalized, '1099887766', 'the phone is not reserved when the courier is created');
   });
 
+  await test('the money accounts are the books, and a withdrawal moves money only when it is approved', async () => {
+    // The office's cash position lived outside the system. Accounts are ledger
+    // asset accounts, so a balance here is the books' own sum; a request is not a
+    // movement, and only approving it writes a journal.
+    const money = require('../src/services/money');
+    const started = money.accounts(tenantAId);
+    const cash = started.find((row) => row.code === '1100');
+    const bank = started.find((row) => row.code === '1110');
+    assert(cash && bank, 'the chart does not offer a cash box and a bank');
+    const cashBefore = cash.balance;
+    const bankBefore = bank.balance;
+
+    const branch = money.addAccount({ tenantId: tenantAId, name: 'خزنة الفرع', kind: 'cash' });
+    assert(branch.id, 'the second cash box was not created');
+
+    money.move({ tenantId: tenantAId, accountId: cash.id, direction: 'in', amount: 500, reason: 'shipping_income', note: 'تحصيل شحن' });
+    equal(money.balanceOf(tenantAId, cash.id), cashBefore + 500, 'money in did not reach the account');
+
+    money.transfer({ tenantId: tenantAId, fromId: cash.id, toId: bank.id, amount: 200 });
+    equal(money.balanceOf(tenantAId, cash.id), cashBefore + 300, 'the transfer did not leave the cash box');
+    equal(money.balanceOf(tenantAId, bank.id), bankBefore + 200, 'the transfer did not reach the bank');
+
+    const asked = money.requestWithdrawal({ tenantId: tenantAId, accountId: bank.id, amount: 100, reason: 'سحب للإيجار' });
+    equal(money.balanceOf(tenantAId, bank.id), bankBefore + 200, 'a request moved money before it was approved');
+
+    money.decide({ tenantId: tenantAId, requestId: asked.id, decision: 'approve', actor: { id: 'usr_founder_test' } });
+    equal(money.balanceOf(tenantAId, bank.id), bankBefore + 100, 'the approved withdrawal did not leave the bank');
+
+    const refused = money.requestWithdrawal({ tenantId: tenantAId, accountId: bank.id, amount: 50, reason: 'سحب مرفوض' });
+    money.decide({ tenantId: tenantAId, requestId: refused.id, decision: 'refuse', note: 'مش وقته' });
+    equal(money.balanceOf(tenantAId, bank.id), bankBefore + 100, 'a refused request changed the balance');
+
+    let overdraw = null;
+    try {
+      const big = money.requestWithdrawal({ tenantId: tenantAId, accountId: bank.id, amount: 999999 });
+      money.decide({ tenantId: tenantAId, requestId: big.id, decision: 'approve', actor: { id: 'usr_founder_test' } });
+    } catch (err) {
+      overdraw = err;
+    }
+    assert(overdraw, 'a withdrawal larger than the balance was approved');
+    assert(/مش كفاية/.test(overdraw.message), `the refusal is not written for him: ${overdraw.message}`);
+
+    const page = await tenantOwner.get('/ship/money');
+    equal(page.status, 200);
+    assert(page.text.includes('الفلوس في الإيد'), 'the money screen does not show what the office holds');
+    assert(page.text.includes('خزنة الفرع'), 'the new cash box is missing from the screen');
+
+    // Put the books back the way the rest of the suite expects them.
+    db.run("DELETE FROM ledger_lines WHERE journal_id IN (SELECT id FROM ledger_journals WHERE tenant_id = ? AND source_type IN ('money.movement','money.transfer','money.withdrawal'))", [tenantAId]);
+    db.run("DELETE FROM ledger_journals WHERE tenant_id = ? AND source_type IN ('money.movement','money.transfer','money.withdrawal')", [tenantAId]);
+    db.run('DELETE FROM money_requests WHERE tenant_id = ?', [tenantAId]);
+    db.run('DELETE FROM ledger_accounts WHERE id = ?', [branch.id]);
+  });
+
   await test('the courier day sheet counts the parcels, and the cash he handed over decides the difference', async () => {
     // The office had nothing to reconcile a courier's day against: the portal
     // showed him his own money and nobody could close the day. The sheet counts

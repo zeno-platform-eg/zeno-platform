@@ -548,6 +548,141 @@ function partialPage(ctx, report) {
  * row longer, and the hand-over is a single button that names the count.
  */
 /**
+ * الإدارة المالية: what the office actually holds, and what it is asked for.
+ *
+ * Balances are the books' own sum, so a figure here is the same figure the trial
+ * balance would give. The three forms are the three things an office does with
+ * money: it takes some in or pays some out, it moves some between its own
+ * accounts, and it is asked to hand some over. A request is not a movement —
+ * nothing leaves until it is approved.
+ */
+function moneyPage(ctx, { accounts = [], requests = [], reasons = {} }) {
+  const locale = ctx.locale;
+  const figure = (label, value) => `<span>${esc(label)} <strong>${esc(value)}</strong></span>`;
+  const kindLabel = (kind) => (kind === 'bank' ? bi(locale, 'بنك', 'Bank') : bi(locale, 'خزنة', 'Cash box'));
+  const total = accounts.reduce((sum, row) => sum + Number(row.balance || 0), 0);
+  const accountOptions = accounts
+    .map((row) => `<option value="${attr(row.id)}">${esc(`${row.name_ar} — ${money(row.balance, 'EGP')}`)}</option>`)
+    .join('');
+  const reasonOptions = Object.entries(reasons)
+    .map(([key, rule]) => `<option value="${attr(key)}">${esc(locale === 'en' ? rule.en : rule.ar)}</option>`)
+    .join('');
+
+  // «إجمالي الرصيد» is the sum of the accounts listed under it, cash and bank
+  // together — never a total that reads as one account's own balance.
+  const balances = accounts.length
+    ? `<p class="day-figures"><span>${esc(bi(locale, 'إجمالي الرصيد', 'Total balance'))} <strong>${esc(money(total, 'EGP'))}</strong></span></p>
+      <p class="muted">${esc(bi(locale, 'مجموع الحسابات اللي تحت، خزنة وبنك مع بعض:', 'The sum of the accounts below, cash boxes and banks together:'))}</p>
+      <p class="day-figures">
+        ${accounts.map((row) => figure(`${row.name_ar} (${kindLabel(row.money_kind)})`, money(row.balance, 'EGP'))).join('')}
+      </p>`
+    : `<p class="muted">${esc(bi(locale, 'مفيش حسابات فلوس لسه.', 'No money accounts yet.'))}</p>`;
+
+  const pending = requests.filter((row) => row.status === 'pending');
+  const queue = pending.length
+    ? pending
+        .map(
+          (row) => `<div class="panel">
+        <div class="panel-head"><h2>${esc(bi(locale, 'طلب سحب', 'Withdrawal request'))}</h2><span class="badge badge-warn">${esc(bi(locale, 'مستني قرار', 'Waiting'))}</span></div>
+        <p class="day-figures">
+          <span>${esc(bi(locale, 'طلبه', 'Asked by'))} <strong>${esc(row.requested_by_name || row.requested_by_email || bi(locale, 'مش معروف', 'unknown'))}</strong></span>
+          <span>${esc(bi(locale, 'وقت الطلب', 'Asked at'))} <strong>${esc(dateTime(row.created_at, locale))}</strong></span>
+          <span>${esc(bi(locale, 'من', 'From'))} <strong>${esc(row.account_name || row.account_id)}</strong></span>
+        </p>
+        <p class="day-figures">
+          <span>${esc(bi(locale, 'المبلغ', 'Amount'))} <strong>${esc(money(row.amount, 'EGP'))}</strong></span>
+          ${row.reason ? `<span>${esc(bi(locale, 'السبب', 'For'))} <strong>${esc(row.reason)}</strong></span>` : ''}
+        </p>
+        <form method="post" action="/ship/money/request/${attr(row.id)}/decide" class="form-grid">
+          ${csrfInput(ctx.csrf)}
+          ${field({ name: 'note', label: bi(locale, 'ملاحظة القرار', 'Decision note'), value: '', locale })}
+          <div class="form-actions span-2">
+            <button class="btn btn-primary" type="submit" name="decision" value="approve">${esc(bi(locale, 'اعتمد السحب', 'Approve'))}</button>
+            <button class="btn btn-ghost" type="submit" name="decision" value="refuse">${esc(bi(locale, 'ارفض', 'Refuse'))}</button>
+          </div>
+        </form>
+      </div>`
+        )
+        .join('')
+    : `<div class="panel"><p class="muted">${esc(bi(locale, 'مفيش طلبات سحب مستنية.', 'No withdrawals waiting.'))}</p></div>`;
+
+  const decided = requests.filter((row) => row.status !== 'pending').slice(0, 8);
+  const history = decided.length
+    ? `<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'قرارات سابقة', 'Decided'))}</h2></div>
+      <p class="day-figures">${decided
+        .map((row) =>
+          figure(
+            `${row.account_name || row.account_id} — ${row.status === 'approved' ? bi(locale, 'اتعمد', 'approved') : bi(locale, 'مرفوض', 'refused')}`,
+            money(row.amount, 'EGP')
+          )
+        )
+        .join('')}</p></div>`
+    : '';
+
+  return `<div class="panel" id="money">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الفلوس في الإيد', 'What the office holds'))}</h2></div>
+    ${balances}
+    <form method="post" action="/ship/money/accounts" class="form-grid">
+      ${csrfInput(ctx.csrf)}
+      ${field({ name: 'name', label: bi(locale, 'خزنة أو حساب جديد', 'A new cash box or account'), value: '', required: true, locale })}
+      ${field({ name: 'kind', label: bi(locale, 'النوع', 'Kind'), type: 'select', value: 'cash', options: [{ value: 'cash', label: bi(locale, 'خزنة', 'Cash box') }, { value: 'bank', label: bi(locale, 'بنك', 'Bank') }], locale })}
+      <div class="form-actions span-2"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'افتح الحساب', 'Open it'))}</button></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'حركة فلوس', 'Money in or out'))}</h2></div>
+    <form method="post" action="/ship/money/move" class="form-grid">
+      ${csrfInput(ctx.csrf)}
+      <label class="field"><span class="field-label">${esc(bi(locale, 'الحساب', 'Account'))}</span>
+        <select class="input" name="account_id">${accountOptions}</select>
+      </label>
+      ${field({ name: 'direction', label: bi(locale, 'الاتجاه', 'Direction'), type: 'select', value: 'in', options: [{ value: 'in', label: bi(locale, 'داخل', 'In') }, { value: 'out', label: bi(locale, 'خارج', 'Out') }], locale })}
+      ${field({ name: 'amount', label: bi(locale, 'المبلغ (ج.م)', 'Amount (EGP)'), type: 'number', value: '', required: true, locale })}
+      <label class="field"><span class="field-label">${esc(bi(locale, 'السبب', 'What for'))}</span>
+        <select class="input" name="reason">${reasonOptions}</select>
+      </label>
+      ${field({ name: 'note', label: bi(locale, 'ملاحظة', 'Note'), value: '', locale })}
+      <div class="form-actions span-2"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'سجّل الحركة', 'Record it'))}</button></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'تحويل بين حسابين', 'Transfer between two accounts'))}</h2></div>
+    <form method="post" action="/ship/money/transfer" class="form-grid">
+      ${csrfInput(ctx.csrf)}
+      <label class="field"><span class="field-label">${esc(bi(locale, 'من', 'From'))}</span>
+        <select class="input" name="from_id">${accountOptions}</select>
+      </label>
+      <label class="field"><span class="field-label">${esc(bi(locale, 'إلى', 'To'))}</span>
+        <select class="input" name="to_id">${accountOptions}</select>
+      </label>
+      ${field({ name: 'amount', label: bi(locale, 'المبلغ (ج.م)', 'Amount (EGP)'), type: 'number', value: '', required: true, locale })}
+      ${field({ name: 'note', label: bi(locale, 'ملاحظة', 'Note'), value: '', locale })}
+      <div class="form-actions span-2"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'حوّل', 'Transfer'))}</button></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'طلب سحب', 'Ask for a withdrawal'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'الطلب مابيطلعش فلوس. الفلوس بتتحرك لما تعتمده.', 'A request does not move money. The money moves when you approve it.'))}</p>
+    <form method="post" action="/ship/money/request" class="form-grid">
+      ${csrfInput(ctx.csrf)}
+      <label class="field"><span class="field-label">${esc(bi(locale, 'الحساب', 'Account'))}</span>
+        <select class="input" name="account_id">${accountOptions}</select>
+      </label>
+      ${field({ name: 'amount', label: bi(locale, 'المبلغ (ج.م)', 'Amount (EGP)'), type: 'number', value: '', required: true, locale })}
+      ${field({ name: 'reason', label: bi(locale, 'السبب', 'Reason'), value: '', locale })}
+      <div class="form-actions span-2"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'اطلب السحب', 'Request it'))}</button></div>
+    </form>
+  </div>
+
+  <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'طلبات مستنية', 'Waiting for you'))}</h2><span class="badge ${pending.length ? 'badge-warn' : 'badge-muted'}">${esc(String(pending.length))}</span></div></div>
+  ${queue}
+  ${history}`;
+}
+
+/**
  * يومية المندوب: one card per courier, because at 360 a seven-column table is a
  * wall.
  *
@@ -974,6 +1109,7 @@ function usersPage(ctx, { staff = [], roles = [] }) {
 }
 
 module.exports = {
+  moneyPage,
   dailyPage,
   invoicesPage,
   usersPage,

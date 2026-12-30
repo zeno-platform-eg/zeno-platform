@@ -155,7 +155,14 @@ const SUPPLEMENT = [
     handed_over INTEGER NOT NULL DEFAULT 0, note TEXT, recorded_by TEXT,
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
     PRIMARY KEY (tenant_id, courier_id, day))`,
-  `CREATE INDEX IF NOT EXISTS idx_courier_days_tenant_day ON courier_days (tenant_id, day)`
+  `CREATE INDEX IF NOT EXISTS idx_courier_days_tenant_day ON courier_days (tenant_id, day)`,
+  // الإدارة المالية: the withdrawals the office is asked for. The accounts and the
+  // journals are in the baseline; this is the queue that leads to a journal.
+  `CREATE TABLE IF NOT EXISTS money_requests (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, account_id TEXT NOT NULL, amount INTEGER NOT NULL,
+    reason TEXT, status TEXT NOT NULL DEFAULT 'pending', requested_by TEXT, decided_by TEXT,
+    decided_at TEXT, decision_note TEXT, journal_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_money_requests_tenant ON money_requests (tenant_id, status)`
 ];
 
 /** Statements from SUPPLEMENT whose table the baseline does not already create. */

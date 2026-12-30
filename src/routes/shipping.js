@@ -330,6 +330,146 @@ router.get('/cod', async (req, res, next) => {
   }
 });
 
+router.get('/money', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    const ctx = await page.ctxFor(req);
+    const money = require('../services/money');
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'الإدارة المالية', 'Money'),
+        active: 'money',
+        subtitle: bi(
+          req.locale,
+          'الخزنة والبنك أرصدة حقيقية من القيود، وحركة داخلة وخارجة، وتحويل بين حسابين، وطلبات سحب مستنية قرارك.',
+          'The drawer and the bank as real balances from the books, money in and out, a transfer between two accounts, and withdrawals waiting for your decision.'
+        ),
+        body: views.moneyPage(ctx, {
+          accounts: money.accounts(req.tenant.id),
+          requests: money.requests(req.tenant.id, { status: 'all' }),
+          reasons: money.REASONS
+        })
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/money/accounts', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    try {
+      const out = require('../services/money').addAccount({
+        tenantId: req.tenant.id,
+        name: req.body.name,
+        kind: req.body.kind,
+        actor: req.user,
+        req
+      });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, `اتفتح ${out.name}.`, `${out.name} was opened.`) });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    return res.redirect(303, '/ship/money');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/money/move', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    try {
+      require('../services/money').move({
+        tenantId: req.tenant.id,
+        accountId: req.body.account_id,
+        direction: req.body.direction,
+        amount: req.body.amount,
+        reason: req.body.reason,
+        note: req.body.note,
+        actor: req.user,
+        req
+      });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'الحركة اتسجلت في القيود.', 'The movement is in the books.') });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    return res.redirect(303, '/ship/money');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/money/transfer', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    try {
+      require('../services/money').transfer({
+        tenantId: req.tenant.id,
+        fromId: req.body.from_id,
+        toId: req.body.to_id,
+        amount: req.body.amount,
+        note: req.body.note,
+        actor: req.user,
+        req
+      });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'التحويل اتسجل.', 'The transfer is recorded.') });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    return res.redirect(303, '/ship/money');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/money/request', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    try {
+      require('../services/money').requestWithdrawal({
+        tenantId: req.tenant.id,
+        accountId: req.body.account_id,
+        amount: req.body.amount,
+        reason: req.body.reason,
+        requestedBy: req.user ? req.user.id : null
+      });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'طلب السحب اتحفظ ومستني قرار.', 'The withdrawal request is saved and waiting.') });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    return res.redirect(303, '/ship/money');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/money/request/:id/decide', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    try {
+      const out = require('../services/money').decide({
+        tenantId: req.tenant.id,
+        requestId: req.params.id,
+        decision: req.body.decision,
+        note: req.body.note,
+        actor: req.user,
+        req
+      });
+      http.setFlash(res, {
+        type: 'ok',
+        message: out.status === 'approved' ? bi(req.locale, 'السحب اتعتمد وطلع من الحساب.', 'Approved, and the money is out.') : bi(req.locale, 'الطلب اترفض، ومفيش حاجة اتغيرت في القيود.', 'Refused, and nothing changed in the books.')
+      });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    return res.redirect(303, '/ship/money');
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/daily', async (req, res, next) => {
   try {
     if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
