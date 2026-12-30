@@ -1521,13 +1521,16 @@ async function main() {
   await test('a tenant with no store keeps his company identity in the panel', async () => {
     // «الحمد» runs shipping only and still carries a seeded store row with the
     // default navy. That row must not paint over the red he set as his identity.
-    const theme = require('../src/routes/theme');
-    const brand = tenantsService.branding(tenantAId);
-    const before = db.get('SELECT color_primary FROM tenant_branding WHERE tenant_id = ?', [tenantAId]);
+    const before = db.get('SELECT color_primary, color_secondary FROM tenant_branding WHERE tenant_id = ?', [tenantAId]);
     const modulesService = require('../src/services/modules');
     const held = modulesService.modulesFor(tenantAId);
+    assert(held.includes('store'), 'the fixture should start with the store module');
     try {
-      for (const module of held) modulesService.setModule(tenantAId, module, 'inactive');
+      // 'suspended' is the status that means "not held": modulesFor only returns
+      // rows whose status is 'active', and the schema allows active, suspended
+      // and cancelled only.
+      for (const module of held) modulesService.setModule(tenantAId, module, 'suspended');
+      equal(modulesService.modulesFor(tenantAId).includes('store'), false, 'the store module was not suspended');
       tenantsService.updateBranding({
         tenantId: tenantAId,
         data: { color_primary: '#B00020', color_secondary: '#111111' },
@@ -1536,10 +1539,15 @@ async function main() {
       const res = await anon.get(`/theme.css?t=${encodeURIComponent(tenantAId)}`);
       equal(res.status, 200);
       assert(res.text.includes('--ui-primary:#b00020'), `a storeless tenant's panel did not take his identity colour: ${res.text}`);
+      assert(res.text.includes('--ui-secondary:#111111'), `a storeless tenant's panel did not take his second colour: ${res.text}`);
       assert(res.text.includes('--tb-primary:#b00020'), 'the company identity colour is missing from the sheet');
     } finally {
       if (before) {
-        db.run('UPDATE tenant_branding SET color_primary = ? WHERE tenant_id = ?', [before.color_primary, tenantAId]);
+        db.run('UPDATE tenant_branding SET color_primary = ?, color_secondary = ? WHERE tenant_id = ?', [
+          before.color_primary,
+          before.color_secondary,
+          tenantAId
+        ]);
       }
       for (const module of held) modulesService.setModule(tenantAId, module, 'active');
     }
