@@ -743,6 +743,17 @@ function moneyPage(ctx, { accounts = [], requests = [], reasons = {} }) {
  */
 function dailyPage(ctx, sheet) {
   const locale = ctx.locale;
+  // The native control is drawn in whatever order the browser gives it, so the
+  // day is stated in words on the button that opens it: the one place a reader
+  // looks before acting, and no second date competing with the field.
+  const [year, month, dayOfMonth] = String(sheet.day || '').split('-');
+  const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const monthIndex = Math.max(0, Number(month) - 1);
+  const dayInWords =
+    locale === 'en'
+      ? `${Number(dayOfMonth)} ${MONTHS_EN[monthIndex] || ''} ${year}`
+      : `${Number(dayOfMonth)} ${MONTHS_AR[monthIndex] || ''} ${year}`;
   const figure = (label, value) => `<span>${esc(label)} <strong>${esc(value)}</strong></span>`;
   const statusMeta = {
     open: { tone: 'badge-muted', ar: 'لسه متسجلش', en: 'Not recorded yet' },
@@ -809,7 +820,7 @@ function dailyPage(ctx, sheet) {
     <div class="panel-head"><h2>${esc(bi(locale, 'اليوم', 'The day'))}</h2></div>
     <form method="get" action="/ship/daily" class="form-grid">
       ${field({ name: 'day', label: bi(locale, 'التاريخ', 'Date'), type: 'date', value: sheet.day, locale })}
-      <div class="form-actions"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'اعرض اليوم', 'Show the day'))}</button></div>
+      <div class="form-actions"><button class="btn btn-secondary" type="submit">${esc(bi(locale, `اعرض يوم ${dayInWords}`, `Show ${dayInWords}`))}</button></div>
     </form>
     ${totals}
   </div>
