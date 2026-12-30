@@ -217,6 +217,7 @@ module.exports = {
   loadMatrix,
   invalidate,
   permissionsForRole,
+  permissionsForMember,
   effectivePermissions,
   isOwner,
   canAction,

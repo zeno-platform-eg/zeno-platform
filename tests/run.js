@@ -972,6 +972,63 @@ async function main() {
     db.run("DELETE FROM users WHERE email_normalized = 'hend@nour.test'");
     db.run("UPDATE plan_features SET limit_value = '1' WHERE plan_id = 'plan_store_starter' AND feature_key = 'users'");
   });
+  await test('the member screen opens, the role saves, and removing a member ends his access', async () => {
+    // Everything the owner does to one person happens on this screen: it has to
+    // open, the role has to be written down, and removal has to actually end the
+    // access. The screen reads the member's own permission set, so a helper the
+    // service needs but the permission layer does not export takes all of it down.
+    db.run("UPDATE plan_features SET limit_value = '5' WHERE plan_id = 'plan_store_starter' AND feature_key = 'users'");
+    const csrf = extractCsrf((await tenantOwner.get('/app/users')).text);
+    const added = await tenantOwner.post('/app/users', {
+      _csrf: csrf,
+      full_name: 'سامح النجار',
+      email: 'sameh@nour.test',
+      role_key: 'cashier'
+    });
+    equal(added.status, 303);
+    const member = db.get("SELECT m.* FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE u.email_normalized = 'sameh@nour.test'");
+    assert(member, 'the member was not created');
+
+    const page = await tenantOwner.get(`/app/users/${member.id}`);
+    equal(page.status, 200, 'the member screen did not open');
+    assert(page.text.includes(`/app/users/${member.id}/role`), 'the member screen has no role form');
+    assert(page.text.includes(`/app/users/${member.id}/remove`), 'the member screen has no remove form');
+
+    const changed = await tenantOwner.post(`/app/users/${member.id}/role`, {
+      _csrf: extractCsrf(page.text),
+      role_key: 'store_catalog_editor'
+    });
+    equal(changed.status, 303);
+    equal(
+      db.get('SELECT role_key FROM tenant_members WHERE id = ?', [member.id]).role_key,
+      'store_catalog_editor',
+      'the role did not save'
+    );
+
+    const again = await tenantOwner.get(`/app/users/${member.id}`);
+    const removed = await tenantOwner.post(`/app/users/${member.id}/remove`, { _csrf: extractCsrf(again.text) });
+    equal(removed.status, 303);
+    assert(!db.get('SELECT id FROM tenant_members WHERE id = ?', [member.id]), 'the member is still in the account');
+    const team = await tenantOwner.get('/app/users');
+    assert(!team.text.includes('sameh@nour.test'), 'the removed member is still listed');
+
+    // And he cannot get back in with the password he had.
+    const him = client();
+    const loginPage = await him.get('/app/login');
+    const tried = await him.post('/app/login', {
+      _csrf: extractCsrf(loginPage.text),
+      email: 'sameh@nour.test',
+      password: 'SunrisePass778'
+    });
+    // A removed member is not a member: the sign-in is refused, not redirected in.
+    assert(
+      tried.status === 401 || String(tried.location || '').startsWith('/app/login'),
+      `a removed member still got in: ${tried.status} ${tried.location}`
+    );
+
+    db.run("DELETE FROM users WHERE email_normalized = 'sameh@nour.test'");
+    db.run("UPDATE plan_features SET limit_value = '1' WHERE plan_id = 'plan_store_starter' AND feature_key = 'users'");
+  });
   await test('the platform staff role cannot manage platform settings', async () => {
     const staffId = 'usr_support_test';
     const hash = await security.hashPassword('SupportPass123');
