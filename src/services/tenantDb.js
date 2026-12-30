@@ -434,6 +434,78 @@ async function copyTenantData({ tenantId, client }) {
 }
 
 /**
+ * The credential the app will actually use, tested with a real connection.
+ *
+ * verify() proves the project answers the REST key, and the copy proves the
+ * Postgres login worked at the moment of the move. Neither proves the login
+ * still works when the switch is thrown, and a role whose password drifts
+ * afterwards leaves a row that says `attached` and a desk that answers 500.
+ * So the switch waits for one real round-trip through the stored connection.
+ */
+async function checkConnection({ tenantId }) {
+  const found = row(tenantId);
+  const connectionString = found ? decrypt(found.conn_cipher) : null;
+  if (!connectionString) return { ok: false, reason: 'مفيش سلسلة اتصال محفوظة' };
+  let client = null;
+  try {
+    client = pgClient(withTimeout(connectionString));
+    await client.connect();
+    const res = await client.query('SELECT 1 AS ok');
+    return { ok: !!(res && res.rows && res.rows.length) };
+  } catch (err) {
+    return { ok: false, reason: err.message };
+  } finally {
+    if (client && client.end) {
+      try {
+        await client.end();
+      } catch (_) {
+        /* already gone */
+      }
+    }
+  }
+}
+
+/**
+ * A connection that fails at request time is a fact about the tenant, not only
+ * a line in the log. It is written on the row, where Control shows it, and
+ * throttled so a desk full of failing pages writes one sentence, not a
+ * thousand. The status is left alone on purpose: `attached` is where he lives,
+ * and a status that flipped to something else would let attach() run its copy
+ * over a live tenant again.
+ */
+function noteConnectionFailure({ tenantId, reason }) {
+  try {
+    const found = db.get('SELECT last_error, last_checked_at FROM tenant_databases WHERE tenant_id = ?', [tenantId]);
+    if (!found) return;
+    const now = Date.now();
+    const last = found.last_checked_at ? Date.parse(found.last_checked_at) : 0;
+    if (found.last_error === reason && now - last < 60000) return;
+    const iso = new Date(now).toISOString();
+    db.run('UPDATE tenant_databases SET last_error = ?, last_checked_at = ?, updated_at = ? WHERE tenant_id = ?', [
+      reason,
+      iso,
+      iso,
+      tenantId
+    ]);
+  } catch (err) {
+    console.error('tenant connection note failed', err.message);
+  }
+}
+
+/** A connection that works again clears the connection error it left behind. */
+function noteConnectionOk({ tenantId }) {
+  try {
+    const found = db.get('SELECT last_error FROM tenant_databases WHERE tenant_id = ?', [tenantId]);
+    if (!found || !found.last_error) return;
+    if (!/postgres connection failed|password authentication/.test(String(found.last_error))) return;
+    const iso = new Date().toISOString();
+    db.run('UPDATE tenant_databases SET last_error = NULL, last_checked_at = ?, updated_at = ? WHERE tenant_id = ?', [iso, iso, tenantId]);
+  } catch (err) {
+    console.error('tenant connection clear failed', err.message);
+  }
+}
+
+/**
  * The one button: verify, create the schema, copy the rows, count them, switch.
  *
  * Every step is safe to run twice, and the switch is the last thing that
@@ -491,6 +563,34 @@ async function attach({ tenantId, actor = null, req = null, clientFactory = null
       return { ok: false, failed: 'copy', reason, report: copied.report, steps };
     }
     steps.push({ step: 'copy', ok: true, detail: `${copied.report.copied}/${copied.report.total}` });
+
+    // 3b. The credential works right now, not just at copy time. Skipped only
+    // when a caller injects its own client: that caller is asserting the copy,
+    // not the login, and a fake client cannot answer a login for us.
+    if (!clientFactory) {
+      const live = await checkConnection({ tenantId });
+      if (!live.ok) {
+        const reason = `الاتصال بقاعدة المشروع فشل بعد النقل: ${live.reason}`;
+        const iso = new Date().toISOString();
+        db.run('UPDATE tenant_databases SET last_error = ?, last_checked_at = ?, copy_report = ?, updated_at = ? WHERE tenant_id = ?', [
+          reason,
+          iso,
+          JSON.stringify(copied.report),
+          iso,
+          tenantId
+        ]);
+        audit.log(req, {
+          action: 'tenant.db.connection_failed',
+          entityType: 'tenant_database',
+          entityId: tenantId,
+          tenantId,
+          outcome: 'failed',
+          meta: { reason }
+        });
+        return { ok: false, failed: 'connection', reason, report: copied.report, steps };
+      }
+      steps.push({ step: 'connection', ok: true, detail: 'SELECT 1' });
+    }
 
     // 4. The switch, and only now.
     const now = new Date().toISOString();
@@ -1196,6 +1296,9 @@ module.exports = {
   provision,
   attach,
   testConnection,
+  checkConnection,
+  noteConnectionFailure,
+  noteConnectionOk,
   copyTenantData,
   parseUrl,
   encrypt,

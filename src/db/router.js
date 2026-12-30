@@ -100,7 +100,19 @@ function bridgeFor(tenantId) {
   // A project on this machine (development, or the test suite's second
   // database) has no certificate to check; everything else is TLS.
   const local = /@(127\.0\.0\.1|localhost)[:/]/.test(connectionString);
-  const bridge = new PgBridge({ connectionString, ssl: !local });
+  let bridge = null;
+  try {
+    bridge = new PgBridge({ connectionString, ssl: !local });
+  } catch (err) {
+    // A project that stops answering must leave a mark where Control reads it,
+    // not only in the log. Required lazily: tenantDb loads this module.
+    try {
+      require('../services/tenantDb').noteConnectionFailure({ tenantId, reason: `postgres connection failed: ${err.message}` });
+    } catch (_) {
+      /* the note must never hide the real error */
+    }
+    throw err;
+  }
   bridges.set(tenantId, bridge);
   return bridge;
 }
