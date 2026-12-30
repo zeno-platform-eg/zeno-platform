@@ -13,16 +13,50 @@ const sessions = require('../core/sessions');
 const settings = require('../services/settings');
 const errorView = require('../views/error');
 
+/**
+ * One answer per request.
+ *
+ * The page guards and the view context both ask who is signed in, and every
+ * screen asks for the brand. Each of those answers is an /api/v1 call over
+ * loopback, and each call resolves the session and reads the brand again from
+ * the database: five queries for the identity and eight for the brand, on a
+ * data layer where a query holds the process until it returns. Asking twice for
+ * the same answer cost every screen a second identity resolution.
+ *
+ * So the first ask in a request is remembered for the rest of that request and
+ * the promise itself is kept, which also collapses two asks that are in flight
+ * at the same time. The memory dies with the request: nothing is cached across
+ * requests, so a sign-out, a different browser or a changed plan is seen on the
+ * next request exactly as before.
+ */
+const answers = new WeakMap();
+
+function remembered(req, key, ask) {
+  let perRequest = answers.get(req);
+  if (!perRequest) {
+    perRequest = new Map();
+    answers.set(req, perRequest);
+  }
+  if (perRequest.has(key)) return perRequest.get(key);
+  const answer = ask();
+  perRequest.set(key, answer);
+  return answer;
+}
+
 /** Brand tokens for page chrome (public endpoint, cached per request). */
-async function brand(req) {
-  const res = await api.get(req, '/api/v1/public/brand');
-  return res.status === 200 ? res.body.brand : settings.brand();
+function brand(req) {
+  return remembered(req, 'brand', async () => {
+    const res = await api.get(req, '/api/v1/public/brand');
+    return res.status === 200 ? res.body.brand : settings.brand();
+  });
 }
 
 /** Current session identity, or null. */
-async function me(req) {
-  const res = await api.get(req, '/api/v1/auth/me');
-  return res.status === 200 ? res.body : null;
+function me(req) {
+  return remembered(req, 'me', async () => {
+    const res = await api.get(req, '/api/v1/auth/me');
+    return res.status === 200 ? res.body : null;
+  });
 }
 
 function can(meBody, permission) {
