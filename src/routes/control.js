@@ -626,8 +626,78 @@ router.get('/tenants/:id', async (req, res, next) => {
         notices: noticesRes.status === 200 ? noticesRes.body.data : [],
         purge: purgeRes.status === 200 ? purgeRes.body : null,
         database: dbState.status === 200 ? dbState.body : null,
-        modules: require('../services/modules').listFor(req.params.id) })
+        modules: require('../services/modules').listFor(req.params.id),
+        planChoices: planChoicesFor(req.params.id) })
     );
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * The other plans this tenant could move to, and what moving to each one does.
+ *
+ * An upgrade lands now and the price changes with it; a downgrade waits for the
+ * end of the period, so nothing he paid for disappears the moment he presses.
+ * The screen says which of the two it is before he presses anything.
+ */
+function planChoicesFor(tenantId) {
+  const subscriptions = require('../services/subscriptions');
+  const sub = subscriptions.currentForTenant(tenantId);
+  if (!sub) return { current: null, choices: [] };
+  const plans = require('../services/plans');
+  const current = plans.getById ? plans.getById(sub.plan_id) : null;
+  const family = require('../services/accessLinks').family(current && current.system);
+  const sameFamily = plans.list().filter((plan) => require('../services/accessLinks').family(plan.system) === family);
+  const currentModules = subscriptions.modulesForPlan(current);
+  const effectiveAt = sub.current_period_end || sub.trial_ends_at || null;
+  const choices = sameFamily
+    .filter((plan) => plan.id !== sub.plan_id)
+    .map((plan) => {
+      const nextModules = subscriptions.modulesForPlan(plan);
+      const isUpgrade = nextModules.some((m) => !currentModules.includes(m)) || Number(plan.price_monthly) >= Number(current.price_monthly);
+      return {
+        code: plan.code,
+        nameAr: plan.name_ar,
+        nameEn: plan.name_en,
+        price: Number(plan.price_monthly),
+        currency: plan.currency,
+        isUpgrade,
+        effectiveAt: isUpgrade ? null : effectiveAt
+      };
+    });
+  return { current: current ? { code: current.code, nameAr: current.name_ar, nameEn: current.name_en } : null, choices };
+}
+
+router.post('/tenants/:id/plan', async (req, res, next) => {
+  try {
+    if (!require('../core/rbac').can(req, 'control.tenants.manage')) {
+      return res.status(403).type('text').send(bi(req.locale, 'مش مسموح', 'Not allowed'));
+    }
+    const subscriptions = require('../services/subscriptions');
+    let flash;
+    try {
+      const out = subscriptions.changePlan({
+        tenantId: req.params.id,
+        planCode: String((req.body && req.body.plan_code) || ''),
+        actorId: req.user && req.user.id
+      });
+      flash = {
+        type: 'ok',
+        message:
+          out.applied === 'now'
+            ? bi(req.locale, `الباقة اتغيرت دلوقتي: ${out.plan}.`, `The plan changed now: ${out.plan}.`)
+            : bi(
+                req.locale,
+                `الباقة هتتغير آخر الفترة الحالية (${String(out.effectiveAt || '').slice(0, 10)}).`,
+                `The plan changes at the end of the current period (${String(out.effectiveAt || '').slice(0, 10)}).`
+              )
+      };
+    } catch (err) {
+      flash = { type: 'error', message: err.message };
+    }
+    http.setFlash(res, flash);
+    return res.redirect(303, `/control/tenants/${req.params.id}#plan`);
   } catch (err) {
     next(err);
   }

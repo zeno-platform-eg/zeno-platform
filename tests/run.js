@@ -1013,6 +1013,47 @@ async function main() {
     const audit = db.get("SELECT * FROM audit_logs WHERE action = 'access.denied' AND entity_id = 'app.users.manage'");
     assert(audit, 'denied access was not audited');
   });
+  await test('the Founder changes a client plan from the tenant page, and the screen says what it costs', async () => {
+    // Until now a plan could only move by touching the database. The tenant page
+    // carries «غيّر الباقة»: an upgrade lands now with its price and its modules,
+    // a downgrade waits for the end of the period already paid for.
+    const subscriptions = require('../src/services/subscriptions');
+    const page = await founder.get(`/control/tenants/${tenantAId}`);
+    equal(page.status, 200);
+    assert(page.text.includes(`/control/tenants/${tenantAId}/plan`), 'the tenant page has no plan form');
+    assert(page.text.includes('يتغيّر دلوقتي'), 'the screen does not say what an upgrade does');
+    const csrf = extractCsrf(page.text);
+
+    const before = subscriptions.currentForTenant(tenantAId);
+    const upgraded = await founder.post(`/control/tenants/${tenantAId}/plan`, { _csrf: csrf, plan_code: 'store_professional' });
+    equal(upgraded.status, 303);
+    const after = subscriptions.currentForTenant(tenantAId);
+    assert(after.plan_id !== before.plan_id, 'the plan did not change');
+    equal(db.get('SELECT code FROM plans WHERE id = ?', [after.plan_id]).code, 'store_professional');
+    equal(Number(after.price_amount), Number(db.get("SELECT price_monthly FROM plans WHERE code = 'store_professional'").price_monthly), 'the price did not follow the plan');
+    assert(
+      db.get("SELECT 1 AS x FROM subscription_events WHERE event = 'subscription.upgraded' AND tenant_id = ?", [tenantAId]),
+      'the change was not written down'
+    );
+
+    // Back down: scheduled, not applied, so the period he paid for is not lost.
+    const back = await founder.post(`/control/tenants/${tenantAId}/plan`, { _csrf: csrf, plan_code: 'store_starter' });
+    equal(back.status, 303);
+    const scheduled = subscriptions.currentForTenant(tenantAId);
+    equal(db.get('SELECT code FROM plans WHERE id = ?', [scheduled.plan_id]).code, 'store_professional', 'the downgrade took effect immediately');
+    assert(scheduled.pending_plan_id, 'the downgrade was not scheduled');
+    assert(scheduled.pending_effective_at, 'the downgrade has no date');
+
+    // Put the fixture back where the rest of the suite expects it.
+    db.run('UPDATE subscriptions SET plan_id = ?, price_amount = ?, pending_plan_id = NULL, pending_effective_at = NULL WHERE tenant_id = ?', [
+      before.plan_id,
+      Number(before.price_amount),
+      tenantAId
+    ]);
+    db.run("DELETE FROM subscription_events WHERE event IN ('subscription.upgraded', 'subscription.downgrade_scheduled') AND tenant_id = ?", [tenantAId]);
+    require('../src/core/rbac').invalidate();
+  });
+
   await test('a member switched back on counts against the plan, like one added', async () => {
     // The add-user screen refuses the member the plan does not cover. Switching
     // a disabled member on raises the same count, so it answers the same way.

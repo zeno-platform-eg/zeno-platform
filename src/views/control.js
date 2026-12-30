@@ -778,7 +778,7 @@ function eventLabel(locale, key) {
   }[key] || bi(locale, 'تحديث على الاشتراك', 'Subscription update'));
 }
 
-function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], access = null, notices = [], purge = null }) {
+function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], access = null, notices = [], purge = null, planChoices = null }) {
   const locale = ctx.locale;
   const { tenant, owner, branding, subscription, events, members, notifications, audit, entitlements, registration } = detail;
   /**
@@ -892,6 +892,51 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
       </div>
     </form>
   </div>`;
+
+  // «غيّر الباقة»: the move between plans of the same family, from here, without
+  // the database. Each option says what pressing it does — an upgrade lands now
+  // and the price moves with it, a downgrade waits for the end of the period.
+  const plansNow = planChoices || { current: null, choices: [] };
+  const planPanel = plansNow.choices.length
+    ? `<div class="panel" id="plan">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الباقة', 'Plan'))}</h2>
+      <span class="muted">${esc(
+        bi(
+          locale,
+          `الحالية: ${plansNow.current ? plansNow.current.nameAr : '—'}`,
+          `Current: ${plansNow.current ? plansNow.current.nameEn : '—'}`
+        )
+      )}</span></div>
+    <p class="muted">${esc(
+      bi(
+        locale,
+        'الترقية بتتنفذ على طول والسعر بيتغير معاها. التخفيض بيستنى آخر الفترة اللي دافعها، واللي دفع مش بيضيع.',
+        'An upgrade lands now and the price changes with it. A downgrade waits for the end of the period he paid for, so nothing he paid for is lost.'
+      )
+    )}</p>
+    <form method="post" action="/control/tenants/${attr(detail.tenant.id)}/plan" class="form-grid">
+      <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+      <label class="field span-2"><span class="field-label">${esc(bi(locale, 'الباقة الجديدة', 'The new plan'))}</span>
+        <select class="input" name="plan_code">
+          ${plansNow.choices
+            .map(
+              (plan) => `<option value="${attr(plan.code)}">${esc(
+                `${locale === 'en' ? plan.nameEn : plan.nameAr} — ${money(plan.price, plan.currency)}/${bi(locale, 'شهر', 'mo')} — ${
+                  plan.isUpgrade
+                    ? bi(locale, 'يتغيّر دلوقتي', 'changes now')
+                    : bi(locale, `يتغيّر آخر الفترة (${String(plan.effectiveAt || '').slice(0, 10)})`, `changes at the end of the period (${String(plan.effectiveAt || '').slice(0, 10)})`)
+                }`
+              )}</option>`
+            )
+            .join('')}
+        </select>
+      </label>
+      <div class="form-actions span-2">
+        <button class="btn btn-primary" type="submit">${esc(bi(locale, 'غيّر الباقة', 'Change the plan'))}</button>
+      </div>
+    </form>
+  </div>`
+    : '';
 
   // The term and the money, after approval. He changes a number here; he does
   // not re-approve the client to do it.
@@ -1246,7 +1291,7 @@ function tenantDetail(ctx, { detail, setupLink, database = null, modules = [], a
         ? `<div class="detail"><span>${esc(bi(locale, 'كلمة المرور', 'Password'))}</span><strong class="mono" dir="ltr">${esc(access.password)}</strong> <button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(access.password)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button><br><span class="muted">${esc(bi(locale, 'تظهر مرة واحدة هنا. انسخها وسلّمها للعميل.', 'Shown once, here. Copy it and hand it to the customer.'))}</span></div>`
         : ''}
     </div>
-  </div>` : ''}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${noticesPanel}${lockPanel}${extendPanel}${termPanel}${dbCard}
+  </div>` : ''}<div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'بيانات الحساب', 'Account metadata'))}</h2></div>${identity}</div>${noticesPanel}${lockPanel}${extendPanel}${planPanel}${termPanel}${dbCard}
   <div class="two-col">
     <div>
       <div class="panel"><div class="panel-head"><h2>${esc(bi(locale, 'المستخدمون', 'Users'))}</h2></div>${membersTable}</div>
