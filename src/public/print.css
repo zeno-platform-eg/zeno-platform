@@ -58,3 +58,87 @@ body.receipt .print-foot { text-align: center; }
 
 /* The client door and the system request are two doors: the front door leads
    with the system request, and a client account is a person. */
+
+/* ── البوليصة ──────────────────────────────────────────────────────────────
+   The shipping company's own paper. A courier at a door reads four things: who
+   it is for, where, how much cash, and who signs. Those four are big; every
+   other block is only as tall as its own content, so the sheet never turns into
+   empty boxes with the words poured into a corner.
+
+   The receiver is the biggest block because it is the one read at a door, and
+   the barcode is 48 mm wide so a scanner at the door reads it the first time. */
+.wb { border: 2px solid #0d1b2a; padding: 7mm; color: #0d1b2a; background: #fff; }
+.wb-label { display: block; font-size: 9px; letter-spacing: 0.02em; color: #5b7089; }
+.wb-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; padding-bottom: 3mm; border-bottom: 2px solid #0d1b2a; }
+.wb-brand { display: flex; align-items: center; gap: 3mm; }
+.wb-logo { height: 14mm; width: auto; object-fit: contain; }
+.wb-company { font-size: 16px; font-weight: 800; }
+.wb-small { font-size: 10.5px; color: #46586d; }
+.wb-code { text-align: end; }
+.wb-title { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #46586d; }
+.wb-number { font-size: 19px; font-weight: 800; direction: ltr; letter-spacing: 0.04em; }
+.wb-barcode { margin-top: 1mm; }
+.wb-barcode svg { display: block; width: 48mm; height: auto; margin-inline-start: auto; }
+
+.wb-block { border: 1px solid #c7d2e0; border-radius: 3px; padding: 2.5mm 3.5mm; margin-top: 4mm; }
+.wb-name { display: block; font-size: 19px; font-weight: 800; line-height: 1.25; margin-top: 0.5mm; }
+.wb-phone { font-size: 16px; font-weight: 800; letter-spacing: 0.03em; margin-top: 0.5mm; }
+.wb-area { font-size: 13.5px; font-weight: 700; margin-top: 0.8mm; }
+.wb-address { font-size: 12.5px; line-height: 1.45; margin-top: 0.5mm; }
+
+/* The receiver: the block the courier reads at the door. */
+.wb-receiver { border: 2px solid #0d1b2a; padding: 4mm; }
+.wb-receiver .wb-name { font-size: 24px; }
+.wb-receiver .wb-phone { font-size: 21px; }
+.wb-receiver .wb-area { font-size: 16px; }
+.wb-receiver .wb-address { font-size: 14.5px; }
+
+/* The cash: a band, not a box. */
+.wb-cod { display: flex; align-items: center; justify-content: space-between; gap: 4mm; border: 3px solid #0d1b2a; padding: 2mm 4mm; }
+.wb-cod strong { font-size: 34px; font-weight: 800; line-height: 1.05; }
+
+.wb-sender { font-size: 12.5px; }
+.wb-sender strong { font-size: 13.5px; }
+.wb-inline { margin-inline-start: 3mm; color: #46586d; font-size: 12px; }
+
+/* Small facts in one short row, each as tall as its own two lines. */
+.wb-facts { display: flex; flex-wrap: wrap; gap: 3mm 8mm; margin-top: 4mm; }
+.wb-fact strong { display: block; font-size: 13px; margin-top: 0.4mm; }
+
+.wb-line { margin-top: 4mm; font-size: 12.5px; }
+.wb-line div { margin-top: 1mm; }
+.wb-sign { display: flex; gap: 10mm; margin-top: 7mm; }
+.wb-sign > div { flex: 1; }
+.wb-sign i { display: block; height: 12mm; border-bottom: 1.5px solid #0d1b2a; }
+.wb-foot { display: flex; justify-content: space-between; gap: 4mm; margin-top: 5mm; padding-top: 2.5mm; border-top: 1px solid #c7d2e0; font-size: 10px; color: #46586d; }
+
+/* A run: one waybill per sheet, with the desk's own count on the action bar. */
+.wb-page { page-break-after: always; break-after: page; }
+.wb-page:last-of-type { page-break-after: auto; break-after: auto; }
+.print-count { font-size: 12px; color: #46586d; margin-inline-end: auto; }
+.print-actions { justify-content: flex-start; gap: 12px; }
+
+/* The thermal label: 100 × 150 mm. Only the receiver grows here — on a label
+   there is no room to be generous, so the address absorbs the slack. */
+body.label { width: 100mm; margin: 0 auto; background: #fff; }
+body.label .print-sheet { padding: 0; }
+/* The sheet is as tall as its own content: a fixed height with a growing
+   receiver pushed the signature line outside the border on a real parcel. */
+.wb-label-sheet { border: 2px solid #0d1b2a; padding: 3.5mm; display: flex; flex-direction: column; }
+.wb-label-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #0d1b2a; padding-bottom: 1.5mm; }
+.wb-label-head .wb-company { font-size: 13px; }
+.wb-label-head .wb-number { font-size: 14px; }
+.wb-barcode-label { margin-top: 2mm; }
+/* Height first, width follows: stretching a Code 128 to a fixed width changes
+   its bar widths, and a barcode that scans in the office stops scanning at the
+   door. 20 mm tall gives ~46 mm of bars, which is a scanner's first read. */
+.wb-barcode-label svg { height: 22mm; width: auto; max-width: 92mm; margin: 0 auto; }
+.wb-label-sheet .wb-receiver { margin-top: 2.5mm; padding: 3mm; }
+.wb-label-sheet .wb-receiver .wb-name { font-size: 20px; }
+.wb-label-sheet .wb-receiver .wb-phone { font-size: 18px; }
+.wb-label-sheet .wb-cod { margin-top: 2.5mm; padding: 1.5mm 3mm; }
+.wb-label-sheet .wb-cod strong { font-size: 30px; }
+.wb-label-foot { display: flex; justify-content: space-between; gap: 2mm; font-size: 10.5px; font-weight: 700; margin-top: 2.5mm; padding-top: 1.5mm; border-top: 1px solid #c7d2e0; }
+.wb-label-sign { margin-top: 4mm; }
+.wb-label-sign i { display: block; height: 10mm; border-bottom: 1.5px solid #0d1b2a; }
+@page label { size: 100mm 150mm; margin: 2mm; }

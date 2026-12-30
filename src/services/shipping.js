@@ -280,6 +280,49 @@ function createShipment({ tenantId, orderId, data, req }) {
 }
 
 /**
+ * Everything one waybill prints.
+ *
+ * One record per parcel, assembled from the shipment, its order, its line and
+ * the merchant it belongs to. The view never goes looking: what is not here is
+ * not on the paper, and prints as an em dash instead of a guess.
+ */
+function waybillDoc(tenantId, shipmentId) {
+  const shipment = db.get('SELECT * FROM shipments WHERE id = ? AND tenant_id = ?', [shipmentId, tenantId]);
+  if (!shipment) return null;
+  const order = orderById(tenantId, shipment.order_id);
+  const merchant = shipment.merchant_id
+    ? db.get('SELECT * FROM ship_merchants WHERE id = ? AND tenant_id = ?', [shipment.merchant_id, tenantId])
+    : null;
+  const tariff = require('./shipLifecycle').tariffOf(shipment);
+  return {
+    shipment,
+    order,
+    items: order ? order.items : [],
+    merchant,
+    zone: (tariff && tariff.zone) || (order && order.city) || null
+  };
+}
+
+/**
+ * A whole run at once: the parcels a clerk picked, or every parcel currently
+ * with one courier. An office prints a run, not a parcel at a time.
+ */
+function waybillDocs(tenantId, { ids = [], courierId = null, limit = 100 } = {}) {
+  const cap = Math.min(200, Math.max(1, Number(limit) || 100));
+  if (Array.isArray(ids) && ids.filter(Boolean).length) {
+    return ids.filter(Boolean).slice(0, cap).map((id) => waybillDoc(tenantId, id)).filter(Boolean);
+  }
+  if (courierId) {
+    const rows = db.all(
+      "SELECT id FROM shipments WHERE tenant_id = ? AND courier_id = ? AND status IN ('pending', 'out_for_delivery') ORDER BY created_at LIMIT ?",
+      [tenantId, courierId, cap]
+    );
+    return rows.map((row) => waybillDoc(tenantId, row.id)).filter(Boolean);
+  }
+  return [];
+}
+
+/**
  * Moves a shipment. Delivered and refused are not shipment-only states: they
  * move the order through its own lifecycle, so the order screen and the
  * shipment screen can never tell two different stories.
@@ -961,5 +1004,7 @@ module.exports = {
   listShipments,
   orderShipments,
   createShipment,
+  waybillDoc,
+  waybillDocs,
   setShipmentStatus
 };

@@ -115,6 +115,7 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
 
   const shipmentRows = table({
     columns: [
+      { label: '' },
       { label: bi(locale, 'الطلب', 'Order') },
       { label: bi(locale, 'العميل', 'Customer') },
       { label: bi(locale, 'شركة الشحن', 'Carrier') },
@@ -125,6 +126,9 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
       { label: '', align: 'end' }
     ],
     rows: shipments.map((row) => [
+      // The box belongs to the print form outside the table: a form inside a
+      // table row would swallow the row's own buttons.
+      `<input type="checkbox" name="ids" value="${attr(row.id)}" form="print-picked" aria-label="${attr(bi(locale, 'اختار للطبع', 'Select to print'))}">`,
       `<a href="/app/store/orders/${attr(row.order_id)}">${esc(row.order_number)}</a>`,
       `<strong>${esc(row.customer_name)}</strong>${row.phone ? `<div class="muted mono" dir="ltr">${esc(row.phone)}</div>` : ''}`,
       esc(row.carrier_name || (row.merchant_name ? row.merchant_name : '—')),
@@ -135,6 +139,7 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
       `<span class="pos-hold-actions">
         <a class="btn btn-secondary btn-sm" href="/app/store/orders/${attr(row.order_id)}">${esc(bi(locale, 'افتح الطلب', 'Open order'))}</a>
         <a class="btn btn-ghost btn-sm" href="/ship/waybills/${attr(row.id)}">${esc(bi(locale, 'البوليصة', 'Waybill'))}</a>
+        <a class="btn btn-ghost btn-sm" href="/ship/waybills/${attr(row.id)}?size=label">${esc(bi(locale, 'ليبل', 'Label'))}</a>
         ${row.carrier_code ? `<form method="post" action="/ship/shipments/${attr(row.id)}/sync" class="inline-form"><input type="hidden" name="_csrf" value="${attr(ctx.csrf)}"><button class="btn btn-ghost btn-sm" type="submit">${esc(bi(locale, 'حدّث الحالة', 'Sync status'))}</button></form>` : ''}
         ${row.label_url ? `<a class="btn btn-secondary btn-sm" href="${attr(row.label_url)}" target="_blank" rel="noopener">${esc(bi(locale, 'بوليصة الشركة', "Carrier's label"))}</a>` : (row.carrier_code && row.tracking_number && canConnect ? `<form method="post" action="/ship/shipments/${attr(row.id)}/label" class="inline-form"><input type="hidden" name="_csrf" value="${attr(ctx.csrf)}"><button class="btn btn-ghost btn-sm" type="submit">${esc(bi(locale, 'نزّل بوليصة الشركة', "Get the carrier's label"))}</button></form>` : '')}
       </span>`
@@ -145,6 +150,8 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
   const shipmentsPanel = `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'الشحنات', 'Shipments'))}</h2>
       <a class="btn btn-primary btn-sm" href="/ship/intake">${esc(bi(locale, '+ شحنة جديدة', '+ New shipment'))}</a>
+      <form id="print-picked" method="get" action="/ship/waybills" class="inline-form"></form>
+      <button class="btn btn-secondary btn-sm" type="submit" form="print-picked">${esc(bi(locale, 'اطبع المختار', 'Print selected'))}</button>
       <a class="btn btn-secondary btn-sm" href="/ship/settlements">${esc(bi(locale, 'التسويات والتحصيل', 'Settlements and COD'))}</a>
       <span class="muted">${esc(bi(locale, 'حالة الشحنة هي نفس حالة الطلب: التسليم بيسلّم الطلب، والرفض بيلغيه ويرجّع المخزون.', 'A shipment carries the order status: delivering it delivers the order, refusing it cancels the order and restores stock.'))}</span></div>
     ${shipmentRows}

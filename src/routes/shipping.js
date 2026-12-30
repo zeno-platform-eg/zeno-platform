@@ -1144,11 +1144,48 @@ router.get('/settlements/:id/export', async (req, res, next) => {
   }
 });
 
+// ── البوليصة: the paper the courier takes away ─────────────────────────────
+function canPrintWaybill(req) {
+  // The desk prints its own paper; a merchant prints the parcel on his order.
+  return rbac.can(req, 'app.shipping.carriers') || rbac.can(req, 'app.shipping.create') || rbac.can(req, 'app.store.orders');
+}
+
+function waybillSize(raw) {
+  return String(raw || '') === 'label' ? 'label' : 'a4';
+}
+
+router.get('/waybills', async (req, res, next) => {
+  try {
+    if (!canPrintWaybill(req)) return denied(res);
+    const raw = req.query.ids;
+    const ids = (Array.isArray(raw) ? raw : String(raw || '').split(',')).map((value) => String(value || '').trim()).filter(Boolean);
+    const courierId = String(req.query.courier || '').trim() || null;
+    const docs = shipping.waybillDocs(req.tenant.id, { ids, courierId });
+    if (!docs.length) {
+      http.setFlash(res, { type: 'error', message: bi(req.locale, 'اختار شحنة واحدة على الأقل، أو مندوب عنده شحنات.', 'Pick at least one parcel, or a courier who is carrying some.') });
+      return res.redirect(303, '/ship');
+    }
+    const branding = require('../services/tenants').branding(req.tenant.id);
+    return res.type('html').send(
+      printViews.waybill({
+        locale: req.locale,
+        tenantId: req.tenant.id,
+        branding,
+        docs,
+        size: waybillSize(req.query.size),
+        title: bi(req.locale, `${docs.length} بوليصات`, `${docs.length} waybills`)
+      })
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/waybills/:id', async (req, res, next) => {
   try {
-    if (!rbac.can(req, 'app.store.orders')) return denied(res);
-    const shipment = shipping.shipmentById(req.tenant.id, req.params.id);
-    if (!shipment) {
+    if (!canPrintWaybill(req)) return denied(res);
+    const doc = shipping.waybillDoc(req.tenant.id, req.params.id);
+    if (!doc) {
       return errorView.send(res, 404, {
         titleAr: 'الشحنة مش موجودة',
         titleEn: 'Shipment not found',
@@ -1156,9 +1193,16 @@ router.get('/waybills/:id', async (req, res, next) => {
         messageEn: 'That shipment does not exist.'
       });
     }
-    const order = shipping.orderById(req.tenant.id, shipment.order_id);
-    const store = require('../services/store').ensureStore(req.tenant.id);
-    return res.type('html').send(printViews.waybill({ locale: req.locale, store, branding: require('../services/tenants').branding(req.tenant.id), tenantId: req.tenant.id, order, shipment }));
+    return res.type('html').send(
+      printViews.waybill({
+        locale: req.locale,
+        tenantId: req.tenant.id,
+        branding: require('../services/tenants').branding(req.tenant.id),
+        docs: [doc],
+        size: waybillSize(req.query.size),
+        title: doc.shipment.tracking_number || 'waybill'
+      })
+    );
   } catch (err) {
     return next(err);
   }

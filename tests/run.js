@@ -4378,6 +4378,67 @@ async function main() {
     equal(Number(stats.revenue), Number(shopSales), "the shop's revenue includes a desk parcel");
   });
 
+  suite('Waybills');
+
+  await test("the waybill is the shipping company's own paper, and carries what a courier reads", async () => {
+    const shipment = db.get('SELECT * FROM shipments WHERE id = ?', [intakeShipmentId]);
+    const page = await tenantOwner.get(`/ship/waybills/${shipment.id}`);
+    equal(page.status, 200);
+    const branding = db.get('SELECT * FROM tenant_branding WHERE tenant_id = ?', [tenantAId]);
+    assert(page.text.includes(branding.display_name), "the company's own brand is not on its waybill");
+    assert(page.text.includes(`/theme.css?t=${encodeURIComponent(tenantAId)}`), 'the waybill does not carry the company colours');
+    assert(page.text.includes(shipment.tracking_number), 'the tracking number is missing');
+    assert(/<svg[^>]*class="[^"]*"[^>]*>|<svg/.test(page.text), 'there is no barcode on the waybill');
+    assert(page.text.includes('بوليصة'), 'not a waybill document');
+    assert(page.text.includes('المُرسل إليه'), 'the receiver block is missing');
+    assert(page.text.includes('01012345678'), "the receiver's phone is missing");
+    assert(page.text.includes('القليوبية'), 'the receiver area is missing');
+    assert(page.text.includes('شارع النيل'), 'the receiver address is missing');
+    assert(page.text.includes('المطلوب تحصيله'), 'the cash to collect is missing');
+    assert(page.text.includes('توقيع المستلم') && page.text.includes('توقيع المندوب'), 'the signature lines are missing');
+    assert(page.text.includes('الوزن'), 'the weight is missing');
+    assert(page.text.includes('متجر النيل'), 'the merchant is missing');
+    assert(!/>ZENO</.test(page.text), 'the platform name is on the company waybill');
+    assert(!page.text.includes('/brand/favicon'), 'the platform favicon is on the waybill');
+  });
+
+  await test('the thermal label is the same parcel in a 100 × 150 mm shape', async () => {
+    const shipment = db.get('SELECT * FROM shipments WHERE id = ?', [intakeShipmentId]);
+    const page = await tenantOwner.get(`/ship/waybills/${shipment.id}?size=label`);
+    equal(page.status, 200);
+    assert(page.text.includes('class="label"'), 'the label does not ask for the label paper size');
+    assert(page.text.includes(shipment.tracking_number), 'the label has no tracking number');
+    assert(page.text.includes('المطلوب تحصيله') || page.text.includes('تحصيل'), 'the label has no COD');
+    assert(page.text.includes('01012345678'), 'the label has no phone');
+    assert(page.text.includes('wb-label'), 'the label is not the label shape');
+  });
+
+  await test('a whole run prints in one document, one waybill per sheet', async () => {
+    const rows = db.all("SELECT id FROM shipments WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 3", [tenantAId]);
+    equal(rows.length, 3, 'the fixture has fewer than three parcels');
+    const page = await tenantOwner.get(`/ship/waybills?ids=${rows.map((row) => row.id).join(',')}`);
+    equal(page.status, 200);
+    const sheets = (page.text.match(/class="print-sheet wb-page/g) || []).length;
+    equal(sheets, 3, 'the run did not print one waybill per parcel');
+    const barcodes = (page.text.match(/<svg/g) || []).length;
+    equal(barcodes, 3, 'not every waybill in the run has its own barcode');
+    assert(page.text.includes('3 بوليصات'), 'the run does not say how many waybills it is');
+  });
+
+  await test('a run with nothing chosen says so instead of printing an empty page', async () => {
+    const page = await tenantOwner.get('/ship/waybills');
+    equal(page.status, 303);
+    equal(page.location, '/ship');
+  });
+
+  await test("another company's parcel is not printable", async () => {
+    const other = db.get('SELECT id FROM shipments WHERE tenant_id <> ? LIMIT 1', [tenantAId]);
+    if (!other) return; // no second company in this run
+    const page = await tenantOwner.get(`/ship/waybills/${other.id}`);
+    equal(page.status, 404, 'a parcel from another company was printed');
+  });
+
+
   suite('Shipping pricing and the checkout quote');
 
   // The earlier suite's zone also lists بنها; move it aside so this suite

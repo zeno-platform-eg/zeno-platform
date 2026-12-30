@@ -8,7 +8,7 @@ const barcode = require('../services/barcode');
  * come from the stylesheet so the receipt is 80 mm wide rather than a shrunken
  * A4 page.
  */
-const { esc, attr, money, dateTime } = require('./layout');
+const { esc, attr, money, date, dateTime } = require('./layout');
 const { bi } = require('../core/i18n');
 
 /** The tenant's own identity, one record, with the shop settings as the fallback. */
@@ -155,41 +155,186 @@ function receipt80({ locale, store, branding, tenantId, order }) {
 /**
  * A waybill: the paper the courier takes away.
  *
- * It prints the carrier's own tracking number, the shop, the customer and the
- * cash the courier must collect. Nothing on it is a placeholder: an empty field
- * means the merchant has not recorded that value yet, and it stays empty.
+ * It is the shipping company's own document, not the shop's: its brand at the
+ * top, its number, and the barcode that number scans to. A courier reads four
+ * things at a door — who, where, how much cash, and who signs for it — so those
+ * four are large and everything else is small.
+ *
+ * Two shapes come out of the same data: A4 for the office printer, and a
+ * 100 × 150 mm thermal label that a courier can stick on the parcel. Neither
+ * invents a value: a field the desk has not recorded prints as an em dash.
  */
-function waybill({ locale, store, branding, tenantId, order, shipment }) {
-  const id = identity(store, branding);
-  const body = `
-  <div class="print-receipt-head">
-    <div class="print-store">${esc(id.name)}</div>
-    ${id.phone ? `<div class="print-small" dir="ltr">${esc(id.phone)}</div>` : ''}
-  </div>
-  <h1 class="print-title">${esc(bi(locale, 'بوليصة شحن', 'Waybill'))}</h1>
-  <div class="print-meta">
-    <div><span>${esc(bi(locale, 'الشركة', 'Carrier'))}</span><strong>${esc(shipment.carrier_name || shipment.carrier_code || '—')}</strong></div>
-    <div><span>${esc(bi(locale, 'رقم البوليصة', 'Waybill'))}</span><strong dir="ltr">${esc(shipment.tracking_number || '—')}</strong>${shipment.tracking_number ? `<div class="print-barcode">${barcode.svg(shipment.tracking_number, { height: 10, scale: 2, includetext: false })}</div>` : ''}</div>
-    <div><span>${esc(bi(locale, 'الطلب', 'Order'))}</span><strong dir="ltr">${esc(order ? order.number : '—')}</strong></div>
-    <div><span>${esc(bi(locale, 'التاريخ', 'Date'))}</span><strong>${esc(dateTime(shipment.created_at, locale))}</strong></div>
-  </div>
-  <div class="print-meta">
-    <div><span>${esc(bi(locale, 'العميل', 'Customer'))}</span><strong>${esc(order ? order.customer_name : '—')}</strong></div>
-    <div><span>${esc(bi(locale, 'الموبايل', 'Phone'))}</span><strong dir="ltr">${esc(order ? order.phone : '—')}</strong></div>
-    <div><span>${esc(bi(locale, 'العنوان', 'Address'))}</span><strong>${esc(order ? [order.city, order.address].filter(Boolean).join(' — ') : '—')}</strong></div>
-  </div>
-  <table class="print-table">
-    <thead><tr>
-      <th>${esc(bi(locale, 'المنتج', 'Product'))}</th>
-      <th>${esc(bi(locale, 'الكمية', 'Qty'))}</th>
-    </tr></thead>
-    <tbody>${(order ? order.items : []).map((item) => `<tr><td>${esc(item.name)}</td><td>${item.quantity}</td></tr>`).join('')}</tbody>
-  </table>
-  <div class="print-totals">
-    <div class="print-grand"><span>${esc(bi(locale, 'المطلوب تحصيله', 'Cash to collect'))}</span><strong>${esc(money(shipment.cod_amount || 0))}</strong></div>
-  </div>
-  <p class="print-small print-foot">${esc(bi(locale, 'البوليصة دي مربوطة برقم الشحنة عند الشركة. الحالة آخر مرة اتعرفت عليها محفوظة على الشحنة.', 'This waybill is tied to the carrier tracking number. The last known status is stored on the shipment.'))}</p>`;
-  return shell({ locale, store, branding, tenantId, title: `${shipment.tracking_number || 'waybill'}`, size: 'a4', body, showHead: false });
+function piecesLabel(count, locale) {
+  if (!count) return '—';
+  return `${count} ${bi(locale, 'قطعة', 'pcs')}`;
+}
+
+function weightLabel(grams, locale) {
+  const value = Number(grams || 0);
+  if (!value) return '—';
+  if (value >= 1000) return `${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)} ${bi(locale, 'كجم', 'kg')}`;
+  return `${value} ${bi(locale, 'جم', 'g')}`;
+}
+
+/** The receiver: the block a courier reads at a door, so it is the biggest. */
+function receiverBlock(locale, receiver) {
+  return `<section class="wb-block wb-receiver">
+    <span class="wb-label">${esc(bi(locale, 'المُرسل إليه', 'Deliver to'))}</span>
+    <strong class="wb-name">${esc(receiver.name || '—')}</strong>
+    ${receiver.phone ? `<div class="wb-phone" dir="ltr">${esc(receiver.phone)}</div>` : ''}
+    ${receiver.area ? `<div class="wb-area">${esc(receiver.area)}</div>` : ''}
+    ${receiver.address ? `<div class="wb-address">${esc(receiver.address)}</div>` : ''}
+  </section>`;
+}
+
+/** The cash, in a band across the sheet: the one figure read at a door. */
+function codBand(locale, amount, { label = null } = {}) {
+  return `<section class="wb-block wb-cod">
+    <span class="wb-label">${esc(label || bi(locale, 'المطلوب تحصيله', 'Cash to collect'))}</span>
+    <strong>${esc(money(amount || 0))}</strong>
+  </section>`;
+}
+
+function factsRow(locale, doc) {
+  const { shipment, order, merchant } = doc;
+  const items = doc.items || [];
+  const pieces = items.reduce((total, item) => total + Number(item.quantity || 0), 0);
+  const receiverArea = order ? [order.city, order.area].filter(Boolean).join(' — ') : '';
+  const facts = [
+    [bi(locale, 'عدد القطع', 'Pieces'), piecesLabel(pieces, locale)],
+    [bi(locale, 'الوزن', 'Weight'), weightLabel(shipment.weight_g, locale)],
+    [bi(locale, 'المنطقة', 'Zone'), doc.zone || receiverArea || '—'],
+    [bi(locale, 'رقم الطلب', 'Order'), order ? order.number : '—'],
+    [bi(locale, 'التاريخ', 'Date'), date(shipment.created_at, locale)],
+    [bi(locale, 'التاجر', 'Merchant'), (merchant && merchant.name) || shipment.merchant_name || '—']
+  ];
+  return `<section class="wb-facts">
+    ${facts
+      .map(([label, value]) => `<div class="wb-fact"><span class="wb-label">${esc(label)}</span><strong${/^\d/.test(String(value)) || /^[A-Z]{0,3}-?\d/.test(String(value)) ? ' dir="ltr"' : ''}>${esc(value)}</strong></div>`)
+      .join('')}
+  </section>`;
+}
+
+/** One waybill, A4: brand and barcode on top, then the parcel from the door back. */
+function waybillBodyA4(locale, doc) {
+  const { shipment, order, merchant, branding } = doc;
+  const tracking = shipment.tracking_number || '';
+  const items = doc.items || [];
+  const receiver = {
+    name: order ? order.customer_name : '',
+    phone: order ? order.phone : '',
+    area: order ? [order.city, order.area].filter(Boolean).join(' — ') : '',
+    address: order ? order.address : ''
+  };
+  const senderName = (merchant && merchant.name) || shipment.merchant_name || (branding && branding.display_name) || '';
+  const senderPhone = (merchant && merchant.phone) || (branding && branding.contact_phone) || '';
+  const senderAddress = (merchant && [merchant.area, merchant.address].filter(Boolean).join(' — ')) || (branding && branding.address) || '';
+  return `<article class="wb">
+    <header class="wb-head">
+      <div class="wb-brand">
+        ${branding && branding.logo_url ? `<img class="wb-logo" src="${attr(branding.logo_url)}" alt="">` : ''}
+        <div>
+          <div class="wb-company">${esc((branding && branding.display_name) || senderName || '')}</div>
+          ${branding && branding.contact_phone ? `<div class="wb-small" dir="ltr">${esc(branding.contact_phone)}</div>` : ''}
+        </div>
+      </div>
+      <div class="wb-code">
+        <div class="wb-title">${esc(bi(locale, 'بوليصة شحن', 'Waybill'))}</div>
+        <div class="wb-number" dir="ltr">${esc(tracking || '—')}</div>
+        ${tracking ? `<div class="wb-barcode">${barcode.svg(tracking, { height: 16, scale: 3, includetext: false })}</div>` : ''}
+      </div>
+    </header>
+
+    ${receiverBlock(locale, receiver)}
+    ${codBand(locale, shipment.cod_amount)}
+    <section class="wb-block wb-sender">
+      <span class="wb-label">${esc(bi(locale, 'المُرسل', 'From'))}</span>
+      <strong>${esc(senderName || '—')}</strong>
+      ${senderPhone ? `<span class="wb-inline" dir="ltr">${esc(senderPhone)}</span>` : ''}
+      ${senderAddress ? `<span class="wb-inline">${esc(senderAddress)}</span>` : ''}
+    </section>
+    ${factsRow(locale, doc)}
+    <section class="wb-line">
+      <span class="wb-label">${esc(bi(locale, 'البيان', 'Contents'))}</span>
+      <div>${esc(items.map((item) => `${item.name} × ${item.quantity}`).join(' · ') || '—')}</div>
+    </section>
+    <section class="wb-sign">
+      <div><span class="wb-label">${esc(bi(locale, 'توقيع المستلم', 'Receiver signature'))}</span><i></i></div>
+      <div><span class="wb-label">${esc(bi(locale, 'توقيع المندوب', 'Courier signature'))}</span><i></i></div>
+    </section>
+    <footer class="wb-foot">
+      <span>${esc(bi(locale, 'لو الشحنة اتأخرت، كلّم المكتب وقول الرقم ده.', 'If the parcel is late, call the office and quote this number.'))}</span>
+      <strong dir="ltr">${esc(tracking || '')}</strong>
+    </footer>
+  </article>`;
+}
+
+/**
+ * The same parcel as a 100 × 150 mm thermal label.
+ *
+ * Only the receiver grows: on a label there is no room to be generous, so the
+ * one block that absorbs the slack is the address the courier has to read.
+ */
+function waybillBodyLabel(locale, doc) {
+  const { shipment, order, branding, merchant } = doc;
+  const tracking = shipment.tracking_number || '';
+  const items = doc.items || [];
+  const pieces = items.reduce((total, item) => total + Number(item.quantity || 0), 0);
+  const receiver = {
+    name: order ? order.customer_name : '',
+    phone: order ? order.phone : '',
+    area: order ? [order.city, order.area].filter(Boolean).join(' — ') : '',
+    address: order ? order.address : ''
+  };
+  return `<article class="wb wb-label-sheet">
+    <header class="wb-label-head">
+      <div class="wb-company">${esc((branding && branding.display_name) || '')}</div>
+      <div class="wb-number" dir="ltr">${esc(tracking || '—')}</div>
+    </header>
+    ${tracking ? `<div class="wb-barcode wb-barcode-label">${barcode.svg(tracking, { height: 20, scale: 3, includetext: false })}</div>` : ''}
+    ${receiverBlock(locale, receiver)}
+    ${codBand(locale, shipment.cod_amount, { label: bi(locale, 'تحصيل', 'COD') })}
+    <section class="wb-label-foot">
+      <span>${esc(piecesLabel(pieces, locale))}</span>
+      <span>${esc(weightLabel(shipment.weight_g, locale))}</span>
+      <span>${esc((merchant && merchant.name) || shipment.merchant_name || '')}</span>
+    </section>
+    <div class="wb-label-sign"><span class="wb-label">${esc(bi(locale, 'توقيع المستلم', 'Signature'))}</span><i></i></div>
+  </article>`;
+}
+
+function waybillPages({ locale, tenantId, title, size = 'a4', branding = null, docs = [] }) {
+  const dir = locale === 'en' ? 'ltr' : 'rtl';
+  const theme = tenantId ? `<link rel="stylesheet" href="/theme.css?t=${encodeURIComponent(tenantId)}">` : '';
+  // The company's identity belongs to the document, not to each parcel: one
+  // brand on the sheet, however many parcels the run carries.
+  const pages = docs
+    .map((doc) => {
+      const sheet = { ...doc, branding: doc.branding || branding };
+      return `<div class="print-sheet wb-page wb-page-${size}">${size === 'label' ? waybillBodyLabel(locale, sheet) : waybillBodyA4(locale, sheet)}</div>`;
+    })
+    .join('');
+  return `<!doctype html>
+<html lang="${locale}" dir="${dir}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<link rel="stylesheet" href="/assets/print.css">
+${theme}
+<script src="/assets/print.js" defer></script>
+</head>
+<body class="${size === 'label' ? 'label' : 'print'}">
+<div class="print-actions">
+  <span class="print-count">${esc(docs.length > 1 ? bi(locale, `${docs.length} بوليصات`, `${docs.length} waybills`) : '')}</span>
+  <button type="button" data-print>${esc(bi(locale, 'طباعة', 'Print'))}</button>
+</div>
+${pages}
+</body></html>`;
+}
+
+function waybill({ locale, tenantId, branding = null, docs = [], size = 'a4', title = '' }) {
+  return waybillPages({ locale, tenantId, branding, title: title || (docs[0] && docs[0].shipment.tracking_number) || 'waybill', size, docs });
 }
 
 /**
@@ -297,4 +442,4 @@ function platformReceipt({ locale, invoice, payment }) {
   return platformShell({ locale, title: `${PROVIDER.name} · ${payment.reference || invoice.number}`, body });
 }
 
-module.exports = { invoiceA4, receipt80, waybill, platformInvoice, platformReceipt };
+module.exports = { invoiceA4, receipt80, waybill, waybillPages, platformInvoice, platformReceipt };
