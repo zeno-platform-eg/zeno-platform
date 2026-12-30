@@ -603,6 +603,14 @@ function loginPage({ locale, brand, surface = 'app', next = '', error = '', emai
       ${field({ name: 'password', label: t(locale, 'label.password'), type: 'password', required: true, locale })}
       <button class="btn btn-primary btn-block" type="submit">${esc(bi(locale, 'دخول', 'Sign in'))}</button>
     </form>
+    ${
+      // A person with no account is standing on the client door: the way to ask
+      // for one belongs under the button he just looked at, not in the row of
+      // small links where the language switch lives.
+      isControl || isShip
+        ? ''
+        : `<p class="auth-signup">${esc(bi(locale, 'معندكش حساب؟', 'No account yet?'))} <a href="/client/register?lang=${attr(locale)}">${esc(bi(locale, 'تسجيل عميل جديد', 'Register as a client'))}</a></p>`
+    }
   </section>
   <nav class="auth-foot" aria-label="${attr(bi(locale, 'روابط', 'Links'))}">
     ${links.join('<span class="sep" aria-hidden="true">·</span>')}

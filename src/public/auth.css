@@ -117,6 +117,24 @@ body.public.page-auth .auth-card form {
   gap: 16px;
 }
 
+/* The way to ask for an account, for the person who has none: under the sign-in
+   button, inside the card, so it is the last thing he reads before he decides
+   he is in the wrong place. */
+body.public.page-auth .auth-card .auth-signup {
+  margin: 18px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--auth-muted);
+  text-align: center;
+}
+body.public.page-auth .auth-card .auth-signup a {
+  color: #93c5fd;
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(147, 197, 253, 0.4);
+}
+body.public.page-auth .auth-card .auth-signup a:hover { color: var(--auth-ink); border-bottom-color: rgba(147, 197, 253, 0.7); }
+
 body.public.page-auth .auth-card .field {
   display: flex;
   flex-direction: column;
