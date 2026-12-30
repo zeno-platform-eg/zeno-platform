@@ -626,7 +626,7 @@ function oauthRedirectUri() {
  * from which session, and with which PKCE verifier, so the callback can prove
  * it is the same attempt coming back.
  */
-function startOAuth({ tenantId, actor = null, sessionId = null, req = null }) {
+function startOAuth({ tenantId = null, registrationId = null, actor = null, sessionId = null, req = null }) {
   const appNow = supabase.app();
   if (!appNow) {
     return {
@@ -634,8 +634,17 @@ function startOAuth({ tenantId, actor = null, sessionId = null, req = null }) {
       reason: 'تطبيق Supabase OAuth مش متظبط في إعدادات المنصة — الزق معرّف التطبيق وسره هناك مرة واحدة'
     };
   }
-  const tenant = db.get('SELECT id, name FROM tenants WHERE id = ?', [tenantId]);
-  if (!tenant) return { ok: false, reason: 'العميل مش موجود' };
+  const registration = registrationId
+    ? db.get('SELECT id, company_name, status FROM registration_requests WHERE id = ?', [registrationId])
+    : null;
+  if (registrationId && !registration) return { ok: false, reason: 'الطلب مش موجود' };
+  if (registrationId && !['pending', 'info_requested'].includes(registration.status)) {
+    return { ok: false, reason: 'الطلب ده اتقرر فيه خلاص' };
+  }
+  if (!registrationId) {
+    const tenant = db.get('SELECT id, name FROM tenants WHERE id = ?', [tenantId]);
+    if (!tenant) return { ok: false, reason: 'العميل مش موجود' };
+  }
 
   const now = new Date();
   const state = security.randomToken(32);
@@ -644,15 +653,15 @@ function startOAuth({ tenantId, actor = null, sessionId = null, req = null }) {
   const redirectUri = oauthRedirectUri();
 
   db.run(
-    `INSERT INTO supabase_oauth_states (state, tenant_id, user_id, session_id, code_verifier, redirect_uri, created_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [state, tenantId, actor ? actor.id : null, sessionId, verifier, redirectUri, now.toISOString(), expiresAt]
+    `INSERT INTO supabase_oauth_states (state, tenant_id, registration_id, user_id, session_id, code_verifier, redirect_uri, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [state, registrationId ? null : tenantId, registrationId || null, actor ? actor.id : null, sessionId, verifier, redirectUri, now.toISOString(), expiresAt]
   );
   audit.log(req, {
-    action: 'tenant.db.oauth_started',
-    entityType: 'tenant_database',
-    entityId: tenantId,
-    tenantId,
+    action: registrationId ? 'registration.db.oauth_started' : 'tenant.db.oauth_started',
+    entityType: registrationId ? 'registration_request' : 'tenant_database',
+    entityId: registrationId || tenantId,
+    tenantId: registrationId ? null : tenantId,
     meta: { expires_at: expiresAt }
   });
 
@@ -727,6 +736,10 @@ async function finishOAuth({ state, code = null, error = null, actor = null, ses
   const claimed = db.get('SELECT used_at, used_session FROM supabase_oauth_states WHERE state = ?', [cleanState]);
   if (!claimed || claimed.used_at !== now || String(claimed.used_session || '') !== String(sessionId || '')) {
     return { ok: false, tenant_id: found.tenant_id, reason: 'حالة الربط دي اتستخدمت للتوّ — مرفوض' };
+  }
+
+  if (found.registration_id) {
+    return finishRegistrationOAuth({ found, code, error, actor, req, fetchImpl });
   }
 
   if (error) {
@@ -808,6 +821,162 @@ async function finishOAuth({ state, code = null, error = null, actor = null, ses
  * connection string for a role ZENO creates inside it. Then attach() verifies,
  * provisions, copies, counts and switches — the identical sequence.
  */
+// ── Linking a project to a request, before the tenant exists ────────────────
+//
+// The same consent and the same project list, aimed at the request instead of a
+// tenant. Nothing is copied and nothing is switched here: the credentials wait
+// on the request until approval creates the tenant, and approval is refused
+// while they are missing.
+
+function ensureRegistrationRow(registrationId, now) {
+  const existing = db.get('SELECT registration_id FROM registration_databases WHERE registration_id = ?', [registrationId]);
+  if (existing) return;
+  db.run('INSERT INTO registration_databases (registration_id, created_at, updated_at) VALUES (?, ?, ?)', [
+    registrationId,
+    now,
+    now
+  ]);
+}
+
+/** What the approval screen needs to know: is a project bound to this request? */
+function registrationDatabase(registrationId) {
+  const found = db.get('SELECT * FROM registration_databases WHERE registration_id = ?', [registrationId]);
+  if (!found) return { ready: false, project_ref: null, project_name: null, projects: [], chosen_at: null };
+  let projects = [];
+  try {
+    projects = found.oauth_projects ? JSON.parse(found.oauth_projects) : [];
+  } catch (err) {
+    projects = [];
+  }
+  return {
+    ready: Boolean(found.project_ref),
+    project_ref: found.project_ref || null,
+    project_name: found.project_name || null,
+    project_region: found.project_region || null,
+    projects,
+    chosen_at: found.chosen_at || null
+  };
+}
+
+async function finishRegistrationOAuth({ found, code, error = null, actor = null, req = null, fetchImpl = null }) {
+  const registrationId = found.registration_id;
+  const now = new Date().toISOString();
+  const back = { registration_id: registrationId };
+
+  if (error) {
+    const reason = String(error) === 'access_denied' ? 'إنت رفضت الوصول للتطبيق على Supabase' : 'Supabase رجّع خطأ أثناء الربط';
+    db.run('UPDATE supabase_oauth_states SET failed_reason = ? WHERE state = ?', [String(error).slice(0, 120), found.state]);
+    audit.log(req, { action: 'registration.db.oauth_refused', entityType: 'registration_request', entityId: registrationId, meta: { error: String(error).slice(0, 120) } });
+    return { ...back, ok: false, reason };
+  }
+  if (!code) return { ...back, ok: false, reason: 'Supabase رجّع من غير كود تصريح — ابدأ الربط من جديد' };
+
+  const exchanged = await supabase.exchangeCode({
+    code,
+    codeVerifier: found.code_verifier,
+    redirectUri: found.redirect_uri,
+    fetchImpl
+  });
+  if (!exchanged.ok) {
+    db.run('UPDATE supabase_oauth_states SET failed_reason = ? WHERE state = ?', [exchanged.reason.slice(0, 200), found.state]);
+    return { ...back, ok: false, reason: exchanged.reason };
+  }
+
+  ensureRegistrationRow(registrationId, now);
+  db.run(
+    `UPDATE registration_databases
+        SET oauth_access_cipher = ?, oauth_refresh_cipher = ?, oauth_expires_at = ?, updated_at = ?
+      WHERE registration_id = ?`,
+    [
+      encrypt(exchanged.accessToken),
+      exchanged.refreshToken ? encrypt(exchanged.refreshToken) : null,
+      new Date(Date.now() + exchanged.expiresIn * 1000).toISOString(),
+      now,
+      registrationId
+    ]
+  );
+  audit.log(req, { action: 'registration.db.oauth_authorized', entityType: 'registration_request', entityId: registrationId });
+
+  const listed = await supabase.listProjects(exchanged.accessToken, fetchImpl);
+  if (!listed.ok) return { ...back, ok: false, reason: listed.reason };
+  const projects = listed.projects.filter((project) => project.ref);
+  if (!projects.length) {
+    return { ...back, ok: false, reason: 'التطبيق مش شايف أي مشروع — اتأكد إنك اخترت مشروع العميل في شاشة الموافقة' };
+  }
+  if (projects.length === 1) {
+    const picked = bindRegistrationProject({ registrationId, ref: projects[0].ref, project: projects[0], actor, req });
+    return { ...back, ...picked, needs_choice: false };
+  }
+
+  db.run('UPDATE registration_databases SET oauth_projects = ?, updated_at = ? WHERE registration_id = ?', [
+    JSON.stringify(projects.map((project) => ({ ref: project.ref, name: project.name, region: project.region, org: project.organization_slug }))),
+    now,
+    registrationId
+  ]);
+  return {
+    ...back,
+    ok: true,
+    needs_choice: true,
+    projects: projects.map((project) => ({ ref: project.ref, name: project.name, region: project.region, org: project.organization_slug }))
+  };
+}
+
+/** «أكمل الربط» on the request: keep the project he picked. */
+function bindRegistrationProject({ registrationId, ref, project = null, actor = null, req = null }) {
+  const cleanRef = String(ref || '').trim();
+  if (!cleanRef) return { ok: false, reason: 'اختار مشروع الأول' };
+  const found = db.get('SELECT * FROM registration_databases WHERE registration_id = ?', [registrationId]);
+  if (!found) return { ok: false, reason: 'مفيش ربط لسه — اضغط «ربط Supabase» الأول' };
+  let projects = [];
+  try {
+    projects = found.oauth_projects ? JSON.parse(found.oauth_projects) : [];
+  } catch (err) {
+    projects = [];
+  }
+  // Only a project Supabase itself listed for this consent can be picked.
+  const listed = project || projects.find((item) => item.ref === cleanRef);
+  if (!listed) return { ok: false, reason: 'المشروع ده مش من المشاريع اللي Supabase عرضها' };
+  const now = new Date().toISOString();
+  db.run(
+    `UPDATE registration_databases
+        SET project_ref = ?, project_name = ?, project_region = ?, oauth_projects = NULL, chosen_at = ?, chosen_by = ?, updated_at = ?
+      WHERE registration_id = ?`,
+    [cleanRef, listed.name || null, listed.region || null, now, actor ? actor.id : null, now, registrationId]
+  );
+  audit.log(req, {
+    action: 'registration.db.project_chosen',
+    entityType: 'registration_request',
+    entityId: registrationId,
+    meta: { ref: cleanRef }
+  });
+  return { ok: true, project_ref: cleanRef, project_name: listed.name || null };
+}
+
+/**
+ * Approval: put the client on the project bound to his request.
+ *
+ * Everything is derived from the project itself — its URL, its key, a role ZENO
+ * creates inside it — so the Founder never copies a key by hand. A failure here
+ * means the tenant is not left standing on the platform database: the caller
+ * discards it and the request stays pending.
+ */
+async function attachForApproval({ registrationId, tenantId, actor = null, req = null, fetchImpl = null }) {
+  const found = db.get('SELECT * FROM registration_databases WHERE registration_id = ?', [registrationId]);
+  if (!found || !found.project_ref) {
+    return { ok: false, reason: 'مفيش قاعدة بيانات مربوطة بالعميل ده. اضغط «ربط Supabase» واختار مشروعه الأول' };
+  }
+  const now = new Date().toISOString();
+  ensureRow(tenantId, now);
+  db.run(
+    `UPDATE tenant_databases
+        SET oauth_access_cipher = ?, oauth_refresh_cipher = ?, oauth_expires_at = ?, updated_at = ?
+      WHERE tenant_id = ?`,
+    [found.oauth_access_cipher, found.oauth_refresh_cipher, found.oauth_expires_at, now, tenantId]
+  );
+  const done = await completeOAuthProject({ tenantId, ref: found.project_ref, actor, req, fetchImpl });
+  return done;
+}
+
 async function completeOAuthProject({ tenantId, ref, actor = null, req = null, fetchImpl = null, project = null }) {
   const found = row(tenantId);
   if (!found) return { ok: false, reason: 'مفيش صف قاعدة بيانات للعميل ده' };
@@ -1035,6 +1204,10 @@ module.exports = {
   startOAuth,
   finishOAuth,
   completeOAuthProject,
+  registrationDatabase,
+  finishRegistrationOAuth,
+  bindRegistrationProject,
+  attachForApproval,
   detach,
   oauthRedirectUri,
   randomId: () => security.randomId('tdb')

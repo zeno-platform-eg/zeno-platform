@@ -43,7 +43,8 @@ const PLATFORM = [
   // The OAuth connect's state rows: they belong to the platform's attempt to
   // link a tenant, carry the Founder's user id and session, and are read by
   // Control's callback before any merchant database is involved.
-  'supabase_oauth_states'
+  'supabase_oauth_states',
+  'registration_databases'
 ];
 
 const TENANT = [

@@ -927,6 +927,47 @@ def({
 
 def({
   method: 'POST',
+  path: '/registrations/:id/database/oauth/start',
+  tags: ['registrations'],
+  summary: "Start the Supabase connect for a client waiting for approval",
+  auth: 'platform',
+  permission: 'control.tenants.manage',
+  csrf: true,
+  handler: (ctx) => {
+    const result = tenantDb.startOAuth({
+      registrationId: ctx.params.id,
+      actor: ctx.user,
+      sessionId: ctx.session ? ctx.session.id : null,
+      req: ctx.req
+    });
+    if (!result.ok) throw new ApiError(409, 'oauth_not_ready', result.reason, result.reason);
+    return { status: 200, body: { url: result.url, expires_at: result.expires_at } };
+  }
+});
+
+def({
+  method: 'POST',
+  path: '/registrations/:id/database/project',
+  tags: ['registrations'],
+  summary: 'Keep the Supabase project the Founder picked for this client',
+  auth: 'platform',
+  permission: 'control.tenants.manage',
+  csrf: true,
+  body: { ref: 'string' },
+  handler: (ctx) => {
+    const result = tenantDb.bindRegistrationProject({
+      registrationId: ctx.params.id,
+      ref: ctx.body.ref,
+      actor: ctx.user,
+      req: ctx.req
+    });
+    if (!result.ok) throw new ApiError(422, 'project_not_chosen', result.reason, result.reason);
+    return { status: 200, body: { ok: true, project_ref: result.project_ref, project_name: result.project_name } };
+  }
+});
+
+def({
+  method: 'POST',
   path: '/tenants/:id/database/oauth/start',
   tags: ['tenants'],
   summary: 'Start the Supabase OAuth connect for a tenant and return the authorize URL',

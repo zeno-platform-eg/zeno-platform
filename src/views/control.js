@@ -415,7 +415,7 @@ function pager(locale, current, pages, href) {
   return `<div class="pager">${links.join('')}</div>`;
 }
 
-function registrationDetail(ctx, { request, plans, defaults, accessOptions = [] }) {
+function registrationDetail(ctx, { request, plans, defaults, accessOptions = [], database = null }) {
   const locale = ctx.locale;
   const reviewable = ['pending', 'info_requested'].includes(request.status);
   const planOptions = plans.map((p) => ({
@@ -459,8 +459,53 @@ function registrationDetail(ctx, { request, plans, defaults, accessOptions = [] 
   ${request.business_description ? `<div class="detail u-3"><span>${esc(t(locale, 'label.business_description'))}</span><strong>${esc(request.business_description)}</strong></div>` : ''}
   ${request.review_note ? `<div class="alert alert-warn u-7">${esc(request.review_note)}</div>` : ''}`;
 
+  // «قاعدة بيانات العميل»: the client gets his own Supabase project, and the
+  // link is made here, before approval. The screen says which project in words,
+  // or says plainly that there is none and why that stops the approval.
+  const dbLink = database || { ready: false, project_ref: null, project_name: null, projects: [] };
+  const databasePanel = `<div class="panel tenant-card" id="database">
+    <div class="panel-head"><h3>${esc(bi(locale, 'قاعدة بيانات العميل', "The client's database"))}</h3>
+      <span class="badge ${dbLink.ready ? 'badge-ok' : 'badge-muted'}">${esc(
+        dbLink.ready ? bi(locale, 'مربوطة', 'Linked') : bi(locale, 'مش مربوطة', 'Not linked')
+      )}</span></div>
+    ${
+      dbLink.ready
+        ? `<p class="muted">${esc(
+            bi(
+              locale,
+              `العميل ده هيتعمل على مشروعه هو على Supabase${dbLink.project_name ? `: ${dbLink.project_name}` : ''}، ومش على قاعدة المنصة.`,
+              `This client will be created on his own Supabase project${dbLink.project_name ? `: ${dbLink.project_name}` : ''}, not on the platform database.`
+            )
+          )}</p>`
+        : `<p class="muted">${esc(
+            bi(
+              locale,
+              'مفيش عميل بيتسجل قبل ما يتحدد مشروعه على Supabase. اضغط «ربط Supabase»، وافق بحسابك مرة واحدة، واختار المشروع اللي عملته للعميل ده — وبعدها الموافقة بتفتح.',
+              'No client is approved before his Supabase project is set. Press «Connect Supabase», approve once with your account, and pick the project you made for this client — approval opens after that.'
+            )
+          )}</p>
+          <form method="post" action="/control/registrations/${attr(request.id)}/database/oauth/start" class="form-actions">
+            ${csrfInput(ctx.csrf)}
+            <button class="btn btn-primary" type="submit">${esc(bi(locale, 'ربط Supabase', 'Connect Supabase'))}</button>
+          </form>`
+    }
+    ${
+      !dbLink.ready && dbLink.projects && dbLink.projects.length
+        ? `<form method="post" action="/control/registrations/${attr(request.id)}/database/project" class="form-grid">
+            ${csrfInput(ctx.csrf)}
+            <label class="field span-2"><span class="field-label">${esc(bi(locale, 'المشروع', 'Project'))}</span>
+              <select class="input" name="ref">
+                ${dbLink.projects.map((p) => `<option value="${attr(p.ref)}">${esc(`${p.name || p.ref} — ${p.ref}`)}</option>`).join('')}
+              </select>
+            </label>
+            <div class="form-actions span-2"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'أكمل الربط', 'Finish the link'))}</button></div>
+          </form>`
+        : ''
+    }
+  </div>`;
+
   const approveForm = reviewable
-    ? `<form method="post" action="/control/registrations/${attr(request.id)}/approve" class="panel" data-approval-form data-links="${attr(JSON.stringify(links))}">
+    ? `${databasePanel}<form method="post" action="/control/registrations/${attr(request.id)}/approve" class="panel" data-approval-form data-links="${attr(JSON.stringify(links))}">
         ${csrfInput(ctx.csrf)}
         <div class="panel-head"><h2>${esc(bi(locale, 'الموافقة وإنشاء الحساب', 'Approve and create the tenant'))}</h2></div>
         <p class="muted">${esc(bi(locale, 'الموافقة بتنشئ العميل وحساب المالك والاشتراك والهوية في خطوة واحدة، والرابط اللي بيتسلم بيتحدد حسب النظام اللي تختاره.', 'Approval creates the tenant, the owner account, the subscription and the branding in one step, and the link the customer is handed follows the system you choose.'))}</p>
@@ -1342,9 +1387,9 @@ function planDetail(ctx, { plan, features, catalog }) {
  * by itself, and carries the same URL as a button and as a copyable line, so a
  * blocked or refused hop still leaves him a way forward.
  */
-function oauthGoPage(ctx, { url, tenantId, tenantName = '' }) {
+function oauthGoPage(ctx, { url, tenantId = null, tenantName = '', back = null }) {
   const locale = ctx.locale;
-  const back = `/control/tenants/${tenantId}#database`;
+  const backTo = back || `/control/tenants/${tenantId}#database`;
   const who = tenantName
     ? bi(locale, ` للعميل ${tenantName}`, ` for ${tenantName}`)
     : '';
@@ -1359,7 +1404,7 @@ function oauthGoPage(ctx, { url, tenantId, tenantName = '' }) {
     <p class="muted">${esc(lead)}</p>
     <div class="form-actions">
       <a class="btn btn-primary" href="${attr(url)}" rel="noopener">${esc(bi(locale, 'افتح صفحة الموافقة على Supabase', 'Open the Supabase approval page'))}</a>
-      <a class="btn btn-ghost" href="${attr(back)}">${esc(bi(locale, 'رجوع', 'Back'))}</a>
+      <a class="btn btn-ghost" href="${attr(backTo)}">${esc(bi(locale, 'رجوع', 'Back'))}</a>
     </div>
     <div class="copy-row copy-url"><code class="copy-value mono" dir="ltr">${esc(url)}</code><button class="btn btn-secondary btn-sm" type="button" data-copy="${attr(url)}">${esc(bi(locale, 'نسخ', 'Copy'))}</button></div>
   </div>`;

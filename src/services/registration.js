@@ -200,7 +200,23 @@ async function submit(input, { req, locale = 'ar' } = {}) {
   // approved tenant on its own. If he does turn one on, the approval is written
   // to the audit log as an automatic one, so it is never silent.
   const trialAuto = settings.get('trial.auto_activate', false) && settings.get('trial.enabled', true);
-  if (trialAuto || settings.get('registration.auto_approve', false)) {
+  // Approval now needs the client's own database, and a registration that has
+  // just arrived has none: the link is made by a person, on the request, with
+  // his own Supabase consent. An automatic switch therefore cannot approve
+  // anybody by itself — the request waits for him, and the skip is written down
+  // rather than swallowed.
+  const automatic = trialAuto || settings.get('registration.auto_approve', false);
+  const databaseBound = require('./tenantDb').registrationDatabase(id).ready;
+  if (automatic && !databaseBound) {
+    audit.log(req, {
+      action: 'registration.auto_approve_skipped',
+      entityType: 'registration_request',
+      entityId: id,
+      meta: { reference: ref, reason: 'database_not_linked' }
+    });
+    return { ok: true, reference: ref, requestId: id, autoApproved: false, autoSkipped: 'database_not_linked' };
+  }
+  if (automatic) {
     await approve({
       requestId: id,
       actor: null,
@@ -280,10 +296,44 @@ function defaultBranding(tenantName) {
  * Approve a request and create the tenant.
  * options: { planCode, trial: { mode: 'default'|'none'|'custom', days }, note }
  */
+/**
+ * Undo a tenant that could not be put on the client's own database.
+ *
+ * Approval writes the account, the tenant, the membership, the branding and the
+ * subscription first and puts him on his project second; when that second step
+ * fails there must be nothing left that looks like an approved client, so every
+ * row this approval made is removed and the request stays exactly as it was.
+ */
+function discardTenant({ tenantId, userId }) {
+  const steps = [
+    ['DELETE FROM tenant_databases WHERE tenant_id = ?', [tenantId]],
+    ['DELETE FROM subscriptions WHERE tenant_id = ?', [tenantId]],
+    ['DELETE FROM tenant_branding WHERE tenant_id = ?', [tenantId]],
+    ['DELETE FROM tenant_members WHERE tenant_id = ?', [tenantId]],
+    ['DELETE FROM tenants WHERE id = ?', [tenantId]],
+    ['DELETE FROM users WHERE id = ?', [userId]]
+  ];
+  for (const [sql, params] of steps) {
+    try {
+      db.run(sql, params);
+    } catch (err) {
+      // A table this build does not have is not a reason to stop discarding.
+    }
+  }
+}
+
 async function approve({ requestId, actor = null, req = null, options = {} }) {
   const request = get(requestId);
   if (!request) throw new Error('Registration request not found');
   if (!['pending', 'info_requested'].includes(request.status)) throw new Error('Request is not awaiting review');
+
+  // Where the client's data will live is not a preference, it is the condition:
+  // he gets his own Supabase project, and the link is made on the request before
+  // this point. A tenant is never created on the platform database by default.
+  const databaseLink = require('./tenantDb').registrationDatabase(requestId);
+  if (!databaseLink.ready) {
+    throw new Error('مفيش قاعدة بيانات مربوطة بالعميل ده. اضغط «ربط Supabase» واختار مشروعه الأول');
+  }
 
   const plan =
     (options.planCode ? plans.getByCode(options.planCode) : null) ||
@@ -423,18 +473,34 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
         // first time the merchant opens the store, as it always was.
       }
     }
-    db.run(
-      `UPDATE registration_requests SET status = 'approved', reviewed_by = ?, reviewed_at = ?, tenant_id = ?, review_note = ?, updated_at = ? WHERE id = ?`,
-      [actor ? actor.id : null, now, tenantId, options.note || null, now, requestId]
-    );
-    // The client list stops matching on strings: the account and the tenant it
-    // just made are written onto the person's client row, if he has one.
-    try {
-      require('./clients').linkApproved({ email: ownerEmail, phone: request.phone, userId, tenantId });
-    } catch (err) {
-      // the approval stands; a missing link is repaired the next time he registers
-    }
   });
+
+  // The project comes before the approval: if the client cannot be put on his own
+  // database, he is not approved at all, and nothing half-made is left behind.
+  const linked = await require('./tenantDb').attachForApproval({ registrationId: requestId, tenantId, actor, req });
+  if (!linked.ok) {
+    discardTenant({ tenantId, userId });
+    audit.log(req, {
+      action: 'registration.approve_refused',
+      entityType: 'registration_request',
+      entityId: requestId,
+      outcome: 'denied',
+      meta: { reason: linked.reason || 'database_not_linked' }
+    });
+    throw new Error(`مفيش عميل اتسجل: قاعدة بيانات العميل مربوطتش (${linked.reason || 'الربط فشل'}). الطلب زي ما هو.`);
+  }
+
+  db.run(
+    `UPDATE registration_requests SET status = 'approved', reviewed_by = ?, reviewed_at = ?, tenant_id = ?, review_note = ?, updated_at = ? WHERE id = ?`,
+    [actor ? actor.id : null, now, tenantId, options.note || null, now, requestId]
+  );
+  // The client list stops matching on strings: the account and the tenant it
+  // just made are written onto the person's client row, if he has one.
+  try {
+    require('./clients').linkApproved({ email: ownerEmail, phone: request.phone, userId, tenantId });
+  } catch (err) {
+    // the approval stands; a missing link is repaired the next time he registers
+  }
 
   const setup = tokens.create(userId, 'account_setup', { ttlHours: 72, createdBy: actor ? actor.id : null });
   const setupUrl = `${config.publicBaseUrl}/set-password?token=${setup.token}`;

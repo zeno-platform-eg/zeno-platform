@@ -405,6 +405,7 @@ router.get('/registrations/:id', async (req, res, next) => {
     const prospectiveSlug = registrationService.uniqueSlug(detail.body.request.company_name);
     res.type('html').send(
       views.registrationDetail(ctx, {
+        database: require('../services/tenantDb').registrationDatabase(req.params.id),
         request: detail.body.request,
         plans: plansRes.body.plans,
         accessOptions: accessLinks.optionsForSlug(prospectiveSlug),
@@ -947,6 +948,55 @@ router.post('/tenants/:id/database/test', async (req, res, next) => {
 // below with a code and the state we made for this attempt. The state row is
 // what says which tenant the attempt belongs to, so the callback carries no
 // tenant id and cannot be pointed at one.
+router.post('/registrations/:id/database/oauth/start', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () =>
+      api.post(req, `/api/v1/registrations/${encodeURIComponent(req.params.id)}/database/oauth/start`, {})
+    );
+    if (!result) return;
+    const back = `/control/registrations/${req.params.id}#database`;
+    if (result.status >= 400 || !result.body || !result.body.url) {
+      http.setFlash(res, {
+        type: 'error',
+        message: (result.body && result.body.error && result.body.error.message_ar) || bi(req.locale, 'الربط مش جاهز', 'The connect is not ready')
+      });
+      return res.redirect(303, back);
+    }
+    const ctx = await page.ctxFor(req);
+    const request = require('../db').get('SELECT company_name FROM registration_requests WHERE id = ?', [req.params.id]);
+    return res
+      .status(200)
+      .type('html')
+      .send(views.oauthGoPage(ctx, { url: result.body.url, tenantName: (request && request.company_name) || '', back }));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/registrations/:id/database/project', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () =>
+      api.post(req, `/api/v1/registrations/${encodeURIComponent(req.params.id)}/database/project`, { ref: req.body.ref })
+    );
+    if (!result) return;
+    const back = `/control/registrations/${req.params.id}#database`;
+    if (result.status >= 400 || !result.body || result.body.ok !== true) {
+      http.setFlash(res, {
+        type: 'error',
+        message: (result.body && result.body.error && result.body.error.message_ar) || bi(req.locale, 'المشروع ماتحفظش', 'The project was not saved')
+      });
+      return res.redirect(303, back);
+    }
+    http.setFlash(res, {
+      type: 'ok',
+      message: bi(req.locale, 'المشروع اتحدد للعميل ده. الموافقة دلوقتي متاحة.', 'The project is set for this client. Approval is now open.')
+    });
+    res.redirect(303, back);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/tenants/:id/database/oauth/start', async (req, res, next) => {
   try {
     const result = await callPage(req, res, () =>
@@ -986,7 +1036,12 @@ router.get('/supabase/callback', async (req, res, next) => {
     if (!result) return;
     const body = result.body || {};
     const tenantId = body.tenant_id || null;
-    const where = tenantId ? `/control/tenants/${tenantId}#database` : '/control/tenants';
+    const registrationId = body.registration_id || null;
+    const where = registrationId
+      ? `/control/registrations/${registrationId}#database`
+      : tenantId
+        ? `/control/tenants/${tenantId}#database`
+        : '/control/tenants';
 
     if (result.status >= 400) {
       http.setFlash(res, {
@@ -1006,6 +1061,17 @@ router.get('/supabase/callback', async (req, res, next) => {
           req.locale,
           `التطبيق شايف ${body.projects ? body.projects.length : 0} مشروع. اختار المشروع اللي عملته للعميل ده.`,
           `The app can reach ${body.projects ? body.projects.length : 0} projects. Pick the one you made for this client.`
+        )
+      });
+      return res.redirect(303, where);
+    }
+    if (registrationId) {
+      http.setFlash(res, {
+        type: 'ok',
+        message: bi(
+          req.locale,
+          `المشروع اتحدد للعميل ده: ${body.project_name || body.project_ref || ''}. الموافقة دلوقتي متاحة.`,
+          `The project is set for this client: ${body.project_name || body.project_ref || ''}. Approval is now open.`
         )
       });
       return res.redirect(303, where);
