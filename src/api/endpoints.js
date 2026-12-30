@@ -312,7 +312,7 @@ def({
   auth: 'public',
   body: { token: 'string', password: 'string', password_confirm: 'string' },
   handler: async (ctx) => {
-    const gate = security.limiter.hit(`setup-password:${ctx.req.ip}`, 10, 3600_000);
+    const gate = security.limiter.guard(`setup-password:${ctx.req.ip}`, 10, 3600_000);
     if (!gate.allowed) throw new ApiError(429, 'rate_limited', 'Too many attempts', 'محاولات كتير');
     const record = tokens.resolve(String(ctx.body.token || ''), 'account_setup');
     if (!record) throw new ApiError(400, 'invalid_token', 'Invalid or expired setup link', 'رابط التفعيل منتهي أو غير صالح');
@@ -356,8 +356,24 @@ def({
     terms: 'boolean'
   },
   handler: async (ctx) => {
-    const gate = security.limiter.hit(`register:${ctx.req.ip}`, config.limits.registrationPerHour, 3600_000);
-    if (!gate.allowed) throw new ApiError(429, 'rate_limited', 'Too many requests', 'محاولات كتير');
+    // Two keys, because one address is not one person: the email identifies the
+    // person and gets the low ceiling, the IP identifies a flood and gets a high
+    // one. Either refusal stops the request.
+    const ipGate = security.limiter.guard(
+      `register-ip:${ctx.req.ip}`,
+      config.limits.registrationPerIpPerHour,
+      3600_000
+    );
+    if (!ipGate.allowed) throw new ApiError(429, 'rate_limited', 'Too many requests', 'محاولات كتير');
+    const email = String((ctx.body && ctx.body.email) || '').trim().toLowerCase();
+    if (email) {
+      const emailGate = security.limiter.guard(
+        `register-email:${email}`,
+        config.limits.registrationPerEmailPerHour,
+        3600_000
+      );
+      if (!emailGate.allowed) throw new ApiError(429, 'rate_limited', 'Too many requests', 'محاولات كتير');
+    }
     const result = await registration.submit(ctx.body, { req: ctx.req });
     if (!result.ok) throw new ApiError(422, 'validation_failed', 'Validation failed', 'بيانات غير صحيحة', { fields: result.errors });
     return { status: 201, body: { reference: result.reference, status: result.autoApproved ? 'approved' : 'pending' } };

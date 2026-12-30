@@ -175,7 +175,7 @@ async function login({ phone, pin, req, res }) {
   const key = phoneKey(phone);
   if (!key) return { ok: false, reason: 'invalid', message: generic };
 
-  const gate = security.limiter.hit(`courier:${req.ip}:${key}`, 10, 10 * 60 * 1000);
+  const gate = security.limiter.guard(`courier:${req.ip}:${key}`, 10, 10 * 60 * 1000);
   if (!gate.allowed) {
     return {
       ok: false,

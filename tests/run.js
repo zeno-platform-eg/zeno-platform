@@ -128,6 +128,18 @@ function client() {
   return { request, cookies, get: (u, o) => request('GET', u, o), post: (u, form, o) => request('POST', u, { form, ...o }) };
 }
 
+/** Clear every window, in memory and in the shared table: tests start from zero. */
+function clearRateLimits() {
+  security.limiter.hits.clear();
+  db.run('DELETE FROM rate_limits');
+}
+
+/** Clear the registration windows, in memory and in the shared table. */
+function clearRegistrationLimits() {
+  clearRateLimits();
+  db.run("DELETE FROM rate_limits WHERE key LIKE 'register-%'");
+}
+
 function extractCsrf(html) {
   const m = html.match(/name="_csrf" value="([^"]+)"/);
   return m ? m[1] : null;
@@ -241,7 +253,7 @@ async function main() {
   });
   let regReference = null;
   await test('valid registration creates a pending request', async () => {
-    security.limiter.hits.clear();
+    clearRateLimits();
     const res = await anon.post('/register', { _csrf: regCsrf, ...REG });
     equal(res.status, 303);
     assert(res.location.includes('/register/success'), 'expected success redirect');
@@ -252,7 +264,7 @@ async function main() {
     assert(row.password_hash.startsWith('scrypt$'), 'password not hashed with scrypt');
   });
   await test('duplicate pending registration for the same email is rejected', async () => {
-    security.limiter.hits.clear();
+    clearRateLimits();
     const res = await anon.get('/register');
     const csrf = extractCsrf(res.text);
     const dup = await anon.post('/register', { _csrf: csrf, ...REG });
@@ -263,7 +275,7 @@ async function main() {
   await test('a trial activates automatically on registration (Founder decision)', async () => {
     settings.set('trial.auto_activate', true);
     settings.set('trial.enabled', true);
-    security.limiter.hits.clear();
+    clearRateLimits();
     const auto = client();
     const page = await auto.get('/register');
     const csrf = extractCsrf(page.text);
@@ -358,7 +370,7 @@ async function main() {
     assert(res.text.includes('متجر النور'), 'tenant name missing');
   });
   await test('a rejected request never creates a tenant', async () => {
-    security.limiter.hits.clear();
+    clearRateLimits();
     const c = client();
     const reg = await c.get('/register');
     const csrf = extractCsrf(reg.text);
@@ -654,7 +666,7 @@ async function main() {
   // ── 8. Trials and subscriptions ──────────────────────────────────────────
   suite('Trials and subscriptions');
   await test('a trial is optional: approval without a trial awaits payment', async () => {
-    security.limiter.hits.clear();
+    clearRateLimits();
     const c = client();
     const reg = await c.get('/register');
     await c.post('/register', { _csrf: extractCsrf(reg.text), ...REG, email: 'notrial@test.dev', company_name: 'شركة بدون تجربة' });
@@ -908,21 +920,41 @@ async function main() {
     }
     equal(last, 429, 'no rate limiting after repeated failures');
   });
-  await test('registration is rate limited per IP', async () => {
-    security.limiter.hits.clear();
+  await test('registration is rate limited per email address, at the third request', async () => {
+    clearRegistrationLimits();
     const flood = client();
     let last = 0;
-    for (let i = 0; i < 7; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
       const page = await flood.get('/register');
       const res = await flood.post('/register', {
         _csrf: extractCsrf(page.text),
         ...REG,
-        email: `flood${i}@test.dev`,
+        email: 'flood@test.dev',
         company_name: `شركة ${i}`
       });
       last = res.status;
     }
-    equal(last, 429, 'registration not rate limited');
+    equal(last, 429, 'registration from one address was not refused');
+    const row = db.get("SELECT hits FROM rate_limits WHERE key = ? ORDER BY window_start DESC LIMIT 1", [
+      'register-email:flood@test.dev'
+    ]);
+    assert(row && Number(row.hits) >= 3, 'the refusal was not counted in the shared table');
+    clearRegistrationLimits();
+  });
+
+  await test('the per-IP ceiling refuses a flood without refusing a shared address', async () => {
+    clearRegistrationLimits();
+    const ceiling = require('../src/config').limits.registrationPerIpPerHour;
+    assert(ceiling >= 10, 'the per-IP ceiling is too low for a shared carrier address');
+    let refusedAt = 0;
+    for (let i = 1; i <= ceiling + 1; i += 1) {
+      const gate = security.limiter.guard('register-ip:203.0.113.7', ceiling, 3600_000);
+      if (!gate.allowed) refusedAt = i;
+    }
+    equal(refusedAt, ceiling + 1, 'the IP ceiling did not refuse the request past its limit');
+    const one = security.limiter.guard('register-ip:203.0.113.8', ceiling, 3600_000);
+    equal(one.allowed, true, 'one registration from a fresh address was refused');
+    db.run("DELETE FROM rate_limits WHERE key LIKE 'register-ip:%'");
   });
   await test('the database rejects a duplicate email at the constraint level', async () => {
     let threw = false;
@@ -1293,7 +1325,7 @@ async function main() {
   await test('the Founder types the length and the amount, at approval and after it, and the client reads them', async () => {
     // A request approved as a paid rental: three months for 1,200 typed on the
     // approval screen, not the plan's price and not a global default.
-    security.limiter.hits.clear();
+    clearRateLimits();
     const c = client();
     const reg = await c.get('/register');
     await c.post('/register', { _csrf: extractCsrf(reg.text), ...REG, email: 'rental@nour.test', company_name: 'ورشة سلمى', phone: '01098765432' });
@@ -1358,7 +1390,7 @@ async function main() {
   suite('Trial-abuse prevention');
   await test('a second trial on the same phone number is blocked automatically', async () => {
     settings.set('trial.auto_activate', true);
-    security.limiter.hits.clear();
+    clearRateLimits();
     const c = client();
     const page = await c.get('/register');
     const res = await c.post('/register', {
@@ -1379,7 +1411,7 @@ async function main() {
     assert(note, 'blocked trial did not notify the customer');
   });
   await test('a second trial on the same email domain is blocked too', async () => {
-    security.limiter.hits.clear();
+    clearRegistrationLimits();
     const c = client();
     const page = await c.get('/register');
     const res = await c.post('/register', {
@@ -1395,7 +1427,7 @@ async function main() {
     equal(sub.status, 'pending', 'a repeated email domain still received a trial');
   });
   await test('a fresh phone and domain still gets a trial', async () => {
-    security.limiter.hits.clear();
+    clearRegistrationLimits();
     const c = client();
     const page = await c.get('/register');
     const res = await c.post('/register', {

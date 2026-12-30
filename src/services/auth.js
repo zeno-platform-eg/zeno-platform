@@ -36,7 +36,7 @@ async function login({ email, password, surface, req, res }) {
   const normalized = String(email || '').trim().toLowerCase();
   const key = `login:${surface}:${req.ip}:${normalized}`;
   const windowMs = config.limits.loginWindowMinutes * 60 * 1000;
-  const gate = security.limiter.hit(key, config.limits.loginAttemptsPerWindow, windowMs);
+  const gate = security.limiter.guard(key, config.limits.loginAttemptsPerWindow, windowMs);
   if (!gate.allowed) {
     return {
       ok: false,

@@ -119,6 +119,16 @@ class RateLimiter {
 
   sweep() {
     const now = Date.now();
+    // A window that has passed is not worth a row. Cleared a few times an hour,
+    // not on every sweep, so the cleanup is never the busy part of a request.
+    if (now - (this.lastSharedSweep || 0) > 10 * 60_000) {
+      this.lastSharedSweep = now;
+      try {
+        require('../db').run('DELETE FROM rate_limits WHERE updated_at < now() - interval \'1 day\'');
+      } catch (err) {
+        /* the table arrives with its migration; until then there is nothing to clear */
+      }
+    }
     for (const [key, entry] of this.hits) {
       entry.stamps = entry.stamps.filter((t) => now - t < entry.windowMs);
       if (entry.stamps.length === 0) this.hits.delete(key);
@@ -145,10 +155,69 @@ class RateLimiter {
 
   reset(key) {
     this.hits.delete(key);
+    // The shared count has to be cleared with it: a successful sign-in or a
+    // finished registration clears that key everywhere, not only here.
+    try {
+      require('../db').run('DELETE FROM rate_limits WHERE key = ?', [key]);
+    } catch (err) {
+      /* no table yet: there is nothing shared to clear */
+    }
   }
 }
 
+/**
+ * A limit that holds across processes.
+ *
+ * The window above lives in this process, which is the right shape for the
+ * throttles that only protect a shop's own endpoints. It is the wrong shape for
+ * a password: with three processes a guess gets three windows. So the counts
+ * that decide whether somebody may sign in, register or set a password are kept
+ * in one row per key per window in the database, and the in-memory window is
+ * only the cheap first look that can refuse without asking.
+ *
+ * Fixed windows rather than sliding ones: a key gets `limit` attempts per
+ * window, and the window starts when the first attempt lands. That is slightly
+ * more generous than the sliding window at the boundary, and it is the price of
+ * one row instead of one row per attempt.
+ */
+function sharedHit(key, limit, windowMs) {
+  const now = Date.now();
+  const windowStart = Math.floor(now / windowMs) * windowMs;
+  const db = require('../db');
+  const row = db.get(
+    `INSERT INTO rate_limits (key, window_start, hits, updated_at)
+     VALUES (?, ?, 1, now())
+     ON CONFLICT (key, window_start) DO UPDATE SET hits = rate_limits.hits + 1, updated_at = now()
+     RETURNING hits`,
+    [key, windowStart]
+  );
+  const hits = Number(row ? row.hits : 1);
+  if (hits > limit) {
+    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((windowStart + windowMs - now) / 1000)) };
+  }
+  return { allowed: true, remaining: Math.max(0, limit - hits) };
+}
+
+/** Keys whose refusal must be the same in every process. */
+const SHARED_PREFIXES = ['login:', 'setup-password:', 'register-ip:', 'register-email:', 'courier:'];
+
 const limiter = new RateLimiter();
+limiter.sharedHit = sharedHit;
+
+/** Record a hit, refusing on the shared count when the key is a security one. */
+limiter.guard = function guard(key, limit, windowMs) {
+  const local = this.hit(key, limit, windowMs);
+  if (!local.allowed) return local;
+  if (!SHARED_PREFIXES.some((prefix) => key.startsWith(prefix))) return local;
+  try {
+    return sharedHit(key, limit, windowMs);
+  } catch (err) {
+    // The table arrives with its migration. If it is not there yet, the
+    // per-process window still refuses what it always refused: a limiter that
+    // throws would turn a missing table into a sign-in outage.
+    return local;
+  }
+};
 
 /** Hardening headers. CSP allows only same-origin assets. */
 function securityHeaders(req, res, next) {

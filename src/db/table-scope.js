@@ -24,7 +24,7 @@ const PLATFORM = [
   'plans', 'plan_features', 'plan_includes', 'features',
   'platform_invoices', 'invoice_items', 'payments',
   'registration_requests', 'support_access_grants',
-  'platform_settings', 'notification_templates', 'sessions',
+  'platform_settings', 'notification_templates', 'sessions', 'rate_limits',
   // Three tables the roles and clients work added. Each is on the platform side
   // because the row is the platform's record, not the merchant's trading:
   // · tenant_notices — written by the Founder and its receipt names a platform

@@ -86,7 +86,14 @@ const config = {
   limits: {
     loginAttemptsPerWindow: 8,
     loginWindowMinutes: 15,
-    registrationPerHour: 5,
+    // Registration is counted twice, because one address is not one person:
+    // a large share of his market reaches the internet through carrier NAT, so
+    // a dozen real merchants can share an IP. The address is what identifies a
+    // person and gets the low ceiling; the IP is what identifies a flood and
+    // gets a high one.
+    registrationPerIpPerHour: 20,
+    registrationPerEmailPerHour: 3,
+    registrationPerHour: 20,
     bodyLimitKb: 128
   }
 };
