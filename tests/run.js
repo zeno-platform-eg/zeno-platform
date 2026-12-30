@@ -1518,6 +1518,18 @@ async function main() {
     });
   });
 
+  await test('the impersonation bar carries an ink that reads on its own colour', async () => {
+    // The strip that says Control is inside a customer's account used to write a
+    // near-white label on a pale cyan gradient. The ink is derived from the two
+    // stops now, so it is dark here and would flip to white if either stop went dark.
+    const res = await anon.get('/theme.css');
+    equal(res.status, 200);
+    assert(res.text.includes('--imp-ink:#04101f'), `the bar ink is not the dark ink: ${res.text}`);
+    assert(res.text.includes('--imp-from:#67e8f9'), 'the bar colour is missing from the sheet');
+    const theme = require('../src/routes/theme');
+    equal(theme.inkFor('#67e8f9'), '#04101f', 'a pale cyan should take the dark ink');
+  });
+
   await test('a tenant with no store keeps his company identity in the panel', async () => {
     // «الحمد» runs shipping only and still carries a seeded store row with the
     // default navy. That row must not paint over the red he set as his identity.

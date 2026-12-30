@@ -1760,14 +1760,29 @@ body.shop .btn-primary::after {
 .row-more > form, .row-more > button { margin-top: 8px; display: inline-flex; }
 
 /* A workspace opened from Control says whose account is open, on every page. */
+/* The "you are inside a customer's account" strip. The ink comes from
+   --imp-ink, which theme.css derives from these two colours, so the label is
+   never white on a pale bar. The exit button is a solid patch of that same ink
+   with the bar's own light colour as its label: a guaranteed pair, and it stays
+   a button rather than a transparent rim. */
 .impersonation-bar {
   position: sticky; top: 0; z-index: 40;
   display: flex; align-items: center; justify-content: center; gap: 14px;
-  padding: 9px 16px; font-size: 13px; color: #04121f;
-  background: linear-gradient(90deg, #67e8f9, #38bdf8);
+  padding: 9px 16px; font-size: 13px; font-weight: 600;
+  color: var(--imp-ink, #04121f);
+  background: linear-gradient(90deg, var(--imp-from, #67e8f9), var(--imp-to, #38bdf8));
 }
 .impersonation-bar form { margin: 0; }
-.impersonation-bar .btn { background: rgba(4, 18, 31, .82); color: #e6eefc; border: 0; }
+body.shell .impersonation-bar .btn.btn-secondary,
+body.shell .impersonation-bar .btn {
+  background: var(--imp-ink, #04121f);
+  background-image: none;
+  color: var(--imp-from, #67e8f9);
+  border: 0;
+  box-shadow: none;
+}
+body.shell .impersonation-bar .btn.btn-secondary:hover,
+body.shell .impersonation-bar .btn:hover { filter: brightness(1.15); }
 
 /* ── Notices: what the platform wrote to a customer ───────────────────────── */
 .notice-list { display: grid; gap: 10px; margin-top: 12px; }

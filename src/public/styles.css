@@ -579,7 +579,11 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid
 .shop-cats { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
 .shop-cats a { padding: 7px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--ink-2); }
 .shop-cats a.is-active, .shop-cats a:hover { background: var(--shop-primary, #0F2A47); color: #fff; border-color: var(--shop-primary, #0F2A47); text-decoration: none; }
-.shop-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+/* auto-fit, not a fixed count: a store with one product used to sit in the
+   first of four columns with three dead columns beside it. A full row still
+   lays out in four (the wrap is 1074px, so 240px minimums give four columns),
+   and a sparse row lets its cards take the space instead of leaving gaps. */
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
 .shop-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
 .shop-card-media { display: grid; place-items: center; aspect-ratio: 1/1; background: linear-gradient(140deg, #eef2f8, #dde6f2 60%, #eaf0f8); color: #8fa3bb; font-size: 46px; font-weight: 800; overflow: hidden; border-bottom: 1px solid #e6ecf4; }
 .shop-card-media img { width: 100%; height: 100%; object-fit: cover; }
@@ -599,7 +603,7 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid
 .shop-desc { color: var(--ink-2); font-size: 14.5px; white-space: pre-wrap; }
 .shop-foot { background: #0b1b2c; color: #93a8bf; padding: 22px 0; font-size: 13px; }
 .shop-foot strong { color: #fff; }
-@media (max-width: 1000px) { .shop-grid { grid-template-columns: repeat(2, 1fr); } .shop-product { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) { .shop-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .shop-product { grid-template-columns: 1fr; } }
 
 /* Storefront footer: three calm columns on desktop, stacked on phones. */
 .shop-foot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; text-align: start; }

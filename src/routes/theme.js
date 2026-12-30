@@ -23,6 +23,10 @@ const DEFAULT = {
 // picks a pale yellow still gets readable text instead of white on white.
 const INK_DARK = '#04101f';
 const INK_LIGHT = '#ffffff';
+// The bar that says Control is inside a customer's account. Its two colours are
+// the platform's own; the ink written on it is derived from them here, so a
+// change to either colour can never leave white text on a pale strip.
+const IMPERSONATION = { from: '#67e8f9', to: '#38bdf8' };
 
 function color(value, fallback) {
   return typeof value === 'string' && HEX.test(value.trim()) ? value.trim() : fallback;
@@ -122,8 +126,14 @@ function theme(req, res) {
   const uiPrimary = color(runsStore && shop && shop.theme_primary ? shop.theme_primary : brand.color_primary, DEFAULT.primary);
   const uiSecondary = color(runsStore && shop && shop.theme_accent ? shop.theme_accent : brand.color_secondary, DEFAULT.secondary);
   const uiAccent = color(accent, DEFAULT.accent);
+  // Dark ink only when it is readable on both stops of the bar's gradient.
+  const impInk =
+    inkFor(IMPERSONATION.from) === INK_DARK && inkFor(IMPERSONATION.to) === INK_DARK ? INK_DARK : INK_LIGHT;
   const css = [
     ':root{',
+    `--imp-from:${IMPERSONATION.from};`,
+    `--imp-to:${IMPERSONATION.to};`,
+    `--imp-ink:${impInk};`,
     `--tb-primary:${color(brand.color_primary, DEFAULT.primary)};`,
     `--tb-secondary:${color(brand.color_secondary, DEFAULT.secondary)};`,
     `--tb-accent:${accent};`,
