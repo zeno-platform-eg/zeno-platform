@@ -1844,14 +1844,14 @@ body.shell.is-tenant .nav-item.is-active {
 }
 body.shell.is-tenant .nav-item.is-active svg { color: var(--ui-accent, #22d3ee); }
 body.shell.is-tenant .avatar {
-  background: linear-gradient(135deg, var(--ui-secondary, #1b6bff), var(--ui-accent, #22d3ee));
+  background: linear-gradient(135deg, var(--ui-secondary, #1b6bff), color-mix(in srgb, var(--ui-secondary, #1b6bff) 74%, #000));
   color: var(--ui-on-secondary, #fff);
   border-color: color-mix(in srgb, var(--ui-accent, #22d3ee) 46%, transparent);
 }
 body.shell.is-tenant .btn.btn-primary,
 body.shell.is-tenant .btn-primary {
-  background: linear-gradient(135deg, var(--ui-secondary, #1b6bff), var(--ui-accent, #22d3ee));
-  background-image: linear-gradient(135deg, var(--ui-secondary, #1b6bff), var(--ui-accent, #22d3ee));
+  background: linear-gradient(135deg, var(--ui-secondary, #1b6bff), color-mix(in srgb, var(--ui-secondary, #1b6bff) 74%, #000));
+  background-image: linear-gradient(135deg, var(--ui-secondary, #1b6bff), color-mix(in srgb, var(--ui-secondary, #1b6bff) 74%, #000));
   background-size: 100% 100%;
   background-position: 0 0;
   color: var(--ui-on-secondary, #fff);

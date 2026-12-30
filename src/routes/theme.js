@@ -125,7 +125,10 @@ function theme(req, res) {
   // row must never paint over the red and black he set as his company identity.
   const uiPrimary = color(runsStore && shop && shop.theme_primary ? shop.theme_primary : brand.color_primary, DEFAULT.primary);
   const uiSecondary = color(runsStore && shop && shop.theme_accent ? shop.theme_accent : brand.color_secondary, DEFAULT.secondary);
-  const uiAccent = color(accent, DEFAULT.accent);
+  // A store tenant's accent is the store's accent. The logo-derived colour
+  // belongs to the company identity, and it must not land in the middle of a
+  // merchant's own button.
+  const uiAccent = color(runsStore && shop && shop.theme_accent ? shop.theme_accent : accent, DEFAULT.accent);
   // Dark ink only when it is readable on both stops of the bar's gradient.
   const impInk =
     inkFor(IMPERSONATION.from) === INK_DARK && inkFor(IMPERSONATION.to) === INK_DARK ? INK_DARK : INK_LIGHT;
