@@ -85,11 +85,7 @@ function page(ctx, { title, subtitle = '', body, active = 'desk', scripts = [] }
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · ${esc(brandName)}</title>
-<link rel="stylesheet" href="/assets/styles.css">
-<link rel="stylesheet" href="/assets/ship.css">
-<link rel="stylesheet" href="/assets/theme-dark.css">
-<link rel="stylesheet" href="/assets/brand.css">
-<link rel="stylesheet" href="/assets/ui.css">
+<link rel="stylesheet" href="/assets/ship-base.css">
 <link rel="stylesheet" href="/theme.css${tb && tb.tenant_id ? `?t=${encodeURIComponent(tb.tenant_id)}` : ''}">
 </head>
 <body class="ship">

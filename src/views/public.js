@@ -767,10 +767,7 @@ function tenantLoginPage({ locale, tenant, branding, csrf = '', error = '', emai
 <title>${esc(name)}</title>
 ${tenantIcon({ logoUrl: ownLogo, name, color: branding && branding.color_primary })}
 <meta name="theme-color" content="${attr(hexOr(branding && branding.color_primary, '#0F2A47'))}">
-<link rel="stylesheet" href="/assets/styles.css">
-<link rel="stylesheet" href="/assets/theme-dark.css">
-<link rel="stylesheet" href="/assets/brand.css">
-<link rel="stylesheet" href="/assets/ui.css">
+<link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/tenant-login.css">
 <link rel="stylesheet" href="/theme.css?t=${encodeURIComponent(tenant.id)}">
 </head>

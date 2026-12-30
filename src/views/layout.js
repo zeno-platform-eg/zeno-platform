@@ -234,10 +234,7 @@ ${tenantBrand
 <link rel="preload" href="/fonts/zeno-word.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="/fonts/zeno-arabic.ttf" as="font" type="font/ttf" crossorigin>`}
 <meta name="theme-color" content="${attr(hexOr(tenantBrand && tenantBrand.color_primary, '#0B1B2C'))}">
-<link rel="stylesheet" href="/assets/styles.css">
-<link rel="stylesheet" href="/assets/theme-dark.css">
-<link rel="stylesheet" href="/assets/brand.css">
-<link rel="stylesheet" href="/assets/ui.css">
+<link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/theme.css${tenantBrand && tenantBrand.tenant_id ? `?t=${encodeURIComponent(tenantBrand.tenant_id)}` : ''}">
 ${extraCss.map((href) => `<link rel="stylesheet" href="${attr(href)}">`).join('\n')}
 </head>
@@ -378,9 +375,8 @@ ${icons}
 ${tenantMode || plain ? '' : `<link rel="preload" href="/fonts/zeno-word.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="/fonts/zeno-arabic.ttf" as="font" type="font/ttf" crossorigin>`}
 <link rel="stylesheet" href="/fonts/ui/fonts.css">
-<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/theme.css">
-<link rel="stylesheet" href="/assets/theme-dark.css">
 ${bodyClass.split(/\s+/).includes('page-auth') ? '<link rel="stylesheet" href="/assets/auth.css">' : ''}
 ${extraCss.map((href) => `<link rel="stylesheet" href="${attr(href)}">`).join('\n')}
 </head>

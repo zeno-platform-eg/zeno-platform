@@ -775,6 +775,40 @@ async function main() {
     assert([302, 303].includes(res.status), `unexpected status ${res.status}`);
     assert(res.location.startsWith('/control/login'), 'tenant user reached control');
   });
+  suite('the shared stylesheet bundle is newer than its sources');
+  await test('the bundle matches its sources byte for byte, so it can never be quietly older', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const crypto = require('node:crypto');
+    const { BUNDLES } = require('../scripts/build-css');
+    const PUBLIC = path.join(__dirname, '..', 'src', 'public');
+    for (const bundle of BUNDLES) {
+      const parts = bundle.sources.map((name) => {
+        const raw = fs.readFileSync(path.join(PUBLIC, name), 'utf8');
+        const imports = [];
+        const rest = raw.replace(/^\s*@import[^;]+;\s*$/gm, (line) => {
+          const clean = line.trim();
+          if (!imports.includes(clean)) imports.push(clean);
+          return '';
+        });
+        return { name, imports, body: `/* ── ${name} ─────────────────────────────────────────────── */\n${rest}\n` };
+      });
+      const hash = crypto
+        .createHash('sha256')
+        .update(parts.map((p) => `${p.name}:${p.imports.join('')}:${p.body}`).join(''))
+        .digest('hex')
+        .slice(0, 16);
+      const built = fs.readFileSync(path.join(PUBLIC, bundle.out), 'utf8');
+      const stated = (built.match(/source-hash: ([0-9a-f]+)/) || [])[1];
+      equal(stated, hash, `${bundle.out} was not rebuilt after its sources changed (run npm run build:css)`);
+      assert(built.endsWith(parts.map((p) => p.body).join('')), `${bundle.out} does not end with its sources: it was edited by hand`);
+      const gz = fs.readFileSync(path.join(PUBLIC, `${bundle.out}.gz`));
+      assert(gz.length > 0, `${bundle.out}.gz is missing or empty`);
+      const inflated = require('node:zlib').gunzipSync(gz).toString('utf8');
+      equal(inflated, built, `${bundle.out}.gz does not match ${bundle.out}`);
+    }
+  });
+
   suite('a signed assertion carries the identity, and the checks still run');
   {
     const assertionsCore = require('../src/core/requestAssertion');
