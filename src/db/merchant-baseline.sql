@@ -217,7 +217,7 @@ CREATE TABLE IF NOT EXISTS "order_status_history" (
 
 CREATE TABLE IF NOT EXISTS document_counters (
   tenant_id  TEXT NOT NULL,
-  kind       TEXT NOT NULL CHECK (kind IN ('invoice', 'return')),
+  kind       TEXT NOT NULL CHECK (kind IN ('invoice', 'return', 'ship_intake', 'ship_waybill')),
   next_value INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (tenant_id, kind)
 );

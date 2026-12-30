@@ -206,7 +206,7 @@ function coverage(tenantId, carrier) {
 
 function listShipments(tenantId) {
   return db.all(
-    `SELECT s.*, o.number AS order_number, o.customer_name, o.total AS order_total
+    `SELECT s.*, o.number AS order_number, o.customer_name, o.phone, o.city, o.area, o.total AS order_total
        FROM shipments s JOIN orders o ON o.id = s.order_id
       WHERE s.tenant_id = ? ORDER BY s.created_at DESC LIMIT 200`,
     [tenantId]

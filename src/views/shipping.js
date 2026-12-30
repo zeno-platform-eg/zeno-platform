@@ -126,24 +126,25 @@ function zonesPage(ctx, { zones, shipments = [], editing = null, carriers = [], 
     ],
     rows: shipments.map((row) => [
       `<a href="/app/store/orders/${attr(row.order_id)}">${esc(row.order_number)}</a>`,
-      esc(row.customer_name),
-      esc(row.carrier_name || '—'),
-      row.tracking_number ? `<span class="mono">${esc(row.tracking_number)}</span>` : '—',
+      `<strong>${esc(row.customer_name)}</strong>${row.phone ? `<div class="muted mono" dir="ltr">${esc(row.phone)}</div>` : ''}`,
+      esc(row.carrier_name || (row.merchant_name ? row.merchant_name : '—')),
+      row.tracking_number ? `<span class="mono" dir="ltr">${esc(row.tracking_number)}</span>` : '—',
       `<span class="badge badge-${row.status === 'delivered' ? 'ok' : row.status === 'refused' ? 'danger' : 'info'}">${esc(row.lifecycle_status ? require('../services/shipLifecycle').label(row.lifecycle_status, locale) : statusLabel(row.status))}</span>`,
       esc(money(row.cost)),
       esc(money(row.cod_amount)),
       `<span class="pos-hold-actions">
         <a class="btn btn-secondary btn-sm" href="/app/store/orders/${attr(row.order_id)}">${esc(bi(locale, 'افتح الطلب', 'Open order'))}</a>
-        ${row.tracking_number ? `<a class="btn btn-ghost btn-sm" href="/ship/waybills/${attr(row.id)}">${esc(bi(locale, 'البوليصة', 'Waybill'))}</a>` : ''}
+        <a class="btn btn-ghost btn-sm" href="/ship/waybills/${attr(row.id)}">${esc(bi(locale, 'البوليصة', 'Waybill'))}</a>
         ${row.carrier_code ? `<form method="post" action="/ship/shipments/${attr(row.id)}/sync" class="inline-form"><input type="hidden" name="_csrf" value="${attr(ctx.csrf)}"><button class="btn btn-ghost btn-sm" type="submit">${esc(bi(locale, 'حدّث الحالة', 'Sync status'))}</button></form>` : ''}
         ${row.label_url ? `<a class="btn btn-secondary btn-sm" href="${attr(row.label_url)}" target="_blank" rel="noopener">${esc(bi(locale, 'بوليصة الشركة', "Carrier's label"))}</a>` : (row.carrier_code && row.tracking_number && canConnect ? `<form method="post" action="/ship/shipments/${attr(row.id)}/label" class="inline-form"><input type="hidden" name="_csrf" value="${attr(ctx.csrf)}"><button class="btn btn-ghost btn-sm" type="submit">${esc(bi(locale, 'نزّل بوليصة الشركة', "Get the carrier's label"))}</button></form>` : '')}
       </span>`
     ]),
-    empty: bi(locale, 'مفيش شحنات لسه. الشحنة بتتعمل من صفحة الطلب بعد التجهيز.', 'No shipments yet. A shipment is created from the order page once it is prepared.')
+    empty: bi(locale, 'مفيش شحنات لسه. سجّل شحنة من «شحنة جديدة»، أو اربط متجرك واقرا طلباته الواردة.', 'No shipments yet. Record one from “New shipment”, or connect a shop and read its incoming orders.')
   });
 
   const shipmentsPanel = `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'الشحنات', 'Shipments'))}</h2>
+      <a class="btn btn-primary btn-sm" href="/ship/intake">${esc(bi(locale, '+ شحنة جديدة', '+ New shipment'))}</a>
       <a class="btn btn-secondary btn-sm" href="/ship/settlements">${esc(bi(locale, 'التسويات والتحصيل', 'Settlements and COD'))}</a>
       <span class="muted">${esc(bi(locale, 'حالة الشحنة هي نفس حالة الطلب: التسليم بيسلّم الطلب، والرفض بيلغيه ويرجّع المخزون.', 'A shipment carries the order status: delivering it delivers the order, refusing it cancels the order and restores stock.'))}</span></div>
     ${shipmentRows}

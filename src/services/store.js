@@ -1079,7 +1079,9 @@ const STATUSES = ['new', 'confirmed', 'preparing', 'shipped', 'delivered', 'canc
 
 function listOrders(tenantId, { status = 'all', q = '', from = '', to = '', page = 1, perPage = 20 } = {}) {
   const params = [tenantId];
-  let where = 'WHERE tenant_id = ?';
+  // A parcel the shipping desk took in by hand is a row in the same book but not
+  // a sale of this shop: it is not in the shop's list, its totals or its profit.
+  let where = "WHERE tenant_id = ? AND coalesce(source, 'store') <> 'ship_intake'";
   if (status && status !== 'all') {
     where += ' AND status = ?';
     params.push(status);
@@ -1273,7 +1275,7 @@ function toggleCoupon({ tenantId, couponId, isActive, req }) {
  */
 function salesReport(tenantId, { from = '', to = '' } = {}) {
   const params = [tenantId];
-  let where = "WHERE o.tenant_id = ? AND o.status <> 'cancelled'";
+  let where = "WHERE o.tenant_id = ? AND o.status <> 'cancelled' AND coalesce(o.source, 'store') <> 'ship_intake'";
   if (from) { where += ' AND o.created_at >= ?'; params.push(from); }
   if (to) { where += ' AND o.created_at <= ?'; params.push(`${to}T23:59:59.999Z`); }
   const head = db.get(
@@ -1301,7 +1303,7 @@ function salesReport(tenantId, { from = '', to = '' } = {}) {
     params
   );
   const cancelled = db.get(
-    `SELECT count(*) AS c FROM orders o WHERE o.tenant_id = ? AND o.status = 'cancelled'
+    `SELECT count(*) AS c FROM orders o WHERE o.tenant_id = ? AND o.status = 'cancelled' AND coalesce(o.source, 'store') <> 'ship_intake'
       ${from ? 'AND o.created_at >= ?' : ''} ${to ? 'AND o.created_at <= ?' : ''}`,
     [tenantId, ...(from ? [from] : []), ...(to ? [`${to}T23:59:59.999Z`] : [])]
   ).c;
@@ -1428,9 +1430,9 @@ function storeStats(tenantId) {
   const scalar = (sql, params = []) => db.get(sql, params).s;
   const byStatus = {};
   for (const status of STATUSES) {
-    byStatus[status] = one('SELECT count(*) AS c FROM orders WHERE tenant_id = ? AND status = ?', [tenantId, status]);
+    byStatus[status] = one("SELECT count(*) AS c FROM orders WHERE tenant_id = ? AND status = ? AND coalesce(source, 'store') <> 'ship_intake'", [tenantId, status]);
   }
-  const sales = scalar("SELECT coalesce(sum(total),0) AS s FROM orders WHERE tenant_id = ? AND status <> 'cancelled'", [tenantId]);
+  const sales = scalar("SELECT coalesce(sum(total),0) AS s FROM orders WHERE tenant_id = ? AND status <> 'cancelled' AND coalesce(source, 'store') <> 'ship_intake'", [tenantId]);
   // Profit is computed only from order lines whose product carries a recorded
   // cost. A line with no cost is not worth zero cost: it is unknown, and treating
   // it as free is what makes a profit figure read higher than the sales it came
@@ -1440,23 +1442,23 @@ function storeStats(tenantId) {
             coalesce(sum(i.unit_cost * i.quantity),0) AS cogs
        FROM order_items i
        JOIN orders o ON o.id = i.order_id
-      WHERE o.tenant_id = ? AND o.status <> 'cancelled' AND i.unit_cost IS NOT NULL`, [tenantId]);
+      WHERE o.tenant_id = ? AND o.status <> 'cancelled' AND i.unit_cost IS NOT NULL AND coalesce(o.source, 'store') <> 'ship_intake'`, [tenantId]);
   const costedRevenue = Number(costed.sales || 0);
   const costOfGoods = Number(costed.cogs || 0);
   const profit = costedRevenue - costOfGoods;
   const linesMissingCost = one(
     `SELECT count(*) AS c FROM order_items i
        JOIN orders o ON o.id = i.order_id
-      WHERE o.tenant_id = ? AND o.status <> 'cancelled' AND i.unit_cost IS NULL`, [tenantId]);
-  const collected = scalar("SELECT coalesce(sum(total),0) AS s FROM orders WHERE tenant_id = ? AND status = 'delivered'", [tenantId]);
+      WHERE o.tenant_id = ? AND o.status <> 'cancelled' AND i.unit_cost IS NULL AND coalesce(o.source, 'store') <> 'ship_intake'`, [tenantId]);
+  const collected = scalar("SELECT coalesce(sum(total),0) AS s FROM orders WHERE tenant_id = ? AND status = 'delivered' AND coalesce(source, 'store') <> 'ship_intake'", [tenantId]);
   const series = db.all(
     `SELECT substr(created_at, 1, 10) AS day, coalesce(sum(total),0) AS total, count(*) AS orders
-       FROM orders WHERE tenant_id = ? AND status <> 'cancelled'
+       FROM orders WHERE tenant_id = ? AND status <> 'cancelled' AND coalesce(source, 'store') <> 'ship_intake'
       GROUP BY day ORDER BY day DESC LIMIT 14`, [tenantId]).reverse();
   return {
     products: one('SELECT count(*) AS c FROM products WHERE tenant_id = ?', [tenantId]),
     activeProducts: one('SELECT count(*) AS c FROM products WHERE tenant_id = ? AND is_active = 1', [tenantId]),
-    orders: one('SELECT count(*) AS c FROM orders WHERE tenant_id = ?', [tenantId]),
+    orders: one("SELECT count(*) AS c FROM orders WHERE tenant_id = ? AND coalesce(source, 'store') <> 'ship_intake'", [tenantId]),
     newOrders: byStatus.new,
     byStatus,
     revenue: sales,
@@ -1468,7 +1470,7 @@ function storeStats(tenantId) {
     customers: one('SELECT count(*) AS c FROM store_customers WHERE tenant_id = ?', [tenantId]),
     lowStock: one('SELECT count(*) AS c FROM products WHERE tenant_id = ? AND track_stock = 1 AND stock > 0 AND stock <= 5', [tenantId]),
     outOfStock: one('SELECT count(*) AS c FROM products WHERE tenant_id = ? AND track_stock = 1 AND stock <= 0', [tenantId]),
-    returns: one("SELECT count(*) AS c FROM orders WHERE tenant_id = ? AND status = 'cancelled'", [tenantId]),
+    returns: one("SELECT count(*) AS c FROM orders WHERE tenant_id = ? AND status = 'cancelled' AND coalesce(source, 'store') <> 'ship_intake'", [tenantId]),
     series
   };
 }

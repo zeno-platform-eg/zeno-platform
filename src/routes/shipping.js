@@ -16,6 +16,8 @@ const couriers = require('../services/couriers');
 const courierViews = require('../views/couriers');
 const merchantViews = require('../views/shipMerchants');
 const shipMerchants = require('../services/shipMerchants');
+const shipIntake = require('../services/shipIntake');
+const intakeViews = require('../views/shipIntake');
 
 const page = require('./pageContext');
 const { bi } = require('../core/i18n');
@@ -29,6 +31,25 @@ function denied(res) {
     messageAr: 'الحساب ده مش عنده صلاحية إدارة الشحن.',
     messageEn: 'This account cannot manage shipping.'
   });
+}
+
+/** Taking a parcel in is creating one: the action permission, not the screen. */
+function canIntake(req) {
+  return rbac.can(req, 'app.shipping.create') || rbac.can(req, 'app.shipping.carriers');
+}
+
+/**
+ * The token check for the two write routes on this page.
+ *
+ * The Ship router loads the session but does not wrap itself in the workspace's
+ * CSRF guard, so the check is done here, on the routes that write: a form token,
+ * or the header the upload script sends.
+ */
+function verifyCsrf(req) {
+  const expected = req.session && req.session.csrfToken;
+  if (!expected) return false;
+  const provided = (req.body && req.body._csrf ? String(req.body._csrf) : '') || String(req.headers['x-csrf-token'] || '');
+  return Boolean(provided) && require('../core/security').safeEqual(provided, expected);
 }
 
 router.get('/', async (req, res, next) => {
@@ -440,6 +461,135 @@ router.get('/reports', async (req, res, next) => {
     );
   } catch (err) {
     next(err);
+  }
+});
+
+// ── الاستلام: the desk takes a parcel in ───────────────────────────────────
+router.get('/intake', async (req, res, next) => {
+  try {
+    if (!canIntake(req)) return denied(res);
+    const ctx = await page.ctxFor(req);
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'شحنة جديدة', 'New shipment'),
+        active: 'intake',
+        subtitle: bi(req.locale, 'استلام شحنة بإيدك، أو استيراد قايمة اليوم من ملف.', "Take a parcel in by hand, or import the day's list from a file."),
+        scripts: ['/assets/ship-intake.js'],
+        body: intakeViews.intakePage(ctx, {
+          values: {},
+          errors: {},
+          merchants: shipIntake.merchants(req.tenant.id),
+          recent: shipIntake.recent(req.tenant.id)
+        })
+      })
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/intake', async (req, res, next) => {
+  try {
+    if (!canIntake(req)) return denied(res);
+    if (!verifyCsrf(req)) {
+      return errorView.send(res, 403, {
+        titleAr: 'طلب غير صالح',
+        titleEn: 'Invalid request',
+        messageAr: 'الصفحة انتهت صلاحيتها. أعد تحميلها وحاول تاني.',
+        messageEn: 'The page expired. Reload it and try again.'
+      });
+    }
+    const ctx = await page.ctxFor(req);
+    try {
+      const made = shipIntake.create({ tenantId: req.tenant.id, data: req.body, actor: req.user, req });
+      http.setFlash(res, {
+        type: 'ok',
+        message: bi(
+          req.locale,
+          `اتسجلت الشحنة ${made.tracking} — ${made.order.customer_name}، تحصيل ${made.shipment.cod_amount} ج.م.`,
+          `Shipment ${made.tracking} recorded — ${made.order.customer_name}, ${made.shipment.cod_amount} EGP to collect.`
+        )
+      });
+      return res.redirect(303, '/ship');
+    } catch (err) {
+      if (err.code !== 'INVALID_INTAKE') throw err;
+      return res.status(422).type('html').send(
+        require('../views/shipShell').page(ctx, {
+          title: bi(req.locale, 'شحنة جديدة', 'New shipment'),
+          active: 'intake',
+          subtitle: bi(req.locale, 'فيه خانة محتاجة تصحيح — البيانات اللي كتبتها محفوظة.', 'One field needs fixing — what you typed is kept.'),
+          scripts: ['/assets/ship-intake.js'],
+          body: intakeViews.intakePage(ctx, {
+            values: err.values || req.body,
+            errors: err.fields || {},
+            merchants: shipIntake.merchants(req.tenant.id),
+            recent: shipIntake.recent(req.tenant.id)
+          })
+        })
+      );
+    }
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/intake/template.csv', async (req, res, next) => {
+  try {
+    if (!canIntake(req)) return denied(res);
+    res.setHeader('content-type', 'text/csv; charset=utf-8');
+    res.setHeader('content-disposition', 'attachment; filename="ship-intake-template.csv"');
+    // The BOM is what makes Excel open Arabic column names instead of mojibake.
+    return res.send(`\uFEFF${shipIntake.templateCsv()}`);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/intake/import', express.raw({ type: () => true, limit: '8mb' }), async (req, res, next) => {
+  try {
+    if (!canIntake(req)) return denied(res);
+    if (!verifyCsrf(req)) {
+      return errorView.send(res, 403, {
+        titleAr: 'طلب غير صالح',
+        titleEn: 'Invalid request',
+        messageAr: 'الصفحة انتهت صلاحيتها. أعد تحميلها وحاول تاني.',
+        messageEn: 'The page expired. Reload it and try again.'
+      });
+    }
+    const isBuffer = Buffer.isBuffer(req.body) && req.body.length > 0;
+    const pasted = !isBuffer && req.body && typeof req.body.rows === 'string' ? req.body.rows : '';
+    if (!isBuffer && !pasted.trim()) {
+      http.setFlash(res, { type: 'error', message: bi(req.locale, 'مفيش ملف ولا صفوف — ارفع الملف أو الزق الصفوف.', 'No file and no rows — upload the file or paste the rows.') });
+      return res.redirect(303, '/ship/intake');
+    }
+    const result = await shipIntake.importFile({
+      tenantId: req.tenant.id,
+      buffer: isBuffer ? req.body : null,
+      text: pasted,
+      actor: req.user,
+      req
+    });
+    const failedLine = result.failed.slice(0, 5).map((row) => `سطر ${row.line}: ${row.message}`).join(' · ');
+    const more = result.failed.length > 5 ? bi(req.locale, ` وغيرها ${result.failed.length - 5}`, ` and ${result.failed.length - 5} more`) : '';
+    const summary = result.failed.length
+      ? bi(
+        req.locale,
+        `اتسجلت ${result.created.length} شحنة من ${result.total}، وفيه ${result.failed.length} سطر محتاج تصحيح — ${failedLine}${more}`,
+        `${result.created.length} of ${result.total} parcels recorded; ${result.failed.length} row(s) need fixing — ${failedLine}${more}`
+      )
+      : bi(
+        req.locale,
+        `اتسجلت ${result.created.length} شحنة من القايمة، وبوليصاتها جاهزة للطبع.`,
+        `${result.created.length} parcels recorded from the list, and their waybills are ready to print.`
+      );
+    http.setFlash(res, { type: result.failed.length ? 'error' : 'ok', message: summary });
+    return res.redirect(303, '/ship/intake');
+  } catch (err) {
+    if (err.code === 'EMPTY_IMPORT') {
+      http.setFlash(res, { type: 'error', message: err.message });
+      return res.redirect(303, '/ship/intake');
+    }
+    return next(err);
   }
 });
 

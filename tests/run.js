@@ -100,7 +100,7 @@ let BASE = '';
 
 function client() {
   const cookies = jar();
-  async function request(method, url, { form, json, headers = {}, redirect = 'manual' } = {}) {
+  async function request(method, url, { form, json, raw, headers = {}, redirect = 'manual' } = {}) {
     const opts = { method, headers: { ...headers }, redirect };
     if (form) {
       opts.body = new URLSearchParams(form).toString();
@@ -108,6 +108,9 @@ function client() {
     } else if (json) {
       opts.body = JSON.stringify(json);
       opts.headers['content-type'] = 'application/json';
+    } else if (raw !== undefined) {
+      // A file the browser would send as its own bytes: a spreadsheet, not a form.
+      opts.body = raw;
     }
     const cookieHeader = cookies.header();
     if (cookieHeader) opts.headers.cookie = cookieHeader;
@@ -3450,6 +3453,162 @@ async function main() {
       assert(['pending', 'out_for_delivery', 'delivered', 'refused', 'postponed'].includes(mapped), `${name} mapped to ${mapped}`);
     }
     equal(shipbluAdapter.WEBHOOK_EVENTS.length, 16);
+  });
+
+  // ── الاستلام: a shipping desk takes a parcel in ─────────────────────────
+  suite('Shipment intake');
+
+  await test('the desk offers a new-shipment form and a spreadsheet import', async () => {
+    const res = await tenantOwner.get('/ship/intake');
+    equal(res.status, 200);
+    for (const name of ['name', 'phone', 'governorate', 'area', 'address', 'merchant_name', 'product', 'quantity', 'price', 'shipping', 'cod', 'weight_g', 'notes']) {
+      assert(res.text.includes(`name="${name}"`), `the form has no ${name} field`);
+    }
+    assert(res.text.includes('شحنة جديدة'), 'the page is not titled as a new shipment');
+    assert(res.text.includes('استيراد قايمة اليوم'), 'the import panel is missing');
+    assert(res.text.includes('/ship/intake/template.csv'), 'the template download is missing');
+    assert(res.text.includes('enctype') === false, 'the form posts as a multipart form nothing can read');
+  });
+
+  let intakeShipmentId = null;
+  await test('a walk-in parcel becomes an order and a shipment the rest of the system reads', async () => {
+    const page = await tenantOwner.get('/ship/intake');
+    const csrf = extractCsrf(page.text);
+    const before = db.get('SELECT count(*) AS c FROM shipments WHERE tenant_id = ?', [tenantAId]).c;
+    const res = await tenantOwner.post('/ship/intake', {
+      _csrf: csrf,
+      name: 'منى عبد الله',
+      phone: '01012345678',
+      governorate: 'القليوبية',
+      area: 'بنها',
+      address: 'شارع النيل ٥، الدور التاني',
+      merchant_name: 'متجر النيل',
+      product: 'فستان قطن مقاس M',
+      quantity: '2',
+      price: '350',
+      shipping: '45',
+      weight_g: '900',
+      notes: 'اتصل قبل الوصول'
+    });
+    equal(res.status, 303, 'the intake form did not accept the parcel');
+    equal(db.get('SELECT count(*) AS c FROM shipments WHERE tenant_id = ?', [tenantAId]).c, before + 1, 'no shipment was written');
+
+    const shipment = db.get('SELECT * FROM shipments WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 1', [tenantAId]);
+    intakeShipmentId = shipment.id;
+    equal(shipment.source, 'walk_in');
+    equal(Number(shipment.cod_amount), 745, 'the cash to collect is price × quantity + shipping');
+    equal(Number(shipment.weight_g), 900);
+    assert(/^SH\d{2}\d{6}$/.test(shipment.tracking_number), `the waybill number is not a desk number: ${shipment.tracking_number}`);
+    equal(shipment.lifecycle_status, 'new');
+    equal(shipment.merchant_name, 'متجر النيل');
+
+    const order = db.get('SELECT * FROM orders WHERE id = ?', [shipment.order_id]);
+    equal(order.source, 'ship_intake');
+    equal(order.customer_name, 'منى عبد الله');
+    equal(order.phone, '01012345678');
+    equal(order.city, 'القليوبية');
+    equal(order.area, 'بنها');
+    equal(order.status, 'shipped', 'a parcel born in the desk is already in the desk');
+    equal(Number(order.total), 745);
+    const items = db.all('SELECT * FROM order_items WHERE order_id = ?', [order.id]);
+    equal(items.length, 1, 'the parcel has no line describing what is inside');
+    equal(items[0].name, 'فستان قطن مقاس M');
+    equal(Number(items[0].line_total), 700);
+
+    // The parcel is in the desk's own list, and the COD report already counts it.
+    const desk = await tenantOwner.get('/ship');
+    assert(desk.text.includes(shipment.tracking_number), 'the new parcel is not on the desk');
+    const cod = shippingService.codReport(tenantAId);
+    assert(Number(cod.totals.expected) >= 745, 'the COD report does not count the parcel');
+    assert(cod.rows.some((row) => row.id === shipment.id), 'the parcel is not in the COD queue');
+    // The lifecycle log opens on it, chained like every other parcel.
+    const chain = require('../src/services/shipLifecycle').verifyChain(tenantAId, shipment.id);
+    equal(chain.ok, true, 'the parcel has no intact transition log');
+  });
+
+  await test('a parcel with no name or phone is refused and nothing is written', async () => {
+    const page = await tenantOwner.get('/ship/intake');
+    const csrf = extractCsrf(page.text);
+    const before = db.get('SELECT count(*) AS c FROM shipments WHERE tenant_id = ?', [tenantAId]).c;
+    const res = await tenantOwner.post('/ship/intake', { _csrf: csrf, name: 'أ', phone: '123' });
+    equal(res.status, 422, 'an empty parcel was accepted');
+    assert(res.text.includes('اسم العميل'), 'the name error is not shown');
+    assert(res.text.includes('رقم الموبايل'), 'the phone error is not shown');
+    equal(db.get('SELECT count(*) AS c FROM shipments WHERE tenant_id = ?', [tenantAId]).c, before, 'a refused parcel was written anyway');
+  });
+
+  await test('a write without the form token is refused', async () => {
+    const res = await tenantOwner.post('/ship/intake', { name: 'بلا توكن', phone: '01012345678', governorate: 'القاهرة', address: 'شارع', product: 'حاجة', quantity: '1' });
+    equal(res.status, 403, 'the intake form accepted a post with no CSRF token');
+  });
+
+  await test("the day's list imports from a CSV, and a bad row is reported instead of stopping the batch", async () => {
+    const page = await tenantOwner.get('/ship/intake');
+    const csrf = extractCsrf(page.text);
+    const csv = [
+      'اسم العميل,الموبايل,المحافظة,المنطقة,العنوان,التاجر,المنتج,الكمية,السعر,سعر الشحن,التحصيل',
+      'أحمد سمير,01098765432,الجيزة,الدقي,شارع ٩,متجر النيل,قميص,1,250,40,290',
+      'سارة محمود,0111,القاهرة,مدينة نصر,عمارة ٣,,حقيبة,1,400,50,450',
+      'كريم فؤاد,01233445566,الإسكندرية,سيدي جابر,شارع بورسعيد,,ساعة,1,600,55,'
+    ].join('\n');
+    const before = db.get("SELECT count(*) AS c FROM shipments WHERE tenant_id = ? AND source = 'walk_in'", [tenantAId]).c;
+    const res = await tenantOwner.request('POST', '/ship/intake/import', {
+      raw: Buffer.from(csv, 'utf8'),
+      headers: { 'content-type': 'text/csv; charset=utf-8', 'x-csrf-token': csrf }
+    });
+    equal(res.status, 303, 'the import was refused');
+    const after = db.get("SELECT count(*) AS c FROM shipments WHERE tenant_id = ? AND source = 'walk_in'", [tenantAId]).c;
+    equal(after, before + 2, 'the batch did not land both good rows');
+    const flashPage = await tenantOwner.get('/ship/intake');
+    assert(/سطر 3/.test(flashPage.text), 'the failed line is not named on the page');
+    assert(/اتسجلت 2 شحنة/.test(flashPage.text), 'the number recorded is not reported');
+    const kreem = db.get("SELECT s.*, o.customer_name FROM shipments s JOIN orders o ON o.id = s.order_id WHERE s.tenant_id = ? AND o.customer_name = 'كريم فؤاد'", [tenantAId]);
+    assert(kreem, 'the third good row was not written');
+    equal(Number(kreem.cod_amount), 655, 'an empty COD column was not added up');
+  });
+
+  await test('the same list imports from an Excel file', async () => {
+    const ExcelJS = require('exceljs');
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('قايمة');
+    sheet.addRow(['اسم العميل', 'الموبايل', 'المحافظة', 'المنطقة', 'العنوان', 'المنتج', 'الكمية', 'السعر', 'سعر الشحن', 'التحصيل']);
+    sheet.addRow(['هدى إبراهيم', '01555667788', 'المنوفية', 'شبين الكوم', 'شارع الجيش ٧', 'طقم أواني', 1, 320, 45, 365]);
+    const buffer = await workbook.xlsx.writeBuffer();
+    const page = await tenantOwner.get('/ship/intake');
+    const csrf = extractCsrf(page.text);
+    const res = await tenantOwner.request('POST', '/ship/intake/import', {
+      raw: Buffer.from(buffer),
+      headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'x-csrf-token': csrf }
+    });
+    equal(res.status, 303, 'the Excel file was refused');
+    const row = db.get("SELECT s.*, o.customer_name FROM shipments s JOIN orders o ON o.id = s.order_id WHERE s.tenant_id = ? AND o.customer_name = 'هدى إبراهيم'", [tenantAId]);
+    assert(row, 'the Excel row was not written');
+    equal(Number(row.cod_amount), 365);
+  });
+
+  await test('the desk is closed to an account with no shipping permission', async () => {
+    // The cashier from the permissions suite: a real signed-in person without
+    // the shipping permission.
+    const staff = client();
+    const login = await staff.get('/app/login');
+    const signed = await staff.post('/app/login', { _csrf: extractCsrf(login.text), email: 'cashier@nour.test', password: 'SunrisePass778' });
+    equal(signed.status, 303, 'the cashier could not sign in');
+    const page = await staff.get('/ship/intake');
+    equal(page.status, 403, 'a cashier reached the intake form');
+    const post = await staff.post('/ship/intake', { name: 'محاولة', phone: '01012345678', governorate: 'القاهرة', address: 'شارع', product: 'حاجة', quantity: '1' });
+    equal(post.status, 403, 'a cashier wrote a parcel');
+  });
+
+  await test("a parcel the desk took in is not counted as the shop's own sale", async () => {
+    // The same tenant runs a shop and a desk: the walk-in parcel is in the
+    // company's book, but it is not a sale of the shop.
+    const list = storeService.listOrders(tenantAId, { perPage: 100 });
+    assert(!list.rows.some((row) => String(row.number).startsWith('W-')), 'a desk parcel sits in the shop order list');
+    const stats = storeService.storeStats(tenantAId);
+    const walkInTotal = db.get("SELECT coalesce(sum(total),0) AS s FROM orders WHERE tenant_id = ? AND source = 'ship_intake'", [tenantAId]).s;
+    assert(Number(walkInTotal) > 0, 'the fixture wrote no walk-in order');
+    const shopSales = db.get("SELECT coalesce(sum(total),0) AS s FROM orders WHERE tenant_id = ? AND source <> 'ship_intake' AND status <> 'cancelled'", [tenantAId]).s;
+    equal(Number(stats.revenue), Number(shopSales), "the shop's revenue includes a desk parcel");
   });
 
   suite('Shipping pricing and the checkout quote');

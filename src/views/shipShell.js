@@ -12,6 +12,7 @@ const { t, bi } = require('../core/i18n');
 
 const NAV = [
   { key: 'dashboard', href: '/ship/dashboard' },
+  { key: 'intake', href: '/ship/intake' },
   { key: 'incoming', href: '/ship/incoming' },
   { key: 'pickups', href: '/ship/pickups' },
   { key: 'desk', href: '/ship' },
@@ -33,6 +34,7 @@ const NAV = [
 function navLabel(locale, key) {
   return {
     dashboard: bi(locale, 'اللوحة', 'Dashboard'),
+    intake: bi(locale, 'شحنة جديدة', 'New shipment'),
     desk: bi(locale, 'الشحنات', 'Shipments'),
     incoming: bi(locale, 'الطلبات الواردة', 'Incoming orders'),
     pickups: bi(locale, 'جدولة الاستلام', 'Pickups'),
@@ -52,7 +54,7 @@ function navLabel(locale, key) {
   }[key];
 }
 
-function page(ctx, { title, subtitle = '', body, active = 'desk' }) {
+function page(ctx, { title, subtitle = '', body, active = 'desk', scripts = [] }) {
   const locale = ctx.locale;
   const user = ctx.user || {};
   // White label: when the tenant has an identity, it is the brand on this bar.
@@ -105,6 +107,7 @@ function page(ctx, { title, subtitle = '', body, active = 'desk' }) {
   ${flash}
   ${body}
 </main>
+${scripts.map((src) => `<script src="${attr(src)}" defer></script>`).join('')}
 <footer class="ship-foot">${esc(tb ? tb.display_name : bi(locale, 'نظام الشحن', 'Ship'))} · ${esc(bi(locale, 'منفصل عن مساحة عمل المتجر', 'a separate system from the merchant workspace'))}</footer>
 </body>
 </html>`;
