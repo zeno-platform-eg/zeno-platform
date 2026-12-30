@@ -162,7 +162,17 @@ const SUPPLEMENT = [
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, account_id TEXT NOT NULL, amount INTEGER NOT NULL,
     reason TEXT, status TEXT NOT NULL DEFAULT 'pending', requested_by TEXT, decided_by TEXT,
     decided_at TEXT, decision_note TEXT, journal_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
-  `CREATE INDEX IF NOT EXISTS idx_money_requests_tenant ON money_requests (tenant_id, status)`
+  `CREATE INDEX IF NOT EXISTS idx_money_requests_tenant ON money_requests (tenant_id, status)`,
+  // إعدادات السياسة: the office's own defaults and its own statuses.
+  `CREATE TABLE IF NOT EXISTS ship_policy (
+    tenant_id TEXT PRIMARY KEY, default_shipping_price INTEGER NOT NULL DEFAULT 0,
+    default_courier_commission INTEGER NOT NULL DEFAULT 0, default_product_price INTEGER NOT NULL DEFAULT 0,
+    commission_statuses TEXT, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS ship_statuses (
+    tenant_id TEXT NOT NULL, key TEXT NOT NULL, name_ar TEXT NOT NULL, name_en TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 100, collection_method TEXT NOT NULL DEFAULT 'cash',
+    counts_completed INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, key))`
 ];
 
 /** Statements from SUPPLEMENT whose table the baseline does not already create. */

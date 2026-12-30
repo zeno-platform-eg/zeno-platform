@@ -598,6 +598,73 @@ function partialPage(ctx, report) {
  * row longer, and the hand-over is a single button that names the count.
  */
 /**
+ * إعدادات السياسة: three numbers, one list of earning statuses, and the office's
+ * own statuses underneath.
+ *
+ * The numbers are what an order assumes when nobody decided: a shipping price, a
+ * courier's commission, a product price. The list says when a courier has earned
+ * — delivering, by default. A custom status declares how its money is collected
+ * and whether it finishes an order, because those answers decide the courier's
+ * day and the order's completion.
+ */
+function policyPage(ctx, { policy, statuses = [] }) {
+  const locale = ctx.locale;
+  const methodLabel = (method) =>
+    method === 'prepaid'
+      ? bi(locale, 'مدفوع مقدماً', 'prepaid')
+      : method === 'cash'
+        ? bi(locale, 'تحصيل كاش', 'cash on delivery')
+        : bi(locale, 'مفيش تحصيل', 'no collection');
+  const earning = statuses
+    .map(
+      (row) => `<label class="perm-row">
+        <input type="checkbox" name="commission_statuses" value="${attr(row.key)}" ${row.earns ? 'checked' : ''}>
+        <span><strong>${esc(locale === 'en' ? row.nameEn : row.nameAr)}</strong>${row.countsCompleted ? ` <span class="badge badge-ok">${esc(bi(locale, 'منتهية', 'finishes'))}</span>` : ''}</span>
+      </label>`
+    )
+    .join('');
+  // A list of statuses, not a grid of boxes: on this surface a bordered block
+  // reads as a field to fill in.
+  const list = statuses
+    .map(
+      (row) => `<p class="day-figures"><span><strong>${esc(locale === 'en' ? row.nameEn : row.nameAr)}</strong> ${esc(
+        `${methodLabel(row.collection)} · ${row.countsCompleted ? bi(locale, 'بتخلص الطلب', 'finishes the order') : bi(locale, 'مش بتخلصه', 'does not finish it')}${row.own ? ` · ${bi(locale, 'من عندك', 'yours')}` : ''}`
+      )}</span></p>`
+    )
+    .join('');
+
+  return `<div class="panel" id="policy">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الأرقام الافتراضية', 'The default numbers'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'الأرقام دي بتحكم الطلب لما محدش يحدد حاجة بنفسه.', 'These decide an order when nobody set anything themselves.'))}</p>
+    <form method="post" action="/ship/policy" class="form-grid">
+      ${csrfInput(ctx.csrf)}
+      ${field({ name: 'default_shipping_price', label: bi(locale, 'سعر الشحن الافتراضي (ج.م)', 'Default shipping price (EGP)'), type: 'number', value: String(policy.defaultShippingPrice), locale })}
+      ${field({ name: 'default_courier_commission', label: bi(locale, 'عمولة المندوب الافتراضية (ج.م)', "Default courier commission (EGP)"), type: 'number', value: String(policy.defaultCourierCommission), locale })}
+      ${field({ name: 'default_product_price', label: bi(locale, 'سعر المنتج الافتراضي (ج.م)', 'Default product price (EGP)'), type: 'number', value: String(policy.defaultProductPrice), locale })}
+      <div class="span-2"><span class="field-label">${esc(bi(locale, 'المندوب بيستحق عمولته لما الحالة تبقى', 'The courier earns at'))}</span>${earning}</div>
+      <div class="form-actions span-2"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'احفظ الإعدادات', 'Save the policy'))}</button></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'حالة من عندك', 'A status of your own'))}</h2></div>
+    <p class="muted">${esc(bi(locale, 'كل حالة بتقول فلوسها بتتحصّل إزاي، وهل بتخلص الطلب ولا لأ.', 'Each status says how its money is collected, and whether it finishes the order.'))}</p>
+    <form method="post" action="/ship/policy/status" class="form-grid">
+      ${csrfInput(ctx.csrf)}
+      ${field({ name: 'name', label: bi(locale, 'اسم الحالة', 'Status name'), value: '', required: true, locale })}
+      ${field({ name: 'collection', label: bi(locale, 'التحصيل', 'Collection'), type: 'select', value: 'cash', options: [{ value: 'cash', label: bi(locale, 'كاش عند التسليم', 'cash on delivery') }, { value: 'prepaid', label: bi(locale, 'مدفوع مقدماً', 'prepaid') }, { value: 'none', label: bi(locale, 'مفيش تحصيل', 'no collection') }], locale })}
+      ${field({ name: 'counts_completed', label: bi(locale, 'بتخلّص الطلب؟', 'Does it finish the order?'), type: 'select', value: '0', options: [{ value: '0', label: bi(locale, 'لأ', 'no') }, { value: '1', label: bi(locale, 'أيوه', 'yes') }], locale })}
+      <div class="form-actions span-2"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'ضيف الحالة', 'Add it'))}</button></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'الحالات', 'The statuses'))}</h2><span class="muted">${esc(String(statuses.length))}</span></div>
+    ${list}
+  </div>`;
+}
+
+/**
  * الإدارة المالية: what the office actually holds, and what it is asked for.
  *
  * Balances are the books' own sum, so a figure here is the same figure the trial
@@ -1170,6 +1237,7 @@ function usersPage(ctx, { staff = [], roles = [] }) {
 }
 
 module.exports = {
+  policyPage,
   moneyPage,
   dailyPage,
   invoicesPage,

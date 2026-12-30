@@ -331,6 +331,76 @@ router.get('/cod', async (req, res, next) => {
   }
 });
 
+router.get('/policy', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    const ctx = await page.ctxFor(req);
+    const policy = require('../services/shipPolicy');
+    return res.type('html').send(
+      require('../views/shipShell').page(ctx, {
+        title: bi(req.locale, 'إعدادات السياسة', 'Policy'),
+        active: 'policy',
+        subtitle: bi(
+          req.locale,
+          'الأرقام اللي بتحدد الطلب قبل ما حد يفكر: سعر الشحن، عمولة المندوب، سعر المنتج. والحالات اللي المندوب بيستحق فيها، وحالاتك انت.',
+          'The numbers that decide an order before anyone thinks: shipping price, courier commission, product price. The statuses a courier earns at, and your own statuses.'
+        ),
+        body: views.policyPage(ctx, { policy: policy.get(req.tenant.id), statuses: policy.statuses(req.tenant.id) })
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/policy', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    try {
+      const raw = req.body.commission_statuses;
+      require('../services/shipPolicy').save({
+        tenantId: req.tenant.id,
+        values: {
+          defaultShippingPrice: req.body.default_shipping_price,
+          defaultCourierCommission: req.body.default_courier_commission,
+          defaultProductPrice: req.body.default_product_price,
+          commissionStatuses: Array.isArray(raw) ? raw : raw ? [raw] : []
+        },
+        actor: req.user,
+        req
+      });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, 'الإعدادات اتحفظت.', 'The policy is saved.') });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    return res.redirect(303, '/ship/policy');
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/policy/status', async (req, res, next) => {
+  try {
+    if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);
+    try {
+      const out = require('../services/shipPolicy').addStatus({
+        tenantId: req.tenant.id,
+        name: req.body.name,
+        collection: req.body.collection,
+        countsCompleted: String(req.body.counts_completed || '') === '1',
+        actor: req.user,
+        req
+      });
+      http.setFlash(res, { type: 'ok', message: bi(req.locale, `الحالة اتضافت: ${out.name}.`, `Added: ${out.name}.`) });
+    } catch (err) {
+      http.setFlash(res, { type: 'error', message: err.message });
+    }
+    return res.redirect(303, '/ship/policy');
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/money', async (req, res, next) => {
   try {
     if (!rbac.can(req, 'app.shipping.carriers')) return denied(res);

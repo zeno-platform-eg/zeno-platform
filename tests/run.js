@@ -5253,6 +5253,50 @@ async function main() {
     equal(row.phone_normalized, '1099887766', 'the phone is not reserved when the courier is created');
   });
 
+  await test('the policy sets the default numbers, when a courier earns, and an office status of its own', async () => {
+    // Before this, the defaults an order assumes lived nowhere: shipping price,
+    // courier commission and product price had no answer, and a status could only
+    // be one of the platform's.
+    const policy = require('../src/services/shipPolicy');
+    const before = policy.get(tenantAId);
+    equal(before.stored, false, 'a tenant with no policy claims to have one');
+    assert(before.commissionStatuses.includes('delivered'), 'a courier does not earn on delivery by default');
+
+    const saved = policy.save({
+      tenantId: tenantAId,
+      values: { defaultShippingPrice: 45, defaultCourierCommission: 7, defaultProductPrice: 120, commissionStatuses: ['delivered', 'confirmed'] }
+    });
+    equal(saved.defaultShippingPrice, 45);
+    equal(saved.defaultCourierCommission, 7);
+    equal(saved.defaultProductPrice, 120);
+    equal(saved.commissionStatuses.join(','), 'delivered,confirmed');
+    equal(policy.get(tenantAId).defaultShippingPrice, 45, 'the numbers were not kept');
+
+    let empty = null;
+    try {
+      policy.save({ tenantId: tenantAId, values: { commissionStatuses: [] } });
+    } catch (err) {
+      empty = err;
+    }
+    assert(empty, 'a courier who earns nowhere was accepted');
+
+    const added = policy.addStatus({ tenantId: tenantAId, name: 'في الطريق للفرع', collection: 'none', countsCompleted: false });
+    assert(added.key.startsWith('own_'), `unexpected status key: ${added.key}`);
+    const own = policy.statuses(tenantAId).find((row) => row.key === added.key);
+    assert(own, 'the office status is missing from the list');
+    equal(own.collection, 'none');
+    equal(own.countsCompleted, false);
+    assert(policy.statuses(tenantAId).some((row) => row.key === 'delivered' && row.countsCompleted), 'the platform statuses disappeared');
+
+    const page = await tenantOwner.get('/ship/policy');
+    equal(page.status, 200);
+    assert(page.text.includes('الأرقام الافتراضية'), 'the policy screen has no defaults');
+    assert(page.text.includes('في الطريق للفرع'), 'the office status is not on the screen');
+
+    db.run('DELETE FROM ship_statuses WHERE tenant_id = ?', [tenantAId]);
+    db.run('DELETE FROM ship_policy WHERE tenant_id = ?', [tenantAId]);
+  });
+
   await test('the money accounts are the books, and a withdrawal moves money only when it is approved', async () => {
     // The office's cash position lived outside the system. Accounts are ledger
     // asset accounts, so a balance here is the books' own sum; a request is not a
