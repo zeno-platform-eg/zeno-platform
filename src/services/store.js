@@ -1464,51 +1464,70 @@ function addReview(store, { productId, name, rating, body }) {
  * reached delivered.
  */
 function storeStats(tenantId) {
-  const one = (sql, params = []) => db.get(sql, params).c;
-  const scalar = (sql, params = []) => db.get(sql, params).s;
+  // Six statements, not twenty. Each of these used to be its own query - one per
+  // order status, one per product count - and every query here holds the
+  // process until it returns, so the dashboard paid for all of them in a row.
+  // The same numbers come back from one statement with FILTER, which is also
+  // where the database is fastest at counting.
+  const NOT_INTAKE = "coalesce(source, 'store') <> 'ship_intake'";
+  const statusRows = db.all(
+    `SELECT status, count(*) AS c FROM orders WHERE tenant_id = ? AND ${NOT_INTAKE} GROUP BY status`,
+    [tenantId]
+  );
   const byStatus = {};
-  for (const status of STATUSES) {
-    byStatus[status] = one("SELECT count(*) AS c FROM orders WHERE tenant_id = ? AND status = ? AND coalesce(source, 'store') <> 'ship_intake'", [tenantId, status]);
-  }
-  const sales = scalar("SELECT coalesce(sum(total),0) AS s FROM orders WHERE tenant_id = ? AND status <> 'cancelled' AND coalesce(source, 'store') <> 'ship_intake'", [tenantId]);
+  for (const status of STATUSES) byStatus[status] = 0;
+  for (const row of statusRows) byStatus[row.status] = Number(row.c);
+  const totals = db.get(
+    `SELECT count(*) AS orders,
+            coalesce(sum(total) FILTER (WHERE status <> 'cancelled'), 0) AS sales,
+            coalesce(sum(total) FILTER (WHERE status = 'delivered'), 0) AS collected
+       FROM orders WHERE tenant_id = ? AND ${NOT_INTAKE}`,
+    [tenantId]
+  );
   // Profit is computed only from order lines whose product carries a recorded
   // cost. A line with no cost is not worth zero cost: it is unknown, and treating
   // it as free is what makes a profit figure read higher than the sales it came
   // from. Those lines are counted instead, so the card can say what it measures.
   const costed = db.get(
-    `SELECT coalesce(sum(i.unit_price * i.quantity),0) AS sales,
-            coalesce(sum(i.unit_cost * i.quantity),0) AS cogs
+    `SELECT coalesce(sum(i.unit_price * i.quantity) FILTER (WHERE i.unit_cost IS NOT NULL), 0) AS sales,
+            coalesce(sum(i.unit_cost * i.quantity) FILTER (WHERE i.unit_cost IS NOT NULL), 0) AS cogs,
+            count(*) FILTER (WHERE i.unit_cost IS NULL) AS missing
        FROM order_items i
        JOIN orders o ON o.id = i.order_id
-      WHERE o.tenant_id = ? AND o.status <> 'cancelled' AND i.unit_cost IS NOT NULL AND coalesce(o.source, 'store') <> 'ship_intake'`, [tenantId]);
-  const costedRevenue = Number(costed.sales || 0);
-  const costOfGoods = Number(costed.cogs || 0);
-  const profit = costedRevenue - costOfGoods;
-  const linesMissingCost = one(
-    `SELECT count(*) AS c FROM order_items i
-       JOIN orders o ON o.id = i.order_id
-      WHERE o.tenant_id = ? AND o.status <> 'cancelled' AND i.unit_cost IS NULL AND coalesce(o.source, 'store') <> 'ship_intake'`, [tenantId]);
-  const collected = scalar("SELECT coalesce(sum(total),0) AS s FROM orders WHERE tenant_id = ? AND status = 'delivered' AND coalesce(source, 'store') <> 'ship_intake'", [tenantId]);
+      WHERE o.tenant_id = ? AND o.status <> 'cancelled' AND coalesce(o.source, 'store') <> 'ship_intake'`,
+    [tenantId]
+  );
+  const products = db.get(
+    `SELECT count(*) AS total,
+            count(*) FILTER (WHERE is_active = 1) AS active,
+            count(*) FILTER (WHERE track_stock = 1 AND stock > 0 AND stock <= 5) AS low,
+            count(*) FILTER (WHERE track_stock = 1 AND stock <= 0) AS out
+       FROM products WHERE tenant_id = ?`,
+    [tenantId]
+  );
+  const customers = db.get('SELECT count(*) AS c FROM store_customers WHERE tenant_id = ?', [tenantId]).c;
   const series = db.all(
     `SELECT substr(created_at, 1, 10) AS day, coalesce(sum(total),0) AS total, count(*) AS orders
        FROM orders WHERE tenant_id = ? AND status <> 'cancelled' AND coalesce(source, 'store') <> 'ship_intake'
       GROUP BY day ORDER BY day DESC LIMIT 14`, [tenantId]).reverse();
+  const costedRevenue = Number(costed.sales || 0);
+  const costOfGoods = Number(costed.cogs || 0);
   return {
-    products: one('SELECT count(*) AS c FROM products WHERE tenant_id = ?', [tenantId]),
-    activeProducts: one('SELECT count(*) AS c FROM products WHERE tenant_id = ? AND is_active = 1', [tenantId]),
-    orders: one("SELECT count(*) AS c FROM orders WHERE tenant_id = ? AND coalesce(source, 'store') <> 'ship_intake'", [tenantId]),
+    products: Number(products.total),
+    activeProducts: Number(products.active),
+    orders: Number(totals.orders),
     newOrders: byStatus.new,
     byStatus,
-    revenue: sales,
+    revenue: Number(totals.sales || 0),
     costedRevenue,
     costOfGoods,
-    profit,
-    linesMissingCost,
-    collected,
-    customers: one('SELECT count(*) AS c FROM store_customers WHERE tenant_id = ?', [tenantId]),
-    lowStock: one('SELECT count(*) AS c FROM products WHERE tenant_id = ? AND track_stock = 1 AND stock > 0 AND stock <= 5', [tenantId]),
-    outOfStock: one('SELECT count(*) AS c FROM products WHERE tenant_id = ? AND track_stock = 1 AND stock <= 0', [tenantId]),
-    returns: one("SELECT count(*) AS c FROM orders WHERE tenant_id = ? AND status = 'cancelled' AND coalesce(source, 'store') <> 'ship_intake'", [tenantId]),
+    profit: costedRevenue - costOfGoods,
+    linesMissingCost: Number(costed.missing || 0),
+    collected: Number(totals.collected || 0),
+    customers: Number(customers),
+    lowStock: Number(products.low),
+    outOfStock: Number(products.out),
+    returns: byStatus.cancelled,
     series
   };
 }

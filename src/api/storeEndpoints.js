@@ -16,15 +16,20 @@ module.exports = function registerStoreEndpoints({ def, ApiError, store, securit
     permission: 'app.store.view',
     handler: (ctx) => ({
       status: 200,
-      body: {
-        settings: store.ensureStore(ctx.tenant.id),
-        identity: store.identityOf(store.ensureStore(ctx.tenant.id), config),
+      body: (() => {
+        // One read of the shop row, not two: ensureStore reads it, and asking
+        // twice was a second query for the same row on every dashboard load.
+        const shop = store.ensureStore(ctx.tenant.id);
+        return {
+        settings: shop,
+        identity: store.identityOf(shop, config),
         categories: store.listCategories(ctx.tenant.id),
         stats: store.storeStats(ctx.tenant.id),
         // The dashboard's recent list, and the only thing a Seller-only tenant
         // sees on its home screen: what came in, not storefront numbers.
         recentOrders: store.listOrders(ctx.tenant.id, { perPage: 5 }).rows
-      }
+        };
+      })()
     })
   });
 
