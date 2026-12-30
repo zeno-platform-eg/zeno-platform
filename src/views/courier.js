@@ -32,10 +32,7 @@ function loginPage({ locale, error = '', phone = '', csrf }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#071022">
 <title>${esc(bi(locale, 'دخول المناديب', 'Courier sign-in'))}</title>
-<link rel="stylesheet" href="/assets/styles.css">
-<link rel="stylesheet" href="/assets/courier.css">
-<link rel="stylesheet" href="/assets/brand.css">
-<link rel="stylesheet" href="/assets/ui.css">
+<link rel="stylesheet" href="/assets/courier-base.css">
 </head>
 <body class="courier cour-login-body">
 <main class="cour-login">

@@ -37,6 +37,13 @@ const BUNDLES = [
     sources: ['fonts/ui/fonts.css', 'styles.css', 'ship.css', 'theme-dark.css', 'brand.css', 'ui.css']
   },
   {
+    out: 'courier-base.css',
+    // The courier portal is a light surface of its own: it never loaded the
+    // dark theme, so its bundle leaves it out and keeps courier.css where it
+    // has always sat, right after the shared styles.
+    sources: ['fonts/ui/fonts.css', 'styles.css', 'courier.css', 'brand.css', 'ui.css']
+  },
+  {
     out: 'base.css',
     // fonts/ui/fonts.css is inlined rather than imported: it is 7KB of
     // @font-face rules that never change, and as an @import it cost every page

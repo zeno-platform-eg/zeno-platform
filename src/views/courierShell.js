@@ -44,10 +44,7 @@ function page({ locale, title, subtitle = '', active = 'today', body, courier, c
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#071022">
 <title>${esc(title)} · ${esc(brandName)}</title>
-<link rel="stylesheet" href="/assets/styles.css">
-<link rel="stylesheet" href="/assets/courier.css">
-<link rel="stylesheet" href="/assets/brand.css">
-<link rel="stylesheet" href="/assets/ui.css">
+<link rel="stylesheet" href="/assets/courier-base.css">
 <link rel="stylesheet" href="/theme.css${branding && branding.tenant_id ? `?t=${encodeURIComponent(branding.tenant_id)}` : ''}">
 </head>
 <body class="courier">
