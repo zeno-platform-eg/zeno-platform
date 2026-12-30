@@ -44,7 +44,12 @@ const PLATFORM = [
   // link a tenant, carry the Founder's user id and session, and are read by
   // Control's callback before any merchant database is involved.
   'supabase_oauth_states',
-  'registration_databases'
+  'registration_databases',
+  // ship_handoffs — a parcel changing hands between two companies that may keep
+  // their data in two different databases. It carries both tenant ids and is
+  // read and written by both sides, so it cannot live in either one's trading
+  // database: it is the platform's record of the handoff, not a parcel.
+  'ship_handoffs'
 ];
 
 const TENANT = [

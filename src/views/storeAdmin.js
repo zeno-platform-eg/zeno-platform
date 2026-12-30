@@ -501,7 +501,7 @@ function ordersPage(ctx, { rows, meta, filters, saved }) {
   </div>`;
 }
 
-function orderDetail(ctx, { order, shipments = [], carriers = [] }) {
+function orderDetail(ctx, { order, shipments = [], carriers = [], handoffs = [], shipCompanies = [] }) {
   const locale = ctx.locale;
   const items = table({
     columns: [{ label: bi(locale, 'المنتج', 'Product') }, { label: bi(locale, 'السعر', 'Price') }, { label: bi(locale, 'الكمية', 'Qty') }, { label: bi(locale, 'الإجمالي', 'Total') }],
@@ -549,6 +549,48 @@ function orderDetail(ctx, { order, shipments = [], carriers = [] }) {
   const shipLabel = (status) => (SHIP_LABEL[locale] || SHIP_LABEL.ar)[status] || status;
   const openShipment = shipments.find((row) => row.status === 'pending' || row.status === 'out_for_delivery');
   const canCreate = !openShipment && (order.status === 'preparing' || order.status === 'shipped');
+
+  // ── شركة الشحن: handing the parcel to a company that runs its own system ──
+  // The parcel is the merchant's, and it stays his until the company takes it.
+  // The screen says exactly which of the two is true at this moment.
+  const openHandoff = handoffs.find((row) => row.status === 'sent' || row.status === 'receiving' || row.status === 'received');
+  const handoffLines = handoffs
+    .map((row) => {
+      const tone = row.status === 'received' ? 'ok' : row.status === 'rejected' ? 'danger' : 'info';
+      return `<li>
+        <span class="badge badge-${tone}">${esc(require('../services/shipHandoff').label(row.status, locale))}</span>
+        <strong>${esc(row.ship_tenant_name || '')}</strong>
+        <span class="muted"> · ${esc(dateTime(row.sent_at, locale))}</span>
+        ${row.received_tracking ? `<br><span class="mono muted" dir="ltr">${esc(row.received_tracking)}</span>` : ''}
+        ${row.reason ? `<br><span class="field-error">${esc(row.reason)}</span>` : ''}
+      </li>`;
+    })
+    .join('');
+  const canHandOff = !openHandoff && (order.status === 'preparing' || order.status === 'shipped');
+  const handoffPanel = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'شركة شحن', 'A shipping company'))}</h2>
+      <span class="muted">${esc(bi(locale, 'سلّم الشحنة لشركة شحن عندها ZENO، وهتظهر عندها في الوارد.', 'Hand the parcel to a shipping company on ZENO and it lands in their incoming list.'))}</span></div>
+    ${handoffs.length ? `<ul class="timeline timeline-log">${handoffLines}</ul>` : ''}
+    ${!shipCompanies.length
+      ? `<p class="muted">${esc(bi(locale, 'مفيش شركة شحن على المنصة لسه.', 'No shipping company is on the platform yet.'))}</p>`
+      : canHandOff
+        ? `<form method="post" action="/app/store/orders/${attr(order.id)}/handoff" class="form-grid">
+            ${csrfInput(ctx.csrf)}
+            ${field({
+              name: 'ship_tenant_id',
+              label: bi(locale, 'شركة الشحن', 'Shipping company'),
+              type: 'select',
+              value: openHandoff ? openHandoff.ship_tenant_id : shipCompanies[0].id,
+              options: shipCompanies.map((company) => ({ value: company.id, label: company.name })),
+              hint: bi(locale, 'الشركة بتستلم الشحنة في نظامها، وبوليصتها هي اللي بتمشي مع المندوب.', "The company receives it in its own system, and its waybill is what the courier carries."),
+              locale
+            })}
+            <div class="span-2"><button class="btn btn-primary" type="submit">${esc(bi(locale, 'سلّمها للشركة', 'Hand it to the company'))}</button></div>
+          </form>`
+        : openHandoff
+          ? `<p class="muted">${esc(bi(locale, 'الشحنة عند شركة الشحن بالفعل.', 'The parcel is already with the shipping company.'))}</p>`
+          : `<p class="muted">${esc(bi(locale, 'جهّز الطلب الأول عشان تسلّمه لشركة الشحن.', 'Move the order to preparing before handing it off.'))}</p>`}
+  </div>`;
 
   const shipmentPanel = `<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'الشحنة', 'Shipment'))}</h2>
@@ -638,6 +680,7 @@ function orderDetail(ctx, { order, shipments = [], carriers = [] }) {
         </div>
       </div>
       ${shipmentPanel}
+      ${handoffPanel}
       ${actions}
     </div>
     <div>

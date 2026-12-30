@@ -12,6 +12,7 @@ const storeService = require('../services/store');
 const carriers = require('../services/carriers');
 const rbac = require('../core/rbac');
 const shippingService = require('../services/shipping');
+const shipHandoff = require('../services/shipHandoff');
 const { t, bi } = require('../core/i18n');
 
 const router = express.Router();
@@ -406,11 +407,48 @@ router.get('/orders/:id', async (req, res, next) => {
       body: views.orderDetail(ctx, {
         order: result.body.order,
         shipments: shippingService.orderShipments(req.tenant.id, result.body.order.id),
-        carriers: carriers.listConnections(req.tenant.id)
+        carriers: carriers.listConnections(req.tenant.id),
+        handoffs: shipHandoff.forOrder(req.tenant.id, result.body.order.id),
+        shipCompanies: shipHandoff.companies()
       }) + views.replyPanel(ctx, { order: result.body.order })
     });
   } catch (err) {
     next(err);
+  }
+});
+
+/**
+ * The merchant hands the parcel to a shipping company.
+ *
+ * The parcel is written in his own database first, then one handoff row on the
+ * platform database says it is on its way. The shipping company's desk reads
+ * that row and takes the parcel into its own database; until it does, the order
+ * says «في انتظار الشركة» and nothing claims it was delivered.
+ */
+router.post('/orders/:id/handoff', async (req, res, next) => {
+  const back = `/app/store/orders/${encodeURIComponent(req.params.id)}`;
+  try {
+    const identity = await page.me(req);
+    if (!page.can(identity, 'app.store.orders')) {
+      return errorView.send(res, 403, { titleAr: 'مش مسموح', titleEn: 'Not allowed', messageAr: 'مش من حقك تسلّم شحنة على الطلب ده.', messageEn: 'You cannot hand a parcel off on this order.' });
+    }
+    const shipTenantId = String(req.body.ship_tenant_id || '');
+    if (!shipTenantId) throw new Error('اختار شركة الشحن');
+    const made = shipHandoff.send({
+      merchantTenantId: req.tenant.id,
+      shipTenantId,
+      orderId: req.params.id,
+      data: req.body,
+      req
+    });
+    http.setFlash(res, {
+      type: 'ok',
+      message: bi(req.locale, 'الشحنة اتسلّمت لشركة الشحن، وهتظهر عندهم في الوارد.', 'The parcel is on its way to the shipping company and will appear in their incoming list.')
+    });
+    return res.redirect(303, back);
+  } catch (err) {
+    http.setFlash(res, { type: 'error', message: err.message });
+    return res.redirect(303, back);
   }
 });
 

@@ -452,3 +452,38 @@ CREATE INDEX IF NOT EXISTS idx_trial_claims_domain ON trial_claims(email_domain)
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id, surface);
 
 CREATE INDEX IF NOT EXISTS idx_sessions_courier ON sessions(courier_id);
+
+CREATE TABLE IF NOT EXISTS ship_handoffs (
+  id                   TEXT PRIMARY KEY,
+  merchant_tenant_id   TEXT NOT NULL,
+  ship_tenant_id       TEXT NOT NULL,
+  merchant_shipment_id TEXT NOT NULL,
+  order_id             TEXT,
+  order_number         TEXT,
+  customer_name        TEXT NOT NULL,
+  phone                TEXT,
+  governorate          TEXT,
+  area                 TEXT,
+  address              TEXT,
+  merchant_name        TEXT,
+  product              TEXT,
+  quantity             INTEGER NOT NULL DEFAULT 1,
+  price                INTEGER NOT NULL DEFAULT 0,
+  shipping_price       INTEGER NOT NULL DEFAULT 0,
+  cod_amount           INTEGER NOT NULL DEFAULT 0,
+  weight_g             INTEGER,
+  notes                TEXT,
+  status               TEXT NOT NULL DEFAULT 'sent',
+  sent_at              TEXT NOT NULL,
+  answered_at          TEXT,
+  answered_by          TEXT,
+  reason               TEXT,
+  received_shipment_id TEXT,
+  received_tracking    TEXT,
+  created_at           TEXT NOT NULL,
+  updated_at           TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_handoffs_ship ON ship_handoffs(ship_tenant_id, status, sent_at);
+CREATE INDEX IF NOT EXISTS idx_handoffs_merchant ON ship_handoffs(merchant_tenant_id, order_id);
+CREATE INDEX IF NOT EXISTS idx_handoffs_shipment ON ship_handoffs(merchant_shipment_id);

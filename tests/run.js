@@ -4438,6 +4438,196 @@ async function main() {
     equal(page.status, 404, 'a parcel from another company was printed');
   });
 
+  // ── من المتجر إلى شركة الشحن ──────────────────────────────────────────────
+  suite('Merchant to shipping handoff');
+
+  // This suite acts as the merchant on the order screen, and an earlier suite
+  // moved tenant A to a seller plan, where the store section is not in the
+  // subscription. The gate is right to refuse that; the fixture is what is
+  // wrong, so the store module is put back for the length of this suite and
+  // returned to exactly what it was at the end. Nothing about the gate changes.
+  const storeModuleBefore = db.get("SELECT * FROM tenant_modules WHERE tenant_id = ? AND module = 'store'", [tenantAId]);
+  db.run(
+    `INSERT INTO tenant_modules (tenant_id, module, status, plan_code, activated_at)
+     VALUES (?, 'store', 'active', 'store_starter', ?)
+     ON CONFLICT (tenant_id, module) DO UPDATE SET status = 'active'`,
+    [tenantAId, new Date().toISOString()]
+  );
+
+  const shipTenantId = 'tnt_suite_ship_co';
+  const shipOwnerEmail = 'shipowner@suite.test';
+  const shipOwnerPass = 'ShipOwnerPass123';
+  const shipOwner = client();
+  let handoffOrderId = null;
+
+  await test('a shipping company exists to hand a parcel to', async () => {
+    const now = new Date().toISOString();
+    db.run('DELETE FROM tenants WHERE id = ?', [shipTenantId]);
+    db.run('DELETE FROM users WHERE id = ?', ['usr_suite_ship_owner']);
+    db.run(
+      `INSERT INTO users (id, email, email_normalized, phone, full_name, password_hash, status, is_platform, platform_role, locale, created_at, updated_at)
+       VALUES ('usr_suite_ship_owner', ?, ?, '+201000000099', 'شركة الشحن السريع', ?, 'active', 0, NULL, 'ar', ?, ?)`,
+      [shipOwnerEmail, shipOwnerEmail, await security.hashPassword(shipOwnerPass), now, now]
+    );
+    db.run(
+      `INSERT INTO tenants (id, slug, name, status, country, city, owner_user_id, created_at, updated_at)
+       VALUES (?, 'suite-ship-co', 'شركة الشحن السريع', 'active', 'EG', 'القاهرة', 'usr_suite_ship_owner', ?, ?)`,
+      [shipTenantId, now, now]
+    );
+    db.run(
+      `INSERT INTO tenant_members (id, tenant_id, user_id, role_key, status, created_at, updated_at)
+       VALUES ('mem_suite_ship_owner', ?, 'usr_suite_ship_owner', 'owner', 'active', ?, ?)`,
+      [shipTenantId, now, now]
+    );
+    db.run(
+      `INSERT INTO subscriptions (id, tenant_id, plan_id, status, started_at, current_period_end, created_at, updated_at)
+       VALUES ('sub_suite_ship_co', ?, 'plan_ship_starter', 'active', ?, ?, ?, ?)`,
+      [shipTenantId, now, new Date(Date.now() + 30 * 86400000).toISOString(), now, now]
+    );
+    db.run(`INSERT INTO tenant_branding (tenant_id, display_name, updated_at) VALUES (?, 'شركة الشحن السريع', ?)`, [shipTenantId, now]);
+    const login = await shipOwner.get('/ship/login');
+    const signed = await shipOwner.post('/ship/login', { _csrf: extractCsrf(login.text), email: shipOwnerEmail, password: shipOwnerPass });
+    equal(signed.status, 303, 'the shipping company could not sign in');
+    assert(db.get('SELECT 1 AS ok FROM tenants WHERE id = ?', [shipTenantId]), 'the shipping company was not created');
+  });
+
+  await test('a merchant hands a prepared order to the company, and it leaves his database as one row on the platform', async () => {
+    const now = new Date().toISOString();
+    handoffOrderId = 'ord_handoff_test';
+    db.run('DELETE FROM orders WHERE id = ?', [handoffOrderId]);
+    db.run(
+      `INSERT INTO orders (id, tenant_id, number, status, subtotal, shipping_fee, total, customer_name, phone, address, city, area, created_at, updated_at)
+       VALUES (?, ?, '78001', 'preparing', 400, 45, 445, 'هدى إبراهيم', '01112223344', 'شارع الجيش ٧', 'المنوفية', 'شبين الكوم', ?, ?)`,
+      [handoffOrderId, tenantAId, now, now]
+    );
+    db.run(
+      `INSERT INTO order_items (id, order_id, tenant_id, product_id, name, unit_price, quantity, line_total)
+       VALUES ('oit_handoff_test', ?, ?, NULL, 'طقم أواني', 400, 1, 400)`,
+      [handoffOrderId, tenantAId]
+    );
+    const page = await tenantOwner.get(`/app/store/orders/${handoffOrderId}`);
+    equal(page.status, 200);
+    assert(page.text.includes('شركة الشحن السريع'), 'the shipping company is not offered on the order');
+    const res = await tenantOwner.post(`/app/store/orders/${handoffOrderId}/handoff`, {
+      _csrf: extractCsrf(page.text),
+      ship_tenant_id: shipTenantId
+    });
+    equal(res.status, 303, 'the handoff was refused');
+
+    const shipment = db.get("SELECT * FROM shipments WHERE tenant_id = ? AND order_id = ?", [tenantAId, handoffOrderId]);
+    assert(shipment, "the merchant's own shipment was not written");
+    equal(shipment.carrier_name, 'شركة الشحن السريع');
+    const handoff = db.get("SELECT * FROM ship_handoffs WHERE merchant_tenant_id = ? AND order_id = ?", [tenantAId, handoffOrderId]);
+    assert(handoff, 'no handoff row was written on the platform');
+    equal(handoff.ship_tenant_id, shipTenantId);
+    equal(handoff.status, 'sent');
+    equal(handoff.merchant_shipment_id, shipment.id);
+    equal(handoff.customer_name, 'هدى إبراهيم');
+    equal(Number(handoff.cod_amount), 445);
+    equal(Number(handoff.quantity), 1);
+    assert(String(handoff.product).includes('طقم أواني'), 'the parcel carries no description of what is inside');
+    // The merchant's own database still holds his parcel; nothing was copied.
+    equal(db.get('SELECT count(*) AS c FROM shipments WHERE tenant_id = ?', [shipTenantId]).c, 0, 'the parcel was copied into the company database before it accepted');
+  });
+
+  await test('the parcel shows up in the shipping desk, and taking it in writes it in the company database', async () => {
+    const incoming = await shipOwner.get('/ship/incoming');
+    equal(incoming.status, 200);
+    assert(incoming.text.includes('هدى إبراهيم'), 'the handed-over parcel is not in the incoming list');
+    assert(incoming.text.includes('78001'), 'the order number is missing from the incoming list');
+    assert(incoming.text.includes('شركة النور') || incoming.text.includes('متجر النور'), 'the merchant is not named on the incoming parcel');
+
+    const csrf = extractCsrf(incoming.text);
+    const handoff = db.get("SELECT * FROM ship_handoffs WHERE merchant_tenant_id = ? AND order_id = ?", [tenantAId, handoffOrderId]);
+    const res = await shipOwner.post(`/ship/incoming/${handoff.id}/accept`, { _csrf: csrf });
+    equal(res.status, 303, 'taking the parcel in was refused');
+
+    const parcel = db.get('SELECT * FROM shipments WHERE tenant_id = ?', [shipTenantId]);
+    assert(parcel, 'the parcel was not written in the company database');
+    equal(parcel.source, 'walk_in');
+    equal(Number(parcel.cod_amount), 445);
+    assert(/^SH\d{2}\d{6}$/.test(parcel.tracking_number), `the company did not issue its own waybill number: ${parcel.tracking_number}`);
+    const order = db.get('SELECT * FROM orders WHERE id = ?', [parcel.order_id]);
+    equal(order.customer_name, 'هدى إبراهيم');
+    equal(order.phone, '01112223344');
+    equal(order.city, 'المنوفية');
+
+    const after = db.get('SELECT * FROM ship_handoffs WHERE id = ?', [handoff.id]);
+    equal(after.status, 'received');
+    equal(after.received_shipment_id, parcel.id);
+    equal(after.received_tracking, parcel.tracking_number);
+
+    // The merchant sees where his parcel went, on his own order.
+    const orderPage = await tenantOwner.get(`/app/store/orders/${handoffOrderId}`);
+    assert(orderPage.text.includes('استلمتها الشركة'), 'the merchant cannot see that the company took the parcel');
+    assert(orderPage.text.includes(parcel.tracking_number), "the company's waybill number is not on the merchant's order");
+  });
+
+  await test('a second accept of the same handoff is refused instead of writing a second parcel', async () => {
+    const handoff = db.get("SELECT * FROM ship_handoffs WHERE merchant_tenant_id = ? AND order_id = ?", [tenantAId, handoffOrderId]);
+    let refused = null;
+    try {
+      require('../src/services/shipHandoff').accept({ shipTenantId, handoffId: handoff.id });
+    } catch (err) {
+      refused = err.message;
+    }
+    assert(refused, 'the same handoff was accepted twice');
+    equal(db.get('SELECT count(*) AS c FROM shipments WHERE tenant_id = ?', [shipTenantId]).c, 1, 'a second parcel was written for one handoff');
+  });
+
+  await test('a refusal needs a reason, keeps the reason, and deletes nothing on either side', async () => {
+    const now = new Date().toISOString();
+    const orderId = 'ord_handoff_reject';
+    db.run('DELETE FROM orders WHERE id = ?', [orderId]);
+    db.run(
+      `INSERT INTO orders (id, tenant_id, number, status, subtotal, shipping_fee, total, customer_name, phone, address, city, created_at, updated_at)
+       VALUES (?, ?, '78002', 'preparing', 250, 40, 290, 'كريم فؤاد', '01233445566', 'شارع بورسعيد ٢٢', 'الإسكندرية', ?, ?)`,
+      [orderId, tenantAId, now, now]
+    );
+    const page = await tenantOwner.get(`/app/store/orders/${orderId}`);
+    const sent = await tenantOwner.post(`/app/store/orders/${orderId}/handoff`, { _csrf: extractCsrf(page.text), ship_tenant_id: shipTenantId });
+    equal(sent.status, 303);
+    const handoff = db.get("SELECT * FROM ship_handoffs WHERE order_id = ?", [orderId]);
+    assert(handoff, 'the second handoff was not written');
+
+    const incoming = await shipOwner.get('/ship/incoming');
+    const csrf = extractCsrf(incoming.text);
+    const noReason = await shipOwner.post(`/ship/incoming/${handoff.id}/reject`, { _csrf: csrf, reason: '' });
+    equal(noReason.status, 303);
+    equal(db.get('SELECT status FROM ship_handoffs WHERE id = ?', [handoff.id]).status, 'sent', 'a refusal with no reason was recorded');
+
+    const refused = await shipOwner.post(`/ship/incoming/${handoff.id}/reject`, { _csrf: csrf, reason: 'العنوان خارج التغطية' });
+    equal(refused.status, 303);
+    const after = db.get('SELECT * FROM ship_handoffs WHERE id = ?', [handoff.id]);
+    equal(after.status, 'rejected');
+    equal(after.reason, 'العنوان خارج التغطية');
+    // Nothing was written on the company's side, and nothing was taken from the merchant.
+    equal(db.get('SELECT count(*) AS c FROM shipments WHERE tenant_id = ?', [shipTenantId]).c, 1, 'a refused parcel was written in the company database');
+    assert(db.get('SELECT id FROM shipments WHERE tenant_id = ? AND order_id = ?', [tenantAId, orderId]), "the merchant's own shipment was deleted by the refusal");
+    const orderPage = await tenantOwner.get(`/app/store/orders/${orderId}`);
+    assert(orderPage.text.includes('العنوان خارج التغطية'), 'the merchant cannot see why the company refused');
+  });
+
+  await test('another company cannot take or refuse a handoff that is not addressed to it', async () => {
+    const handoff = db.get("SELECT * FROM ship_handoffs WHERE status = 'rejected' LIMIT 1");
+    let refused = null;
+    try {
+      require('../src/services/shipHandoff').accept({ shipTenantId: tenantAId, handoffId: handoff.id });
+    } catch (err) {
+      refused = err.message;
+    }
+    assert(refused, 'a handoff was accepted by a company it was not addressed to');
+  });
+
+  await test('the merchant is left holding exactly the modules he had before this suite', async () => {
+    if (storeModuleBefore) {
+      db.run('UPDATE tenant_modules SET status = ? WHERE tenant_id = ? AND module = ?', [storeModuleBefore.status, tenantAId, 'store']);
+    } else {
+      db.run("DELETE FROM tenant_modules WHERE tenant_id = ? AND module = 'store'", [tenantAId]);
+    }
+    const after = db.get("SELECT * FROM tenant_modules WHERE tenant_id = ? AND module = 'store'", [tenantAId]);
+    equal(after ? after.status : null, storeModuleBefore ? storeModuleBefore.status : null, 'the store module was left changed by this suite');
+  });
 
   suite('Shipping pricing and the checkout quote');
 

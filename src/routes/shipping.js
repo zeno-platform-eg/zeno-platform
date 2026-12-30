@@ -17,6 +17,7 @@ const courierViews = require('../views/couriers');
 const merchantViews = require('../views/shipMerchants');
 const shipMerchants = require('../services/shipMerchants');
 const shipIntake = require('../services/shipIntake');
+const shipHandoff = require('../services/shipHandoff');
 const intakeViews = require('../views/shipIntake');
 
 const page = require('./pageContext');
@@ -793,12 +794,50 @@ router.get('/incoming', async (req, res, next) => {
       require('../views/shipShell').page(ctx, {
         title: bi(req.locale, 'الطلبات الواردة', 'Incoming orders'),
         active: 'incoming',
-        subtitle: bi(req.locale, 'طلبات التجار اللي مستنية شحنة', 'Merchant orders waiting for a shipment'),
-        body: views.incomingPage(ctx, { rows: shipping.incomingOrders(req.tenant.id), carriers: codes })
+        subtitle: bi(req.locale, 'شحنات التجار اللي مستنية تستلمها', 'Merchant parcels waiting to be taken in'),
+        body: views.incomingPage(ctx, {
+          rows: shipping.incomingOrders(req.tenant.id),
+          carriers: codes,
+          handoffs: shipHandoff.forCompany(req.tenant.id)
+        })
       })
     );
   } catch (err) {
     next(err);
+  }
+});
+
+// ── A merchant's parcel, taken in or refused ───────────────────────────────
+router.post('/incoming/:id/accept', async (req, res, next) => {
+  try {
+    if (!canIntake(req)) return denied(res);
+    if (!verifyCsrf(req)) {
+      return errorView.send(res, 403, { titleAr: 'طلب غير صالح', titleEn: 'Invalid request', messageAr: 'الصفحة انتهت صلاحيتها. أعد تحميلها.', messageEn: 'The page expired. Reload it.' });
+    }
+    const made = shipHandoff.accept({ shipTenantId: req.tenant.id, handoffId: req.params.id, actor: req.user, req });
+    http.setFlash(res, {
+      type: 'ok',
+      message: bi(req.locale, `اتسلمت الشحنة وبقت بوليصة ${made.tracking} — ${made.order.customer_name}.`, `Taken in as waybill ${made.tracking} — ${made.order.customer_name}.`)
+    });
+    return res.redirect(303, '/ship/incoming');
+  } catch (err) {
+    http.setFlash(res, { type: 'error', message: err.message });
+    return res.redirect(303, '/ship/incoming');
+  }
+});
+
+router.post('/incoming/:id/reject', async (req, res, next) => {
+  try {
+    if (!canIntake(req)) return denied(res);
+    if (!verifyCsrf(req)) {
+      return errorView.send(res, 403, { titleAr: 'طلب غير صالح', titleEn: 'Invalid request', messageAr: 'الصفحة انتهت صلاحيتها. أعد تحميلها.', messageEn: 'The page expired. Reload it.' });
+    }
+    shipHandoff.reject({ shipTenantId: req.tenant.id, handoffId: req.params.id, reason: req.body.reason, actor: req.user, req });
+    http.setFlash(res, { type: 'ok', message: bi(req.locale, 'اتسجل الرفض، والتاجر هيشوف السبب على طلبه.', 'The refusal is recorded and the merchant will see the reason on his order.') });
+    return res.redirect(303, '/ship/incoming');
+  } catch (err) {
+    http.setFlash(res, { type: 'error', message: err.message });
+    return res.redirect(303, '/ship/incoming');
   }
 });
 

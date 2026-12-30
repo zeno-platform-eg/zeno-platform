@@ -419,7 +419,7 @@ function settlementsPage(ctx, { list = [], open = null }) {
 
 
 /** The shipping company's inbox: merchant orders waiting for a shipment. */
-function incomingPage(ctx, { rows = [], carriers = [] }) {
+function incomingPage(ctx, { rows = [], carriers = [], handoffs = [] }) {
   const locale = ctx.locale;
   const list = table({
     columns: [
@@ -445,7 +445,57 @@ function incomingPage(ctx, { rows = [], carriers = [] }) {
     ]),
     empty: bi(locale, 'مفيش طلبات مستنية شحنة.', 'No orders are waiting for a shipment.')
   });
-  return `<div class="panel">
+  // ── parcels a merchant handed over ───────────────────────────────────────
+  // The merchant's own shipment stays his; what arrives here is the offer to
+  // carry it. Accepting writes the parcel in this company's own database, and a
+  // refusal is kept with its reason so the merchant can read it on his order.
+  const handoffService = require('../services/shipHandoff');
+  const waiting = handoffs.filter((row) => row.status === 'sent' || row.status === 'receiving');
+  const answered = handoffs.filter((row) => row.status === 'received' || row.status === 'rejected').slice(0, 8);
+  const handoffTable = table({
+    columns: [
+      { label: bi(locale, 'التاجر', 'Merchant') },
+      { label: bi(locale, 'الطلب', 'Order') },
+      { label: bi(locale, 'المستلم', 'Receiver') },
+      { label: bi(locale, 'المكان', 'Where') },
+      { label: bi(locale, 'تحصيل', 'COD'), align: 'end' },
+      { label: bi(locale, 'وقت التسليم', 'Handed over') },
+      { label: '', align: 'end' }
+    ],
+    rows: handoffs.map((row) => {
+      const pending = row.status === 'sent' || row.status === 'receiving';
+      return [
+        `<strong>${esc(row.merchant_tenant_name || '—')}</strong>`,
+        `<span class="mono" dir="ltr">${esc(row.order_number || '—')}</span>`,
+        `${esc(row.customer_name || '—')}<br><span class="muted mono" dir="ltr">${esc(row.phone || '')}</span>`,
+        esc([row.governorate, row.area].filter(Boolean).join(' — ') || '—'),
+        esc(money(row.cod_amount || 0)),
+        esc(dateTime(row.sent_at, locale)),
+        pending
+          ? `<span class="pos-hold-actions">
+              <form method="post" action="/ship/incoming/${attr(row.id)}/accept" class="inline-form">
+                <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+                <button class="btn btn-primary btn-sm" type="submit">${esc(bi(locale, 'استلمها', 'Take it in'))}</button>
+              </form>
+              <form method="post" action="/ship/incoming/${attr(row.id)}/reject" class="inline-form">
+                <input type="hidden" name="_csrf" value="${attr(ctx.csrf || '')}">
+                <input type="text" name="reason" placeholder="${attr(bi(locale, 'سبب الرفض', 'Why refuse'))}" required>
+                <button class="btn btn-ghost btn-sm" type="submit">${esc(bi(locale, 'ارفض', 'Refuse'))}</button>
+              </form>
+            </span>`
+          : `<span class="badge badge-${row.status === 'received' ? 'ok' : 'danger'}">${esc(handoffService.label(row.status, locale))}</span>`
+      ];
+    }),
+    empty: bi(locale, 'مفيش شحنة جاية من تاجر دلوقتي.', 'No parcel has been handed over by a merchant yet.')
+  });
+  const handoffPanel = `<div class="panel">
+    <div class="panel-head"><h2>${esc(bi(locale, 'شحنات جاية من التجار', 'Parcels handed over by merchants'))}</h2>
+      <span class="panel-sub">${esc(bi(locale, `في انتظارك ${waiting.length}`, `${waiting.length} waiting`))}</span></div>
+    <p class="muted">${esc(bi(locale, 'التاجر بيسلّم الشحنة من عنده، وهي بتبان هنا. لما تستلمها بتتكتب في شحنات شركتك ببوليصة جديدة، ولو رفضتها بسبب التاجر بيشوفه على طلبه.', 'The merchant hands the parcel over on his side and it shows up here. Taking it in writes it into your own shipments with a new waybill; refusing keeps your reason where the merchant can read it on his order.'))}</p>
+    ${handoffTable}
+  </div>`;
+
+  return `${handoffPanel}<div class="panel">
     <div class="panel-head"><h2>${esc(bi(locale, 'الطلبات الواردة', 'Incoming orders'))}</h2></div>
     <p class="muted">${esc(bi(locale, 'كل طلب متجر لسه ملهوش شحنة. أول ما تعمل شحنة بيختفي من هنا وبيظهر في الشحنات.', 'Every store order that has no shipment yet. Once a shipment is created it leaves this list and appears under Shipments.'))}</p>
     ${list}
