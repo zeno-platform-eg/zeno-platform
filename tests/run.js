@@ -1494,6 +1494,85 @@ async function main() {
     equal(stored.logo_url, null);
   });
 
+  await test('the colours a merchant saves reach the shop and the panel', async () => {
+    const me = await tenantOwner.get('/api/v1/auth/me');
+    const saved = await tenantOwner.request('PUT', '/api/v1/tenant/store/settings', {
+      json: { store_name: 'متجر النور', theme_primary: '#B00020', theme_accent: '#FFD400' },
+      headers: { 'x-csrf-token': me.body.csrf_token }
+    });
+    equal(saved.status, 200);
+    const css = await anon.get(`/theme.css?t=${encodeURIComponent(tenantAId)}`);
+    equal(css.status, 200);
+    assert(css.text.includes('--shop-primary:#b00020'), 'the shop does not carry the saved primary colour');
+    assert(css.text.includes('--shop-accent:#ffd400'), 'the shop does not carry the saved accent colour');
+    // The panel is painted from --ui-*, so one choice has to reach both screens.
+    assert(css.text.includes('--ui-primary:#b00020'), 'the merchant panel does not take the store primary colour');
+    assert(css.text.includes('--ui-secondary:#ffd400'), 'the merchant panel does not take the store accent colour');
+    // Ink is picked for contrast: white on the deep red, dark on the yellow.
+    assert(css.text.includes('--ui-on-primary:#ffffff'), 'the ink on the primary colour is not white');
+    assert(css.text.includes('--ui-on-secondary:#04101f'), 'the ink on the yellow accent is not the dark ink');
+    assert(css.text.includes('--shop-on-accent:#04101f'), 'the shop ink on the yellow accent is not the dark ink');
+    await tenantOwner.request('PUT', '/api/v1/tenant/store/settings', {
+      json: { store_name: 'متجر النور', theme_primary: '#0F2A47', theme_accent: '#1B6BFF' },
+      headers: { 'x-csrf-token': me.body.csrf_token }
+    });
+  });
+
+  await test('a switch posted as the string "0" turns the thing off', async () => {
+    const me = await tenantOwner.get('/api/v1/auth/me');
+    // The settings screen posts a select's value as text, so "0" arrives as a
+    // string. Read as a boolean it is true, and the merchant's "hidden" saved as
+    // "published" while the screen said it worked.
+    const saved = await tenantOwner.request('PUT', '/api/v1/tenant/store/settings', {
+      json: { store_name: 'متجر النور', is_published: '0', cod_enabled: '0' },
+      headers: { 'x-csrf-token': me.body.csrf_token }
+    });
+    equal(saved.status, 200);
+    const row = db.get('SELECT is_published, cod_enabled FROM store_settings WHERE tenant_id = ?', [tenantAId]);
+    equal(row.is_published, 0, 'the store stayed published after the merchant hid it');
+    equal(row.cod_enabled, 0, 'cash on delivery stayed on after the merchant turned it off');
+    const hidden = await anon.get(`/s/${storeSlug}`);
+    equal(hidden.status, 404, 'a hidden store is still reachable by shoppers');
+    const back = await tenantOwner.request('PUT', '/api/v1/tenant/store/settings', {
+      json: { store_name: 'متجر النور', is_published: '1', cod_enabled: '1' },
+      headers: { 'x-csrf-token': me.body.csrf_token }
+    });
+    equal(back.status, 200);
+    equal((await anon.get(`/s/${storeSlug}`)).status, 200);
+  });
+
+  await test('a logo uploaded on the identity screen is applied without a second save', async () => {
+    const me = await tenantOwner.get('/api/v1/auth/me');
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64'
+    );
+    const res = await fetch(`${BASE}/app/store/upload?kind=logo`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'image/png',
+        'x-csrf-token': me.body.csrf_token,
+        cookie: tenantOwner.cookies.header()
+      },
+      body: png
+    });
+    equal(res.status, 200);
+    const body = await res.json();
+    equal(body.applied, true, 'the upload did not report that it was applied');
+    const row = db.get('SELECT logo_url FROM store_settings WHERE tenant_id = ?', [tenantAId]);
+    equal(row.logo_url, body.url, 'the store did not take the uploaded logo');
+    const shop = await anon.get(`/s/${storeSlug}`);
+    assert(shop.text.includes('class="shop-logo"'), 'the uploaded logo is not on the shop');
+    require('../src/services/store').setStoreMedia({ tenantId: tenantAId, kind: 'logo', url: '' });
+  });
+
+  await test('the ink written on a merchant colour stays readable', async () => {
+    const theme = require('../src/routes/theme');
+    equal(theme.inkFor('#0F2A47'), '#ffffff', 'white is unreadable on the platform navy');
+    equal(theme.inkFor('#FFD400'), '#04101f', 'the dark ink is what reads on a pale yellow');
+    equal(theme.inkFor('not-a-colour'), '#ffffff', 'an unreadable value did not fall back to white');
+  });
+
   await test('a product without a cost price is refused', async () => {
     const me = await tenantOwner.get('/api/v1/auth/me');
     const res = await tenantOwner.request('POST', '/api/v1/tenant/store/products', {
@@ -1599,6 +1678,9 @@ async function main() {
     const stored = path.join(__dirname, '..', 'src', 'public', body.url.replace('/assets/', ''));
     assert(fs.existsSync(stored), 'the uploaded file was not written');
     fs.rmSync(stored, { force: true });
+    // A logo is applied to the store the moment it lands, so this test puts the
+    // store back the way it found it for the screens that follow.
+    require('../src/services/store').setStoreMedia({ tenantId: tenantAId, kind: 'logo', url: '' });
   });
 
 

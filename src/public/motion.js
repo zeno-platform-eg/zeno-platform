@@ -15,15 +15,35 @@
     docEl.classList.add('motion-ready');
   });
 
-  // 2. Scroll reveals. Anything already on screen at load is marked immediately
-  //    and never animates, so nothing replays above the fold.
+  // 2. Scroll reveals. A reveal happens once and stays revealed.
+  //    Two things used to make a phone glitch: the trigger band started 8% above
+  //    the bottom of the screen, so an element sitting at the fold was hidden
+  //    while it was on screen and popped in on a one-pixel scroll; and every
+  //    element below the fold was hidden at load, including the ones a person
+  //    could already half-see. Anything within a screen and a bit is shown now,
+  //    nothing is ever hidden again, and the stagger is two steps so a row of
+  //    them cannot ripple while the page is being scrolled.
   var revealables = document.querySelectorAll('[data-reveal], .section, .card, .pkg-card, .sys-row, .plan, .foot-brand');
   var vh = window.innerHeight || 800;
+  var PRE_REVEAL = vh * 1.25;
   var groups = new Map();
+
+  function show(el) {
+    if (!el || el.classList.contains('is-in')) return;
+    el.classList.add('is-in');
+    var delay = parseFloat(el.style.transitionDelay) || 0;
+    // The stagger belongs to the entrance. Once it has played, the class that
+    // carries it goes away, so nothing can replay or re-hide this element.
+    window.setTimeout(function () {
+      el.classList.remove('will-reveal');
+      el.style.transitionDelay = '0ms';
+    }, 560 + delay);
+  }
 
   Array.prototype.forEach.call(revealables, function (el) {
     var box = el.getBoundingClientRect();
-    if (box.top < vh * 0.92 && box.bottom > 0) {
+    if (box.top < PRE_REVEAL) {
+      // Already on screen, or close enough that hiding it would be a flash.
       el.classList.add('is-in');
       return;
     }
@@ -31,7 +51,7 @@
     var parent = el.parentElement || document.body;
     var index = groups.get(parent) || 0;
     groups.set(parent, index + 1);
-    el.style.transitionDelay = Math.min(index, 6) * 70 + 'ms';
+    el.style.transitionDelay = Math.min(index, 2) * 60 + 'ms';
   });
 
   if ('IntersectionObserver' in window) {
@@ -39,15 +59,18 @@
       function (entries) {
         entries.forEach(function (entry) {
           if (!entry.isIntersecting) return;
-          entry.target.classList.add('is-in');
+          // Unobserved first: one element, one entrance, whatever the scroll does.
           io.unobserve(entry.target);
+          show(entry.target);
         });
       },
-      { rootMargin: '0px 0px -8% 0px', threshold: 0.08 }
+      // Any pixel of the element counts, with no inset band to hide the bottom
+      // of the screen, so the fold is not a place where things appear twice.
+      { rootMargin: '0px 0px 0px 0px', threshold: 0 }
     );
     Array.prototype.forEach.call(document.querySelectorAll('.will-reveal'), function (el) { io.observe(el); });
   } else {
-    Array.prototype.forEach.call(document.querySelectorAll('.will-reveal'), function (el) { el.classList.add('is-in'); });
+    Array.prototype.forEach.call(document.querySelectorAll('.will-reveal'), function (el) { show(el); });
   }
 
   // 3. Counters. The server already printed the real number; this only animates

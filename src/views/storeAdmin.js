@@ -708,7 +708,14 @@ function settingsPage(ctx, { settings, identity, featuredRows = [], search = [],
       ${field({ name: 'store_name', label: bi(locale, 'اسم المتجر', 'Store name'), value: s.store_name, required: true, locale })}
       ${field({ name: 'slug', label: bi(locale, 'رابط المتجر', 'Store address'), value: s.slug, hintHtml: ltr('/s/' + s.slug), locale })}
       ${field({ name: 'tagline', label: bi(locale, 'جملة قصيرة', 'Tagline'), value: s.tagline || '', locale })}
-      <div class="span-2">${field({ name: 'about', label: bi(locale, 'عن المتجر', 'About'), type: 'textarea', value: s.about || '', locale })}</div>
+      <div class="span-2">${field({
+        name: 'about',
+        label: bi(locale, 'عن المتجر', 'About'),
+        type: 'textarea',
+        value: s.about || '',
+        hint: bi(locale, 'بيظهر في قسم «عن المتجر» في الصفحة الرئيسية. لو القسم مقفول، شغّله من «أقسام الصفحة الرئيسية» تحت.', 'Shown in the About block on your home page. If that block is off, switch it on in “Home page blocks” below.'),
+        locale
+      })}</div>
 
       ${head('الشعار والغلاف', 'Logo and cover', 'صورتك أنت، مش صور جاهزة.', 'Your own artwork, not stock images.')}
       ${imageUpload({
@@ -730,9 +737,16 @@ function settingsPage(ctx, { settings, identity, featuredRows = [], search = [],
         csrf: ctx.csrf
       })}
 
-      ${head('ألوان المتجر', 'Store colours', 'اللونين دول بيغيّروا هيدر المتجر والأزرار عند العميل.', 'These two repaint the store header and buttons for customers.')}
-      ${field({ name: 'theme_primary', label: bi(locale, 'لون المتجر الأساسي', 'Store primary colour'), type: 'color', value: s.theme_primary, locale })}
-      ${field({ name: 'theme_accent', label: bi(locale, 'لون التمييز', 'Accent colour'), type: 'color', value: s.theme_accent, locale })}
+      ${head('ألوان المتجر', 'Store colours', 'اللونين دول بيلوّنوا متجرك عند العميل ولوحة تحكمك إنت كمان.', 'These two repaint your shop for customers and your own dashboard too.')}
+      <div class="span-2">
+        <div class="colour-preview" role="img" aria-label="${attr(bi(locale, 'معاينة ألوان المتجر', 'Store colour preview'))}">
+          <span class="cp-head">${esc(bi(locale, 'هيدر المتجر', 'Store header'))}</span>
+          <span class="cp-btn">${esc(bi(locale, 'أزرار المتجر', 'Store buttons'))}</span>
+          <span class="cp-body">${esc(bi(locale, 'صفحة المتجر', 'Store page'))}</span>
+        </div>
+      </div>
+      ${field({ name: 'theme_primary', label: bi(locale, 'لون المتجر الأساسي', 'Store primary colour'), value: s.theme_primary, type: 'color', locale })}
+      ${field({ name: 'theme_accent', label: bi(locale, 'لون التمييز', 'Accent colour'), value: s.theme_accent, type: 'color', locale })}
 
       ${head('التواصل', 'Contact', 'الأرقام والبيانات اللي بتظهر للعميل.', 'The details shown to your customers.')}
       ${field({ name: 'contact_phone', label: bi(locale, 'تليفون', 'Phone'), value: s.contact_phone || '', locale })}

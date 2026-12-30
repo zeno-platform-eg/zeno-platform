@@ -18,9 +18,48 @@ const DEFAULT = {
   secondary: '#1B6BFF',
   accent: '#22D3EE'
 };
+// Ink written on a merchant's own colour. Two values only, so a merchant who
+// picks a pale yellow still gets readable text instead of white on white.
+const INK_DARK = '#04101f';
+const INK_LIGHT = '#ffffff';
 
 function color(value, fallback) {
   return typeof value === 'string' && HEX.test(value.trim()) ? value.trim() : fallback;
+}
+
+/** Expand #abc to #aabbcc and drop any alpha, so the maths below always works. */
+function rgbOf(value) {
+  const clean = String(value || '').replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.slice(0, 6);
+  if (full.length !== 6 || !/^[0-9a-fA-F]{6}$/.test(full)) return null;
+  return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+}
+
+/** WCAG relative luminance of a colour, or null when it is not a colour. */
+function luminance(value) {
+  const rgb = rgbOf(value);
+  if (!rgb) return null;
+  const [r, g, b] = rgb
+    .map((channel) => channel / 255)
+    .map((channel) => (channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * The readable ink for a background colour: dark ink on a light colour, white
+ * on a dark one. Anything unreadable (or not a colour) falls back to white,
+ * which is what every one of these surfaces shipped with.
+ */
+function inkFor(value) {
+  const l = luminance(value);
+  if (l === null) return INK_LIGHT;
+  return l > 0.42 ? INK_DARK : INK_LIGHT;
 }
 
 function resolveTenant(req) {
@@ -43,7 +82,16 @@ function theme(req, res) {
   // uses the tenant branding. Reading the store's values here is what makes the
   // colour a merchant picks on the store settings screen actually show up in
   // the shop, instead of being stored and ignored.
-  const shop = tenantId ? store.getSettings(tenantId) : null;
+  let shop = null;
+  if (tenantId) {
+    try {
+      shop = store.getSettings(tenantId);
+    } catch (err) {
+      // A merchant who keeps his own database must still get a themed page when
+      // that database is unreachable: the branding colours below cover it.
+      shop = null;
+    }
+  }
   const shopPrimary = shop && shop.theme_primary ? shop.theme_primary : brand.color_primary;
   const shopAccent = shop && shop.theme_accent ? shop.theme_accent : brand.color_secondary;
   // The logo decides the accent when there is one: white label means their mark
@@ -54,14 +102,33 @@ function theme(req, res) {
     if (file) accentFromLogo = logoColor.dominant(file);
   }
   const accent = accentFromLogo || color(brand.color_accent, DEFAULT.accent);
+
+  // ── The merchant's workspace ─────────────────────────────────────────────
+  // One identity paints the workspace: the store's own colours when he runs a
+  // store, the company identity when he does not (a shipping-only tenant has no
+  // store row). Either way the shell reads --ui-* and nothing else, so a colour
+  // he picks on a settings screen reaches the panel instead of the settings row.
+  const uiPrimary = color(shopPrimary, DEFAULT.primary);
+  const uiSecondary = color(shopAccent, DEFAULT.secondary);
+  const uiAccent = color(accent, DEFAULT.accent);
   const css = [
     ':root{',
     `--tb-primary:${color(brand.color_primary, DEFAULT.primary)};`,
     `--tb-secondary:${color(brand.color_secondary, DEFAULT.secondary)};`,
     `--tb-accent:${accent};`,
     `--tb-accent-source:${accentFromLogo ? 'logo' : 'settings'};`,
+    `--tb-on-primary:${inkFor(brand.color_primary)};`,
+    `--tb-on-secondary:${inkFor(brand.color_secondary)};`,
     `--shop-primary:${color(shopPrimary, DEFAULT.primary)};`,
     `--shop-accent:${color(shopAccent, DEFAULT.secondary)};`,
+    `--shop-on-primary:${inkFor(shopPrimary)};`,
+    `--shop-on-accent:${inkFor(shopAccent)};`,
+    `--ui-primary:${uiPrimary};`,
+    `--ui-secondary:${uiSecondary};`,
+    `--ui-accent:${uiAccent};`,
+    `--ui-on-primary:${inkFor(uiPrimary)};`,
+    `--ui-on-secondary:${inkFor(uiSecondary)};`,
+    `--ui-on-accent:${inkFor(uiAccent)};`,
     '}'
   ].join('');
   res.set('Content-Type', 'text/css; charset=utf-8');
@@ -75,3 +142,5 @@ router.get('/theme.css', theme);
 
 module.exports = router;
 module.exports.theme = theme;
+module.exports.inkFor = inkFor;
+module.exports.luminance = luminance;

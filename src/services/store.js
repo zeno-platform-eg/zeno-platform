@@ -26,6 +26,24 @@ function mediaUrl(value) {
   return null;
 }
 
+/**
+ * A switch that arrives from a form as a string.
+ *
+ * "0" is truthy in JavaScript, so `data.cod_enabled ? 1 : 0` turned the
+ * merchant's "off" into "on" and the screen still said it saved: the store
+ * stayed published, cash on delivery stayed on. Every spelling a form can send
+ * for off is handled here, and anything unrecognised keeps the stored value.
+ */
+function flag(value, current) {
+  if (value === undefined || value === null || value === '') return current;
+  if (value === true || value === 1) return 1;
+  if (value === false || value === 0) return 0;
+  const text = String(value).trim().toLowerCase();
+  if (['1', 'true', 'on', 'yes', 'enabled'].includes(text)) return 1;
+  if (['0', 'false', 'off', 'no', 'disabled'].includes(text)) return 0;
+  return current;
+}
+
 // ── Store settings ─────────────────────────────────────────────────────────
 function getSettings(tenantId) {
   return db.get('SELECT * FROM store_settings WHERE tenant_id = ?', [tenantId]);
@@ -95,8 +113,8 @@ function updateSettings({ tenantId, data, actor, req }) {
       validate.text(data.address, { max: 240 }),
       Math.max(0, Number(data.shipping_fee ?? current.shipping_fee) || 0),
       data.free_shipping_over === '' || data.free_shipping_over === undefined ? current.free_shipping_over : Math.max(0, Number(data.free_shipping_over) || 0),
-      data.cod_enabled === undefined ? current.cod_enabled : data.cod_enabled ? 1 : 0,
-      data.is_published === undefined ? current.is_published : data.is_published ? 1 : 0,
+      flag(data.cod_enabled, current.cod_enabled),
+      flag(data.is_published, current.is_published),
       validate.hexColor(data.theme_primary) || current.theme_primary,
       validate.hexColor(data.theme_accent) || current.theme_accent,
       validate.text(data.return_policy, { max: 4000 }),
@@ -110,6 +128,26 @@ function updateSettings({ tenantId, data, actor, req }) {
       tenantId
     ]
   );
+  require('../core/audit').log(req, { action: 'store.settings_updated', entityType: 'store_settings', entityId: tenantId, tenantId });
+  return getSettings(tenantId);
+}
+
+/**
+ * Write the store's logo or cover, and nothing else.
+ *
+ * The upload screen says a picture appears in the shop at once, so the column is
+ * written as soon as the bytes land. A full updateSettings() here would wipe
+ * every field the upload form never carried, which is why this touches one
+ * column chosen from a fixed pair.
+ */
+function setStoreMedia({ tenantId, kind, url, req }) {
+  const column = kind === 'cover' ? 'cover_url' : 'logo_url';
+  ensureStore(tenantId);
+  db.run(`UPDATE store_settings SET ${column} = ?, updated_at = ? WHERE tenant_id = ?`, [
+    mediaUrl(url),
+    new Date().toISOString(),
+    tenantId
+  ]);
   require('../core/audit').log(req, { action: 'store.settings_updated', entityType: 'store_settings', entityId: tenantId, tenantId });
   return getSettings(tenantId);
 }
@@ -1486,6 +1524,7 @@ module.exports = {
   ensureStore,
   updateSettings,
   updateIdentity,
+  setStoreMedia,
   verifyDomain,
   identityOf,
   homeSections,

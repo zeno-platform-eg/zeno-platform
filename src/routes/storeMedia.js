@@ -55,7 +55,19 @@ router.post('/upload', raw, (req, res) => {
   if (!guard(req, res, 'app.store.settings')) return;
   const saved = saveBody(req);
   if (saved.error) return res.status(400).json({ error: saved.error });
-  return res.json({ url: saved.url });
+  // A logo or a cover is part of the store's identity and the field promises it
+  // shows in the shop at once, so the store row takes it here. Product pictures
+  // stay staged until the product is saved, which is what their screen says.
+  const kind = String(req.query.kind || '');
+  const applied = kind === 'logo' || kind === 'cover';
+  if (applied) {
+    try {
+      store.setStoreMedia({ tenantId: req.session.tenantId, kind, url: saved.url, req });
+    } catch (err) {
+      return res.status(409).json({ error: 'الصورة اترفعت بس المتجر مارضيش يستقبلها، جرّب تاني' });
+    }
+  }
+  return res.json({ url: saved.url, applied });
 });
 
 router.post('/products/:id/images', raw, (req, res, next) => {

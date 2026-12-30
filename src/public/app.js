@@ -95,7 +95,13 @@ document.querySelectorAll('[data-upload]').forEach(function (box) {
           preview.removeAttribute('data-empty');
           preview.classList.remove('upload-empty');
         }
-        if (status) status.textContent = 'تم حفظ الصورة.';
+        // The truth about what just happened: a store logo or cover is applied
+        // at once, a product picture waits for the product form's save.
+        if (status) {
+          status.textContent = body.applied
+            ? 'اتحفظت وظهرت في المتجر.'
+            : 'اترفعت — اضغط حفظ عشان تظهر.';
+        }
         if (box.getAttribute('data-reload') === '1') window.location.reload();
       })
       .catch(function (err) {

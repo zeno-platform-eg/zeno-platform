@@ -882,6 +882,15 @@ details.pkg-more ul li { font-size: 13.5px; color: var(--ink-2, #45596f); margin
 .font-option { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; background: #fff; }
 .font-option:hover { border-color: var(--line-strong); }
 .font-option.is-on { border-color: var(--tb-primary, var(--electric)); box-shadow: 0 0 0 2px rgba(27, 107, 255, 0.14); }
+/* The identity screen shows the merchant's two colours on a piece of the shop,
+   drawn from the saved tokens in theme.css. Without it the only place the colour
+   appeared was the picker itself. */
+.colour-preview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: 14px; overflow: hidden; border: 1px solid var(--line); margin: 2px 0 14px; }
+.colour-preview span { padding: 16px 10px; font-size: 12.5px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+.colour-preview .cp-head { background: var(--shop-primary, #0f2a47); color: var(--shop-on-primary, #fff); }
+.colour-preview .cp-btn { background: var(--shop-accent, #1b6bff); color: var(--shop-on-accent, #fff); }
+.colour-preview .cp-body { background: #fff; color: #0f1c2e; border-inline-start: 1px solid var(--line); }
+@media (max-width: 520px) { .colour-preview { grid-template-columns: 1fr; } .colour-preview .cp-body { border-inline-start: 0; border-top: 1px solid var(--line); } }
 .font-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .font-option-name { font-weight: 700; font-size: 15px; color: var(--ink); }
 .font-option-sample { font-size: 13px; color: var(--ink-2); }
