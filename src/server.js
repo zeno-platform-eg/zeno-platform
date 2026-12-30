@@ -151,6 +151,9 @@ function createApp({ migrateOnBoot = true } = {}) {
   app.use('/ship', require('./routes/ship'));
   // The courier portal: a courier's own sign-in, his own parcels.
   app.use('/courier', require('./routes/courier'));
+  // One-shot tenant repair, switched off unless ZENO_REPAIR_TOKEN is set. It is
+  // here because a broken tenant project leaves no shell to run the script from.
+  app.use('/', require('./routes/internalRepair'));
   // The old shipping URLs keep working: they point at the Ship system now.
   app.use('/app/shipping', (req, res) => res.redirect(301, `/ship${req.url === '/' ? '' : req.url}`));
   // «اربط قاعدة السيستم»: the customer's own database page, and the OAuth
