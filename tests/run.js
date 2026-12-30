@@ -1518,6 +1518,33 @@ async function main() {
     });
   });
 
+  await test('a tenant with no store keeps his company identity in the panel', async () => {
+    // «الحمد» runs shipping only and still carries a seeded store row with the
+    // default navy. That row must not paint over the red he set as his identity.
+    const theme = require('../src/routes/theme');
+    const brand = tenantsService.branding(tenantAId);
+    const before = db.get('SELECT color_primary FROM tenant_branding WHERE tenant_id = ?', [tenantAId]);
+    const modulesService = require('../src/services/modules');
+    const held = modulesService.modulesFor(tenantAId);
+    try {
+      for (const module of held) modulesService.setModule(tenantAId, module, 'inactive');
+      tenantsService.updateBranding({
+        tenantId: tenantAId,
+        data: { color_primary: '#B00020', color_secondary: '#111111' },
+        req: null
+      });
+      const res = await anon.get(`/theme.css?t=${encodeURIComponent(tenantAId)}`);
+      equal(res.status, 200);
+      assert(res.text.includes('--ui-primary:#b00020'), `a storeless tenant's panel did not take his identity colour: ${res.text}`);
+      assert(res.text.includes('--tb-primary:#b00020'), 'the company identity colour is missing from the sheet');
+    } finally {
+      if (before) {
+        db.run('UPDATE tenant_branding SET color_primary = ? WHERE tenant_id = ?', [before.color_primary, tenantAId]);
+      }
+      for (const module of held) modulesService.setModule(tenantAId, module, 'active');
+    }
+  });
+
   await test('a switch posted as the string "0" turns the thing off', async () => {
     const me = await tenantOwner.get('/api/v1/auth/me');
     // The settings screen posts a select's value as text, so "0" arrives as a

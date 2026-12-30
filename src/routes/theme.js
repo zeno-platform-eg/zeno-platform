@@ -9,6 +9,7 @@
 const express = require('express');
 const tenants = require('../services/tenants');
 const store = require('../services/store');
+const modules = require('../services/modules');
 const logoColor = require('../services/logoColor');
 const path = require('node:path');
 
@@ -83,6 +84,7 @@ function theme(req, res) {
   // colour a merchant picks on the store settings screen actually show up in
   // the shop, instead of being stored and ignored.
   let shop = null;
+  let runsStore = false;
   if (tenantId) {
     try {
       shop = store.getSettings(tenantId);
@@ -90,6 +92,12 @@ function theme(req, res) {
       // A merchant who keeps his own database must still get a themed page when
       // that database is unreachable: the branding colours below cover it.
       shop = null;
+    }
+    try {
+      runsStore = modules.modulesFor(tenantId).includes('store');
+    } catch (err) {
+      // No module answer: a store row is the next best evidence of a store.
+      runsStore = !!(shop && shop.theme_primary);
     }
   }
   const shopPrimary = shop && shop.theme_primary ? shop.theme_primary : brand.color_primary;
@@ -108,8 +116,11 @@ function theme(req, res) {
   // store, the company identity when he does not (a shipping-only tenant has no
   // store row). Either way the shell reads --ui-* and nothing else, so a colour
   // he picks on a settings screen reaches the panel instead of the settings row.
-  const uiPrimary = color(shopPrimary, DEFAULT.primary);
-  const uiSecondary = color(shopAccent, DEFAULT.secondary);
+  // Only a tenant who actually runs a store is painted by his shop's colours.
+  // A shipping-only tenant keeps a leftover store row from the seed, and that
+  // row must never paint over the red and black he set as his company identity.
+  const uiPrimary = color(runsStore && shop && shop.theme_primary ? shop.theme_primary : brand.color_primary, DEFAULT.primary);
+  const uiSecondary = color(runsStore && shop && shop.theme_accent ? shop.theme_accent : brand.color_secondary, DEFAULT.secondary);
   const uiAccent = color(accent, DEFAULT.accent);
   const css = [
     ':root{',
