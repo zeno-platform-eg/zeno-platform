@@ -98,50 +98,77 @@ function detail(id) {
 
 /** Platform dashboard metrics, computed from the database (§3). */
 function metrics() {
-  const one = (sql, params = []) => db.get(sql, params).c;
-  const subByStatus = {};
-  for (const row of db.all('SELECT status, count(*) AS c FROM subscriptions GROUP BY status')) subByStatus[row.status] = row.c;
+  // Seven statements, not twenty. Every count here used to be its own query, and
+  // on this data layer a query holds the process until it returns, so Control's
+  // home screen paid for the lot in a row. FILTER counts everything a table has
+  // to say in one pass, and the database is faster at it than the loop was.
+  const tenants = db.get(
+    `SELECT count(*) AS total,
+            count(*) FILTER (WHERE status = 'active') AS active,
+            count(*) FILTER (WHERE status = 'suspended') AS suspended
+       FROM tenants`
+  );
+  const orders = db.get(
+    `SELECT count(*) AS orders,
+            count(*) FILTER (WHERE status = 'delivered') AS delivered,
+            coalesce(sum(total) FILTER (WHERE status <> 'cancelled'), 0) AS sales,
+            count(DISTINCT tenant_id) AS tenants_with_orders
+       FROM orders`
+  );
+  const products = db.get('SELECT count(*) AS c FROM products');
+  const pending = db.get(
+    "SELECT count(*) AS c FROM registration_requests WHERE status IN ('pending','info_requested')"
+  );
+  const soonCutoff = new Date(Date.now() + 7 * 86400_000).toISOString();
+  const subs = db.get(
+    `SELECT count(*) FILTER (WHERE status = 'active') AS active,
+            count(*) FILTER (WHERE status = 'trial') AS trial,
+            count(*) FILTER (WHERE status = 'expired') AS expired,
+            count(*) FILTER (WHERE status = 'trial' AND trial_ends_at IS NOT NULL AND trial_ends_at <= ?) AS soon,
+            count(*) FILTER (WHERE trial_started_at IS NOT NULL) AS trials_started,
+            count(*) FILTER (WHERE trial_started_at IS NOT NULL AND status = 'active') AS trials_converted,
+            coalesce(sum(price_amount) FILTER (WHERE status = 'active' AND billing_cycle = 'monthly'), 0) AS mrr,
+            coalesce(sum(price_amount) FILTER (WHERE status = 'active' AND billing_cycle = 'annual'), 0) AS arr
+       FROM subscriptions`,
+    [soonCutoff]
+  );
+  const users = db.get(
+    'SELECT count(*) AS total, count(*) FILTER (WHERE is_platform = 1) AS platform FROM users'
+  );
   const planMix = db.all(
     `SELECT p.system, count(*) AS c FROM subscriptions s JOIN plans p ON p.id = s.plan_id
       WHERE s.status IN ('active','trial') GROUP BY p.system`
   );
-  const soonCutoff = new Date(Date.now() + 7 * 86400_000).toISOString();
+  const started = Number(subs.trials_started || 0);
   return {
     // What the merchants actually did, summed over every tenant: the owner sees
     // the platform's real trade, not a sample of it.
     store: {
-      orders: one('SELECT count(*) AS c FROM orders'),
-      delivered: one("SELECT count(*) AS c FROM orders WHERE status = 'delivered'"),
-      sales: db.get("SELECT coalesce(sum(total),0) AS s FROM orders WHERE status <> 'cancelled'").s,
-      products: one('SELECT count(*) AS c FROM products'),
-      tenantsWithOrders: one('SELECT count(DISTINCT tenant_id) AS c FROM orders')
+      orders: Number(orders.orders),
+      delivered: Number(orders.delivered),
+      sales: Number(orders.sales || 0),
+      products: Number(products.c),
+      tenantsWithOrders: Number(orders.tenants_with_orders)
     },
-    tenantsTotal: one('SELECT count(*) AS c FROM tenants'),
-    tenantsActive: one("SELECT count(*) AS c FROM tenants WHERE status = 'active'"),
-    tenantsSuspended: one("SELECT count(*) AS c FROM tenants WHERE status = 'suspended'"),
-    registrationsPending: one("SELECT count(*) AS c FROM registration_requests WHERE status IN ('pending','info_requested')"),
-    subscriptionsActive: subByStatus.active || 0,
-    subscriptionsTrial: subByStatus.trial || 0,
-    subscriptionsExpired: subByStatus.expired || 0,
-    trialsExpiringSoon: one(
-      "SELECT count(*) AS c FROM subscriptions WHERE status = 'trial' AND trial_ends_at IS NOT NULL AND trial_ends_at <= ?",
-      [soonCutoff]
-    ),
-    trialConversion: (() => {
-      const converted = one("SELECT count(*) AS c FROM subscriptions WHERE trial_started_at IS NOT NULL AND status = 'active'");
-      const started = one('SELECT count(*) AS c FROM subscriptions WHERE trial_started_at IS NOT NULL');
-      return started ? Math.round((converted / started) * 100) : 0;
-    })(),
-    mrr: db.get("SELECT coalesce(sum(price_amount),0) AS s FROM subscriptions WHERE status = 'active' AND billing_cycle = 'monthly'").s,
-    arr: db.get("SELECT coalesce(sum(price_amount),0) AS s FROM subscriptions WHERE status = 'active' AND billing_cycle = 'annual'").s,
-    users: one('SELECT count(*) AS c FROM users'),
-    platformUsers: one('SELECT count(*) AS c FROM users WHERE is_platform = 1'),
+    tenantsTotal: Number(tenants.total),
+    tenantsActive: Number(tenants.active),
+    tenantsSuspended: Number(tenants.suspended),
+    registrationsPending: Number(pending.c),
+    subscriptionsActive: Number(subs.active),
+    subscriptionsTrial: Number(subs.trial),
+    subscriptionsExpired: Number(subs.expired),
+    trialsExpiringSoon: Number(subs.soon),
+    trialConversion: started ? Math.round((Number(subs.trials_converted) / started) * 100) : 0,
+    mrr: Number(subs.mrr || 0),
+    arr: Number(subs.arr || 0),
+    users: Number(users.total),
+    platformUsers: Number(users.platform),
     planMix,
     recentRegistrations: db.all('SELECT * FROM registration_requests ORDER BY created_at DESC LIMIT 5'),
     recentAudit: audit.recent({ limit: 8 }),
     systemHealth: {
       database: 'ok',
-      migrations: one('SELECT count(*) AS c FROM schema_migrations'),
+      migrations: db.get('SELECT count(*) AS c FROM schema_migrations').c,
       backups: 'manual (see docs/operations.md)',
       // What the boot-time module backfill last did. It is not allowed to stop
       // the boot, so this line is where a failed run is seen.
