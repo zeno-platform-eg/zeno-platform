@@ -1416,7 +1416,7 @@ function planDetail(ctx, { plan, features, catalog }) {
       </form>`
     ];
   });
-  const body = `<div class="panel">
+  const body = `<div class="panel plan-limits">
     <div class="panel-head"><h2>${esc(locale === 'en' ? plan.name_en : plan.name_ar)}</h2><span class="muted mono">${esc(plan.code)}</span></div>
     <div class="kv"><span>${esc(bi(locale, 'شهري', 'Monthly'))}</span><strong>${esc(money(plan.price_monthly, plan.currency))}</strong></div>
     <div class="kv"><span>${esc(bi(locale, 'سنوي', 'Annual'))}</span><strong>${esc(money(plan.price_annual, plan.currency))}</strong></div>

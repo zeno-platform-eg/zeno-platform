@@ -1184,6 +1184,18 @@ async function main() {
     // restore the approved launch price
     db.run("UPDATE plans SET price_monthly = 399, price_annual = 3990 WHERE code = 'store_starter'");
   });
+
+  await test('the plan limits screen and the catalogue both answer', async () => {
+    const api = await founder.get('/api/v1/plans/catalog');
+    equal(api.status, 200, `catalogue answered ${api.status}`);
+    const body = JSON.parse(api.text);
+    assert(Array.isArray(body.features) && body.features.some((f) => f.key === 'custom_domain'), 'catalogue returned no features');
+    const screen = await founder.get('/control/plans/store_starter');
+    equal(screen.status, 200, `limits screen answered ${screen.status}`);
+    assert(screen.text.includes('custom_domain'), 'limits screen listed no features');
+    const one = await founder.get('/api/v1/plans/store_starter');
+    equal(one.status, 200, `single plan answered ${one.status}`);
+  });
   await test('a limit changed on a plan is read back on the very next ask', async () => {
     const entitlements = require('../src/services/entitlements');
     const row = db.get(

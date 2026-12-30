@@ -295,6 +295,12 @@ router.use((req, res, next) => {
 const ordered = [...endpoints].sort((a, b) => {
   const depth = (p) => p.split('/').length;
   if (depth(b.path) !== depth(a.path)) return depth(b.path) - depth(a.path);
+  // At the same depth a literal segment beats a parameter: /plans/catalog is the
+  // catalogue, not a plan called "catalog". Comparing the strings alone put
+  // ':code' first (':' sorts before letters), and every «الحدود» link opened a
+  // plan that does not exist.
+  const params = (p) => (p.match(/:/g) || []).length;
+  if (params(a.path) !== params(b.path)) return params(a.path) - params(b.path);
   return a.path.localeCompare(b.path);
 });
 ordered.forEach(register);
