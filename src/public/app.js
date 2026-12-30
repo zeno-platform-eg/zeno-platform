@@ -149,6 +149,9 @@ document.querySelectorAll('[data-approval-form]').forEach(function (form) {
   var preview = form.querySelector('[data-access-preview]');
   var label = form.querySelector('[data-access-label]');
   var planSelect = form.querySelector('[data-plan-select]');
+  var slugInput = form.querySelector('[data-slug-input]');
+  var slugNote = form.querySelector('[data-slug-note]');
+  var slugAddress = form.querySelector('[data-slug-address]');
   if (!select) return;
   var links = {};
   try {
@@ -156,10 +159,53 @@ document.querySelectorAll('[data-approval-form]').forEach(function (form) {
   } catch (err) {
     links = {};
   }
+  var base = form.getAttribute('data-slug-base') || '';
+  var taken = [];
+  var reserved = [];
+  try {
+    taken = JSON.parse(form.getAttribute('data-taken') || '[]');
+  } catch (err) {
+    taken = [];
+  }
+  try {
+    reserved = JSON.parse(form.getAttribute('data-reserved') || '[]');
+  } catch (err) {
+    reserved = [];
+  }
+
+  // What he typed wins over the derived address, and the address under the form
+  // follows him letter by letter. The same rules are checked on the server; this
+  // only says them at the moment he types.
+  function slugProblem() {
+    if (!slugInput) return '';
+    var value = slugInput.value.trim().toLowerCase();
+    if (!value) return '';
+    if (value.length < 3) return 'الرابط قصير — ٣ حروف على الأقل';
+    if (value.length > 40) return 'الرابط طويل — ٤٠ حرف على الأقصى';
+    if (!/^[a-z0-9-]+$/.test(value)) return 'حروف إنجليزي صغيرة وأرقام وشرطة بس';
+    if (/^-|-$/.test(value)) return 'مينفعش يبدأ أو ينتهي بشرطة';
+    if (reserved.indexOf(value) !== -1) return 'الاسم ده محجوز للنظام';
+    if (taken.indexOf(value) !== -1) return 'الرابط ده مستخدم بالفعل';
+    return '';
+  }
+
   function sync() {
     var key = select.value;
     var link = links[key];
-    if (link && preview) preview.textContent = link.path;
+    var typed = slugInput ? slugInput.value.trim().toLowerCase() : '';
+    var shown = typed || base;
+    var path = link ? link.path : '';
+    if (link && preview) {
+      var template = preview.getAttribute('data-template') || link.path;
+      path = template.indexOf('{slug}') !== -1 ? template.replace('{slug}', shown) : link.path;
+      preview.textContent = path;
+    }
+    if (slugAddress) slugAddress.textContent = path;
+    if (slugNote) {
+      var problem = slugProblem();
+      slugNote.textContent = problem;
+      slugNote.hidden = !problem;
+    }
     if (link && label) label.textContent = document.documentElement.lang === 'en' ? link.labelEn : link.labelAr;
     if (!planSelect) return;
     Array.prototype.forEach.call(planSelect.options, function (option) {
@@ -178,6 +224,7 @@ document.querySelectorAll('[data-approval-form]').forEach(function (form) {
     }
   }
   select.addEventListener('change', sync);
+  if (slugInput) slugInput.addEventListener('input', sync);
   sync();
 });
 

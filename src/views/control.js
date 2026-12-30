@@ -415,7 +415,7 @@ function pager(locale, current, pages, href) {
   return `<div class="pager">${links.join('')}</div>`;
 }
 
-function registrationDetail(ctx, { request, plans, defaults, accessOptions = [], database = null }) {
+function registrationDetail(ctx, { request, plans, defaults, accessOptions = [], database = null, takenSlugs = [], reservedSlugs = [], prospectiveSlug = '' }) {
   const locale = ctx.locale;
   const reviewable = ['pending', 'info_requested'].includes(request.status);
   const planOptions = plans.map((p) => ({
@@ -505,7 +505,7 @@ function registrationDetail(ctx, { request, plans, defaults, accessOptions = [],
   </div>`;
 
   const approveForm = reviewable
-    ? `${databasePanel}<form method="post" action="/control/registrations/${attr(request.id)}/approve" class="panel" data-approval-form data-links="${attr(JSON.stringify(links))}">
+    ? `${databasePanel}<form method="post" action="/control/registrations/${attr(request.id)}/approve" class="panel" data-approval-form data-links="${attr(JSON.stringify(links))}" data-slug-base="${attr(prospectiveSlug)}" data-taken="${attr(JSON.stringify(takenSlugs || []))}" data-reserved="${attr(JSON.stringify(reservedSlugs || []))}">
         ${csrfInput(ctx.csrf)}
         <div class="panel-head"><h2>${esc(bi(locale, 'الموافقة وإنشاء الحساب', 'Approve and create the tenant'))}</h2></div>
         <p class="muted">${esc(bi(locale, 'الموافقة بتنشئ العميل وحساب المالك والاشتراك والهوية في خطوة واحدة، والرابط اللي بيتسلم بيتحدد حسب النظام اللي تختاره.', 'Approval creates the tenant, the owner account, the subscription and the branding in one step, and the link the customer is handed follows the system you choose.'))}</p>
@@ -517,6 +517,12 @@ function registrationDetail(ctx, { request, plans, defaults, accessOptions = [],
             <span class="field-hint">${esc(bi(locale, 'الرابط بيتغير مع النظام، والباقة لازم تكون من نفس النظام.', 'The link follows this choice, and the plan has to belong to the same system.'))}</span>
           </label>
           ${field({ name: 'name', label: bi(locale, 'اسم المتجر', 'Store name'), value: request.company_name, required: true, hint: bi(locale, 'الاسم اللي هيظهر للعميل، ومنه بيتولد الرابط.', 'The name the customer sees; the address is built from it.'), locale })}
+          <label class="field"><span class="field-label">${esc(bi(locale, 'الرابط', 'The address'))}</span>
+            <input class="input" name="slug" dir="ltr" data-slug-input value="" autocomplete="off" spellcheck="false" placeholder="${attr(prospectiveSlug)}">
+            <span class="field-hint">${esc(bi(locale, 'اكتبه بنفسك لو عايز: حروف إنجليزي صغيرة وأرقام وشرطة، مش مستخدم قبل كده، ومش اسم محجوز للنظام. سيّبه فاضي وأنا أطلّعه من اسم المتجر.', 'Type it yourself if you want: lowercase letters, numbers and dashes, not taken already, and not a name the platform reserves. Leave it empty and it is built from the store name.'))}</span>
+            <span class="field-hint mono" dir="ltr" data-slug-address>${esc(links[defaults.system] ? links[defaults.system].path : '')}</span>
+            <span class="field-error" data-slug-note hidden></span>
+          </label>
           ${field({ name: 'owner_name', label: bi(locale, 'اسم صاحب الحساب', 'Owner name'), value: request.full_name, locale })}
           ${field({ name: 'owner_email', label: bi(locale, 'بريد الدخول', 'Sign-in email'), type: 'email', value: request.email, required: true, hint: bi(locale, 'ده اللي العميل بيدخل بيه.', 'This is what the customer signs in with.'), locale })}
           ${field({ name: 'password', label: bi(locale, 'كلمة المرور', 'Password'), value: '', hint: bi(locale, 'سيّبها فاضية وأنا أطلّع واحدة قوية وأعرضها لك مرة واحدة بعد الموافقة.', 'Leave it empty and I will generate a strong one and show it to you once after approval.'), locale })}
@@ -544,7 +550,7 @@ function registrationDetail(ctx, { request, plans, defaults, accessOptions = [],
           <div class="span-2">${field({ name: 'note', label: t(locale, 'label.note'), value: '', locale })}</div>
           <div class="span-2">${logoUpload}</div>
         </div>
-        <div class="detail u-7"><span>${esc(bi(locale, 'الرابط اللي هيتسلم للعميل', 'The link the customer will be handed'))}</span><strong class="mono" dir="ltr" data-access-preview>${esc(links[defaults.system] ? links[defaults.system].path : '')}</strong><br><span class="muted" data-access-label>${esc(links[defaults.system] ? (locale === 'en' ? links[defaults.system].labelEn : links[defaults.system].labelAr) : '')}</span></div>
+        <div class="detail u-7"><span>${esc(bi(locale, 'الرابط اللي هيتسلم للعميل', 'The link the customer will be handed'))}</span><strong class="mono" dir="ltr" data-access-preview data-template="${attr((links[defaults.system] ? links[defaults.system].path : '').replace(prospectiveSlug, '{slug}'))}">${esc(links[defaults.system] ? links[defaults.system].path : '')}</strong><br><span class="muted" data-access-label>${esc(links[defaults.system] ? (locale === 'en' ? links[defaults.system].labelEn : links[defaults.system].labelAr) : '')}</span></div>
         <div class="form-actions">
           <button class="btn btn-primary" type="submit">${esc(t(locale, 'btn.approve'))}</button>
         </div>

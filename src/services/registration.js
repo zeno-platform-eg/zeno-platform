@@ -89,6 +89,32 @@ function transliterate(value) {
     .replace(/([aeiou])\1{2,}/g, '$1$1');
 }
 
+// Names the platform itself answers on. A tenant whose address was one of these
+// would sit on top of a page that already exists.
+const RESERVED_SLUGS = new Set([
+  'app', 'control', 'api', 's', 'assets', 'login', 'logout', 'register', 'set-password',
+  'pricing', 'health', 'static', 'public', 'admin', 'support', 'terms', 'privacy', 'help',
+  'docs', 'blog', 'status', 'ship', 'store', 'seller', 'business', 'uploads'
+]);
+
+/**
+ * The link name the Founder typed, or the one derived from the store name.
+ *
+ * He types it himself on the approval screen and it wins when he fills it; empty
+ * falls back to the derived address. Every refusal says what is wrong in the
+ * words the screen uses, because the message is shown next to the field.
+ */
+function slugFor({ typed, storeName }) {
+  const value = String(typed || '').trim().toLowerCase();
+  if (!value) return uniqueSlug(storeName);
+  if (value.length < 3 || value.length > 40) throw new Error('الرابط لازم يكون بين ٣ و٤٠ حرف');
+  if (!/^[a-z0-9-]+$/.test(value)) throw new Error('الرابط بيقبل حروف إنجليزي صغيرة وأرقام وشرطة بس');
+  if (/^-|-$/.test(value)) throw new Error('الرابط مينفعش يبدأ أو ينتهي بشرطة');
+  if (RESERVED_SLUGS.has(value)) throw new Error('الاسم ده محجوز للنظام، اختار اسم تاني');
+  if (db.get('SELECT 1 AS x FROM tenants WHERE slug = ?', [value])) throw new Error('الرابط ده مستخدم بالفعل، اختار غيره');
+  return value;
+}
+
 function uniqueSlug(companyName) {
   let base = validate.slugify(transliterate(companyName)).slice(0, 40).replace(/-+$/, '');
   // Arabic company names slugify to nothing useful: fall back to a short token.
@@ -398,7 +424,7 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
   const now = new Date().toISOString();
   const tenantId = security.randomId('tnt');
   const userId = security.randomId('usr');
-  const slug = uniqueSlug(storeName);
+  const slug = slugFor({ typed: options.slug, storeName });
   const access = accessLinks.forSystem({ slug, system });
 
   const existingUser = db.get('SELECT * FROM users WHERE email_normalized = ?', [ownerEmailNormalized]);
@@ -640,4 +666,6 @@ function requestSystemForUser({ user, system = '', plan = '', link = '', note = 
   return { ok: true, reference: ref, requestId: id };
 }
 
-module.exports = { submit, list, get, approve, reject, requestInfo, statusCounts, uniqueSlug, requestSystemForUser, transliterate };
+module.exports = {
+  RESERVED_SLUGS,
+  slugFor, submit, list, get, approve, reject, requestInfo, statusCounts, uniqueSlug, requestSystemForUser, transliterate };

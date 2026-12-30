@@ -493,6 +493,84 @@ async function main() {
   suite('Approval and tenant creation');
   let tenantAId = null;
   let setupA = null;
+  await test('the Founder types the link name himself, and it wins when he fills it', async () => {
+    // The address is his to write on the approval screen. Typed wins, empty falls
+    // back to the one built from the store name, and a refusal says why in Arabic.
+    const registrationService = require('../src/services/registration');
+    const mkRequest = async (email, company) => {
+      security.limiter.hits.clear();
+      const c = client();
+      const page = await c.get('/register');
+      const res = await c.post('/register', {
+        _csrf: extractCsrf(page.text),
+        ...REG,
+        email,
+        company_name: company,
+        phone: '0106666' + String(Math.floor(1000 + Math.random() * 8000))
+      });
+      equal(res.status, 303);
+      const row = db.get('SELECT * FROM registration_requests WHERE email_normalized = ?', [email]);
+      assert(row, 'the request was not created');
+      await bindDatabase(founder, row.id);
+      return row;
+    };
+
+    const typed = await mkRequest('typed-slug@nour.test', 'متجر الرابط المكتوب');
+    const done = await registrationService.approve({
+      requestId: typed.id,
+      actor: { id: 'usr_founder_test' },
+      options: { planCode: 'store_starter', system: 'store', slug: 'Nour-Shop' }
+    });
+    const tenant = db.get('SELECT * FROM tenants WHERE id = ?', [done.tenantId]);
+    equal(tenant.slug, 'nour-shop', 'the typed link name was not used as written');
+
+    // Taken: refused, and nothing is created.
+    const second = await mkRequest('taken-slug@nour.test', 'متجر تاني');
+    let refused = null;
+    try {
+      await registrationService.approve({
+        requestId: second.id,
+        actor: { id: 'usr_founder_test' },
+        options: { planCode: 'store_starter', system: 'store', slug: 'nour-shop' }
+      });
+    } catch (err) {
+      refused = err;
+    }
+    assert(refused, 'a taken link name was accepted');
+    assert(/مستخدم بالفعل/.test(refused.message), `the refusal is not written for him: ${refused.message}`);
+    assert(!db.get('SELECT id FROM tenants WHERE name = ?', ['متجر تاني']), 'a tenant was created with a taken link name');
+
+    // Reserved, and a name with the wrong shape.
+    for (const [value, pattern] of [['control', /محجوز/], ['Nour Shop', /حروف إنجليزي/], ['-nour', /شرطة/]]) {
+      let error = null;
+      try {
+        await registrationService.approve({
+          requestId: second.id,
+          actor: { id: 'usr_founder_test' },
+          options: { planCode: 'store_starter', system: 'store', slug: value }
+        });
+      } catch (err) {
+        error = err;
+      }
+      assert(error, `the link name ${value} was accepted`);
+      assert(pattern.test(error.message), `wrong refusal for ${value}: ${error.message}`);
+    }
+
+    // Empty: the address built from the store name.
+    const third = await mkRequest('derived-slug@nour.test', 'متجر الرابط المشتق');
+    const derived = await registrationService.approve({
+      requestId: third.id,
+      actor: { id: 'usr_founder_test' },
+      options: { planCode: 'store_starter', system: 'store' }
+    });
+    const derivedTenant = db.get('SELECT * FROM tenants WHERE id = ?', [derived.tenantId]);
+    assert(derivedTenant.slug && derivedTenant.slug.length >= 3, 'the derived address is empty');
+
+    // Leave the suite the way it was: the request that never got approved goes.
+    db.run('DELETE FROM registration_databases WHERE registration_id = ?', [second.id]);
+    db.run('DELETE FROM registration_requests WHERE id = ?', [second.id]);
+  });
+
   await test('approving a request creates the tenant, owner, subscription and branding', async () => {
     // The request this fixture means, by the address it registered with: other
     // pending requests can sit in the inbox ahead of it, and approving whichever

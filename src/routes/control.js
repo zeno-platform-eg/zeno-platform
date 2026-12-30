@@ -409,6 +409,9 @@ router.get('/registrations/:id', async (req, res, next) => {
         request: detail.body.request,
         plans: plansRes.body.plans,
         accessOptions: accessLinks.optionsForSlug(prospectiveSlug),
+        prospectiveSlug,
+        takenSlugs: require('../db').all('SELECT slug FROM tenants').map((row) => row.slug),
+        reservedSlugs: Array.from(require('../services/registration').RESERVED_SLUGS),
         defaults: {
           planCode: detail.body.defaults.plan_code,
           trialMode: detail.body.defaults.trial_mode,
