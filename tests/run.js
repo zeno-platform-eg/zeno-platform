@@ -1184,6 +1184,49 @@ async function main() {
     // restore the approved launch price
     db.run("UPDATE plans SET price_monthly = 399, price_annual = 3990 WHERE code = 'store_starter'");
   });
+  await test('a limit changed on a plan is read back on the very next ask', async () => {
+    const entitlements = require('../src/services/entitlements');
+    const row = db.get(
+      `SELECT s.tenant_id, s.plan_id FROM subscriptions s
+        WHERE s.status IN ('active','trial') ORDER BY s.created_at LIMIT 1`
+    );
+    assert(row, 'no active subscription to test the plan cache against');
+    const before = entitlements.rule(row.tenant_id, 'products');
+    assert(before, 'the plan says nothing about products, so there is nothing to change');
+    const planId = row.plan_id;
+    plans.setFeature({ planId, featureKey: 'products', enabled: 1, limitValue: 4242, actorId: null });
+    try {
+      const after = entitlements.rule(row.tenant_id, 'products');
+      equal(after.limit, 4242, 'a changed plan limit was not seen on the next ask');
+    } finally {
+      plans.setFeature({
+        planId,
+        featureKey: 'products',
+        enabled: before.enabled ? 1 : 0,
+        limitValue: Number.isFinite(before.limit) ? before.limit : null,
+        actorId: null
+      });
+    }
+    equal(entitlements.rule(row.tenant_id, 'products').limit, before.limit, 'restoring the limit did not take effect');
+  });
+
+  await test('one tenant is never answered with another tenant plan', async () => {
+    const entitlements = require('../src/services/entitlements');
+    const rows = db.all(
+      `SELECT DISTINCT s.tenant_id, s.plan_id FROM subscriptions s WHERE s.status IN ('active','trial') LIMIT 2`
+    );
+    if (rows.length < 2) return;
+    const [a, b] = rows;
+    const planA = db.get('SELECT * FROM plans WHERE id = ?', [a.plan_id]);
+    const planB = db.get('SELECT * FROM plans WHERE id = ?', [b.plan_id]);
+    if (!planA || !planB || planA.id === planB.id) return;
+    const ruleA = entitlements.rule(a.tenant_id, 'products');
+    const ruleB = entitlements.rule(b.tenant_id, 'products');
+    if (ruleA && ruleB && ruleA.planCode !== ruleB.planCode) {
+      assert(ruleA.planCode === planA.code && ruleB.planCode === planB.code, 'a tenant was answered with another plan');
+    }
+  });
+
   await test('plan entitlements are read from the database', async () => {
     const plan = plans.getByCode('store_professional');
     const features = plans.featuresFor(plan.id);

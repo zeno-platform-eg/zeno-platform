@@ -61,6 +61,40 @@ function allows(tenantId, feature) {
   return rule.enabled;
 }
 
+/**
+ * Every section answer for one tenant, from one read of the plan.
+ *
+ * The sidebar asks about five gated sections and then whether the panel is the
+ * simple one: six questions, each of which used to read the subscription, the
+ * plan and one feature row. This answers all of them from a single read.
+ */
+function gate(tenantId) {
+  const batch = entitlements.rulesFor(tenantId);
+  const allows = (feature) => {
+    const rule = batch.get(feature);
+    if (!rule) return true;
+    if (feature === 'users') return rule.enabled && rule.limit > 1;
+    return rule.enabled;
+  };
+  return {
+    allows,
+    section: (key) => {
+      const feature = SECTION_FEATURE[key];
+      if (!feature || !tenantId) return true;
+      return allows(feature);
+    },
+    simplePanel: () => {
+      const rule = batch.get('simple_panel');
+      return !!(rule && rule.enabled);
+    },
+    simplePanelAllows: (key) => {
+      if (SIMPLE_BASE.includes(key)) return true;
+      const feature = SECTION_FEATURE[key] || key;
+      return allows(feature) && batch.get(feature) !== null;
+    }
+  };
+}
+
 /** Whether the sidebar may show this section for this tenant. */
 function sectionAllowed(tenantId, key) {
   const feature = SECTION_FEATURE[key];
@@ -99,4 +133,4 @@ function simplePanelAllows(tenantId, key) {
   return allows(tenantId, feature) && entitlements.rule(tenantId, feature) !== null;
 }
 
-module.exports = { SECTION_FEATURE, allows, sectionAllowed, featureFor, simplePanel, sectionFor, simplePanelAllows, SIMPLE_BASE };
+module.exports = { SECTION_FEATURE, gate, allows, sectionAllowed, featureFor, simplePanel, sectionFor, simplePanelAllows, SIMPLE_BASE };

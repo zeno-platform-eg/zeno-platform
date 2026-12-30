@@ -86,18 +86,22 @@ function nav(locale, modules = ['store', 'seller', 'ship'], tenantId = null, onl
   const modulesService = require('../services/modules');
   const planSections = require('../services/plan-sections');
   // Two gates: the system the tenant bought, then the sections its plan opens.
+  // The plan gate is answered once for the whole menu: every section it holds
+  // back is one question, and asking them one at a time read the same plan
+  // again and again for a single render.
+  const planGate = planSections.gate(tenantId);
   let held = all.filter(
     (item) =>
       modulesService.sectionAllowed(modules, item.key) &&
-      planSections.sectionAllowed(tenantId, item.key) &&
+      planGate.section(item.key) &&
       allowedByRole(item.key, permissions)
   );
   // A page that is only about the account (the platform front door) asks for
   // the account sections and nothing else.
   if (Array.isArray(only) && only.length) held = held.filter((item) => only.includes(item.key));
   // The store plans run the simple panel: four sections and the account pair.
-  if (planSections.simplePanel(tenantId)) {
-    return held.filter((item) => planSections.simplePanelAllows(tenantId, item.key));
+  if (planGate.simplePanel()) {
+    return held.filter((item) => planGate.simplePanelAllows(item.key));
   }
   return held;
 }

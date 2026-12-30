@@ -52,6 +52,42 @@ function rule(tenantId, key) {
   return { enabled, limit, planCode: plan.code, planName: plan.name_ar };
 }
 
+/**
+ * Every answer for one tenant's plan, in three queries instead of one per
+ * feature.
+ *
+ * A screen asks for seven features in a row, and each ask used to re-read the
+ * subscription, the plan and that one feature row. Nothing is cached: the
+ * subscription is read here, every time, because it is the row that changes
+ * when somebody upgrades or a trial ends, and a stale answer here decides what
+ * a merchant is allowed to do. The saving comes from asking once and answering
+ * everything from that one read.
+ */
+function rulesFor(tenantId) {
+  const sub = db.get(
+    'SELECT plan_id, status FROM subscriptions WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 1',
+    [tenantId]
+  );
+  const usable = sub && (sub.status === 'active' || sub.status === 'trial');
+  const plan = (usable ? plans.getById(sub.plan_id) : null) || mostRestrictivePlan(sub ? sub.plan_id : null);
+  const rules = new Map();
+  if (plan) {
+    for (const row of db.all('SELECT feature_key, enabled, limit_value FROM plan_features WHERE plan_id = ?', [plan.id])) {
+      rules.set(row.feature_key, {
+        enabled: Number(row.enabled) === 1,
+        limit: row.limit_value === null || row.limit_value === undefined ? Infinity : Number(row.limit_value),
+        planCode: plan.code,
+        planName: plan.name_ar
+      });
+    }
+  }
+  return {
+    plan,
+    get: (key) => rules.get(key) || null,
+    has: (key) => rules.has(key)
+  };
+}
+
 function usage(tenantId, key) {
   if (key === 'products') return Number((db.get('SELECT COUNT(*) AS n FROM products WHERE tenant_id = ? AND is_active = 1', [tenantId]) || {}).n || 0);
   if (key === 'users') {
@@ -139,4 +175,5 @@ function summary(tenantId) {
   };
 }
 
-module.exports = { activePlan, rule, usage, assertWithin, allows, summary, quotaLine };
+module.exports = {
+  rulesFor, activePlan, rule, usage, assertWithin, allows, summary, quotaLine };
