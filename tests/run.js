@@ -2505,6 +2505,47 @@ async function main() {
     assert(navForShipOnly.length === 1, 'a ship-only tenant gets no shipping section');
   });
 
+  await test('the shipping entry plan can dispatch: couriers belong to it', async () => {
+    // A shipping company that cannot dispatch is not a product, so the entry
+    // shipping plan carries couriers. What grows with the plan is how many, and
+    // the desk, the plans page and the refusal message all read this one row.
+    const row = db.get("SELECT enabled, limit_value FROM plan_features WHERE plan_id = 'plan_ship_starter' AND feature_key = 'delivery_agents'");
+    assert(row, 'the shipping entry plan says nothing about couriers');
+    equal(Number(row.enabled), 1, 'the shipping entry plan still cannot dispatch');
+    equal(Number(row.limit_value), 3, 'the shipping entry plan has no ceiling on couriers');
+
+    const plansService = require('../src/services/plans');
+    const subscriptionsService = require('../src/services/subscriptions');
+    const couriersService = require('../src/services/couriers');
+    const now = new Date().toISOString();
+    db.run(
+      `INSERT INTO tenants (id, slug, name, status, business_activity, country, city, owner_user_id, access_url, created_at, activated_at, updated_at)
+       VALUES ('tnt_ship_entry','ship-entry-shot','شركة الشحن التجريبية','active','شحن','EG','القاهرة','usr_founder_test','/ship-entry-shot/app',?,?,?)
+       ON CONFLICT (id) DO NOTHING`,
+      [now, now, now]
+    );
+    subscriptionsService.createForTenant({ tenantId: 'tnt_ship_entry', plan: plansService.getByCode('ship_starter'), mode: 'active', months: 1 });
+    const saved = couriersService.save({ tenantId: 'tnt_ship_entry', data: { name: 'مندوب أول', phone: '01011112222' } });
+    assert(saved && saved.id, 'the shipping entry plan refused the first courier');
+
+    // The ceiling is real: the fourth is refused, and says so in Arabic.
+    for (const [index, phone] of ['01011113333', '01011114444'].entries()) {
+      couriersService.save({ tenantId: 'tnt_ship_entry', data: { name: `مندوب ${index + 2}`, phone } });
+    }
+    let refused = null;
+    try {
+      couriersService.save({ tenantId: 'tnt_ship_entry', data: { name: 'مندوب رابع', phone: '01011115555' } });
+    } catch (err) {
+      refused = err;
+    }
+    assert(refused, 'the shipping entry plan took more couriers than it allows');
+    assert(/وصلت للحد الأقصى/.test(refused.message), `the ceiling is not written for the merchant: ${refused.message}`);
+
+    db.run('DELETE FROM couriers WHERE tenant_id = ?', ['tnt_ship_entry']);
+    db.run('DELETE FROM subscriptions WHERE tenant_id = ?', ['tnt_ship_entry']);
+    db.run('DELETE FROM tenants WHERE id = ?', ['tnt_ship_entry']);
+  });
+
   await test('the entry store package grants no seller module, the professional one does', async () => {
     const subscriptionsService = require('../src/services/subscriptions');
     const modulesService = require('../src/services/modules');

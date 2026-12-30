@@ -1024,8 +1024,11 @@ function memberPermissions(ctx, { detail, groups, roles, canManage }) {
         ${csrfInput(ctx.csrf)}
         <div class="panel-head"><h2>${esc(bi(locale, 'الدور', 'Role'))}</h2></div>
         <div class="form-grid">
-          ${field({ name: 'role_key', label: t(locale, 'label.role'), type: 'select', value: member.role_key,
-            options: roles.map((r) => ({ value: r.key, label: locale === 'en' ? r.name_en : r.name_ar })), locale })}
+          <label class="field"><span class="field-label">${esc(bi(locale, 'الدور الجديد', 'New role'))}</span>
+            <select class="input" name="role_key">
+              ${roles.map((r) => `<option value="${attr(r.key)}"${r.key === member.role_key ? ' selected' : ''}>${esc(locale === 'en' ? r.name_en : r.name_ar)}</option>`).join('')}
+            </select>
+          </label>
         </div>
         <p class="muted">${esc(bi(locale, 'تغيير الدور بيصفّر أي تعديل شخصي على الصلاحيات.', 'Changing the role clears any personal adjustments.'))}</p>
         <div class="form-actions"><button class="btn btn-secondary" type="submit">${esc(bi(locale, 'غيّر الدور', 'Change the role'))}</button></div>
