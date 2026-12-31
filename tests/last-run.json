@@ -1,7 +1,7 @@
 {
-  "ran_at": "2026-12-31T21:44:05.134Z",
-  "total": 411,
-  "passed": 411,
+  "ran_at": "2026-12-31T22:15:01.266Z",
+  "total": 416,
+  "passed": 416,
   "failed": 0,
   "suites": [
     {
@@ -95,6 +95,31 @@
         },
         {
           "name": "the showcase speaks English when asked, left to right",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Two platforms, one image",
+      "tests": [
+        {
+          "name": "the merchant platform answers its own pages and none of the company ones",
+          "ok": true
+        },
+        {
+          "name": "the company platform answers its own pages and none of the merchant ones",
+          "ok": true
+        },
+        {
+          "name": "the company platform carries its own about page, with his name and photograph",
+          "ok": true
+        },
+        {
+          "name": "on one address, the merchant about page is still the merchant one",
+          "ok": true
+        },
+        {
+          "name": "MERCHANT_BASE_URL turns the merchant destinations into the merchant address",
           "ok": true
         }
       ]

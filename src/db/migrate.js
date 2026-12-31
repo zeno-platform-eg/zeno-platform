@@ -37,6 +37,42 @@ function appliedVersions() {
   return new Set(db.all('SELECT version FROM schema_migrations').map((r) => r.version));
 }
 
+/**
+ * One migrator at a time, across processes.
+ *
+ * Two services can share this database — that is the point of the split — and
+ * two of them booting together would both read the same applied set and both try
+ * the same file. The second one would fail on a table that already exists, or
+ * worse, record a version it did not fully apply. A session-level advisory lock
+ * makes the second process wait for the first, then read the set again.
+ *
+ * It is released in a finally, and PostgreSQL releases it on disconnect anyway.
+ */
+const LOCK_KEY = 728041; // any stable number; it only has to be ours
+
+function withMigrationLock(run) {
+  let locked = false;
+  try {
+    db.exec(`SELECT pg_advisory_lock(${LOCK_KEY})`);
+    locked = true;
+  } catch (err) {
+    // A database that does not answer here is about to fail on the first
+    // statement anyway; the migration error is the better message.
+    return run();
+  }
+  try {
+    return run();
+  } finally {
+    if (locked) {
+      try {
+        db.exec(`SELECT pg_advisory_unlock(${LOCK_KEY})`);
+      } catch (err) {
+        /* the connection is going away; the lock goes with it */
+      }
+    }
+  }
+}
+
 function migrationFiles() {
   return fs
     .readdirSync(MIGRATIONS_DIR)
@@ -173,7 +209,11 @@ function outOfOrder(files, applied) {
   return offender ? { offender, highestVersion } : null;
 }
 
-function migrate({ silent = false } = {}) {
+function migrate(options = {}) {
+  return withMigrationLock(() => migrateOnce(options));
+}
+
+function migrateOnce({ silent = false } = {}) {
   ensureTable();
   const files = migrationFiles();
   let applied = appliedVersions();

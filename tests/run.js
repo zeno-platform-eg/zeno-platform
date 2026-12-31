@@ -668,6 +668,97 @@ async function main() {
     assert(back.text.includes('dir="rtl"'), 'one visitor\'s language choice leaked to another');
   });
 
+  // ── 1c. Two platforms, one image ─────────────────────────────────────────
+  suite('Two platforms, one image');
+  const COMPANY_ONLY = ['/categories', '/products', '/solutions', '/sectors', '/discovery', '/faq', '/quote', '/consultation', '/contact', '/thanks'];
+  // /about is deliberately not here: both platforms have one, and each answers
+  // with its own. That is the single shared path, and it has its own test.
+  const MERCHANT_ONLY = ['/', '/pricing', '/register', '/app/login', '/control/login'];
+
+  /** Boot the same image as one platform, look at it, then put the loopback back. */
+  async function asSurface(surface, look) {
+    const internal = require('../src/core/internalApi');
+    const started = await start({ port: 0, host: '127.0.0.1', migrateOnBoot: false, surface });
+    try {
+      await look(started.baseUrl);
+    } finally {
+      await new Promise((resolve) => started.server.close(resolve));
+      // The page controllers of the main app call /api/v1 over this base; leaving
+      // it pointing at a closed server would break every test after this one.
+      internal.setBaseUrl(BASE);
+    }
+  }
+
+  await test('the merchant platform answers its own pages and none of the company ones', async () => {
+    await asSurface('merchant', async (base) => {
+      for (const path of MERCHANT_ONLY) {
+        const res = await fetch(base + path, { redirect: 'manual' });
+        assert(res.status < 400, `${path} does not answer on the merchant platform (${res.status})`);
+      }
+      for (const path of COMPANY_ONLY) {
+        const res = await fetch(base + path, { redirect: 'manual' });
+        equal(res.status, 404, `${path} still answers on the merchant platform`);
+      }
+    });
+  });
+
+  await test('the company platform answers its own pages and none of the merchant ones', async () => {
+    await asSurface('company', async (base) => {
+      for (const path of COMPANY_ONLY) {
+        const res = await fetch(base + path, { redirect: 'manual' });
+        equal(res.status, 200, `${path} does not answer on the company platform`);
+        const html = await res.text();
+        assert(html.includes('dir="rtl"'), `${path} is not Arabic-first on the company platform`);
+      }
+      for (const path of MERCHANT_ONLY) {
+        const res = await fetch(base + path, { redirect: 'manual' });
+        equal(res.status, 404, `${path} answers on the company platform`);
+      }
+      const health = await fetch(base + '/health');
+      equal(health.status, 200, 'the company platform has no health answer');
+      equal((await health.json()).status, 'ok');
+    });
+  });
+
+  await test('the company platform carries its own about page, with his name and photograph', async () => {
+    await asSurface('company', async (base) => {
+      const res = await fetch(base + '/about');
+      equal(res.status, 200, 'the company about page does not answer');
+      const html = await res.text();
+      assert(html.includes('/brand/founder.png'), 'the company about page has no photograph');
+      assert(html.includes('Programmer Mohamed Fathy'), 'the company about page does not name him with his title');
+      assert(html.includes('الرؤية') && html.includes('الرسالة'), 'the company about page has no vision or mission');
+      assert(!html.includes('about-hero'), 'the company about page is the merchant one');
+    });
+  });
+
+  await test('on one address, the merchant about page is still the merchant one', async () => {
+    const res = await anon.get('/about');
+    equal(res.status, 200);
+    assert(res.text.includes('about-hero'), 'the merchant about page was replaced');
+    assert(!res.text.includes('الرؤية والرسالة وطريقة الشغل'), 'the company about page took over /about');
+  });
+
+  await test('MERCHANT_BASE_URL turns the merchant destinations into the merchant address', async () => {
+    const config = require('../src/config');
+    const original = config.merchantBaseUrl;
+    try {
+      config.merchantBaseUrl = '';
+      const relative = await anon.get('/products/zeno-store');
+      assert(relative.text.includes('href="/register?system='), 'the door is not relative when no merchant address is set');
+      config.merchantBaseUrl = 'https://merchant.example';
+      const absolute = await anon.get('/products/zeno-store');
+      assert(absolute.text.includes('href="https://merchant.example/register?system='), 'the door did not move to the merchant address');
+      assert(!absolute.text.includes('href="/register?system='), 'a relative door survived the merchant address');
+      const quote = await anon.get('/quote');
+      assert(quote.text.includes('https://merchant.example/client/register') || quote.text.includes('https://merchant.example/'), 'the request page still points at itself for merchant pages');
+    } finally {
+      config.merchantBaseUrl = original;
+    }
+    const back = await anon.get('/products/zeno-store');
+    assert(back.text.includes('href="/register?system='), 'the door did not come back to the same host');
+  });
+
   // ── 2. Registration ──────────────────────────────────────────────────────
   suite('Registration');
   // Manual-review mode for this suite; the automatic-trial path is covered below.

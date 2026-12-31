@@ -14,7 +14,7 @@
  * does not have one to give it.
  */
 const L = require('./layout');
-const { esc, attr, publicPage, lockup, field, csrfInput } = L;
+const { esc, attr, publicPage, lockup, field, csrfInput, merchantUrl } = L;
 const { bi } = require('../core/i18n');
 
 const STAGE = {
@@ -71,25 +71,25 @@ function companyHead({ locale, signedIn = false, active = '' }) {
     { key: 'solutions', href: '/solutions', ar: 'الحلول', en: 'Solutions' },
     { key: 'sectors', href: '/sectors', ar: 'القطاعات', en: 'Sectors' },
     { key: 'discovery', href: '/discovery', ar: 'مركز الاكتشاف', en: 'Discovery' },
-    { key: 'pricing', href: '/pricing', ar: 'الباقات', en: 'Packages' },
+    { key: 'pricing', href: '/pricing', ar: 'الباقات', en: 'Packages', merchant: true },
     { key: 'about', href: '/about', ar: 'من نحن', en: 'About' }
   ];
   const nav = items
     .map(
       (item) =>
-        `<a href="${attr(item.href)}?lang=${locale}"${item.key === active ? ' class="is-active"' : ''}>${esc(bi(locale, item.ar, item.en))}</a>`
+        `<a href="${attr(merchantUrl(`${item.href}?lang=${locale}`))}"${item.key === active ? ' class="is-active"' : ''}>${esc(bi(locale, item.ar, item.en))}</a>`
     )
     .join('');
   const door = signedIn
-    ? `<a class="btn btn-primary btn-sm head-cta" href="/app?lang=${locale}">${esc(bi(locale, 'حسابي', 'My account'))}</a>`
-    : `<a class="btn btn-primary btn-sm head-cta" href="/register?lang=${locale}">${esc(bi(locale, 'ابدأ الآن', 'Start now'))}</a>`;
+    ? `<a class="btn btn-primary btn-sm head-cta" href="${attr(merchantUrl(`/app?lang=${locale}`))}">${esc(bi(locale, 'حسابي', 'My account'))}</a>`
+    : `<a class="btn btn-primary btn-sm head-cta" href="${attr(merchantUrl(`/register?lang=${locale}`))}">${esc(bi(locale, 'ابدأ الآن', 'Start now'))}</a>`;
   return `<header class="site-head company-head">
   <div class="wrap">
-    <a class="head-brand" href="/?lang=${locale}">${lockup({ size: 40, compact: true })}</a>
+    <a class="head-brand" href="${attr(merchantUrl(`/?lang=${locale}`))}">${lockup({ size: 40, compact: true })}</a>
     <nav class="head-nav company-nav">${nav}</nav>
     <div class="company-head-doors">
       ${door}
-      <a class="head-login" href="${signedIn ? '/app' : '/app/login'}?lang=${locale}">${esc(
+      <a class="head-login" href="${attr(merchantUrl(signedIn ? '/app' : '/app/login'))}?lang=${locale}">${esc(
         signedIn ? bi(locale, 'لوحتي', 'Workspace') : bi(locale, 'دخول العميل', 'Client sign-in')
       )}</a>
     </div>
@@ -128,7 +128,7 @@ function crumbs(locale, parts) {
  */
 function doors({ locale, door = null, requestHref, requestLabelAr, requestLabelEn, note = '' }) {
   const ready = door
-    ? `<a class="btn btn-primary" href="${attr(door.href)}?lang=${locale}">${esc(
+    ? `<a class="btn btn-primary" href="${attr(merchantUrl(door.href))}?lang=${locale}">${esc(
         bi(locale, door.labelAr, door.labelEn)
       )}</a>`
     : '';
@@ -316,7 +316,7 @@ function productsPage({ locale, brand, products, signedIn }) {
           <a class="btn btn-secondary btn-sm" href="/products/${attr(product.slug)}?lang=${locale}">${esc(
             bi(locale, 'التفاصيل', 'Details')
           )}</a>
-          <a class="btn btn-primary btn-sm" href="${attr(product.door.href)}${product.door.href.includes('?') ? '&' : '?'}lang=${locale}">${esc(
+          <a class="btn btn-primary btn-sm" href="${attr(merchantUrl(product.door.href))}${product.door.href.includes('?') ? '&' : '?'}lang=${locale}">${esc(
             bi(locale, product.door.labelAr, product.door.labelEn)
           )}</a>
         </div>
@@ -824,7 +824,7 @@ function requestPage({ locale, brand, kind, csrf, values = {}, errors = {}, sect
       })}
       <div class="form-actions">
         <button class="btn btn-primary" type="submit">${esc(bi(locale, 'ابعت الطلب', 'Send the request'))}</button>
-        <a class="btn btn-ghost" href="/?lang=${locale}">${esc(bi(locale, 'رجوع', 'Back'))}</a>
+        <a class="btn btn-ghost" href="${attr(merchantUrl(`/?lang=${locale}`))}">${esc(bi(locale, 'رجوع', 'Back'))}</a>
       </div>
       <p class="muted small">${esc(
         bi(
@@ -870,10 +870,10 @@ function requestThanksPage({ locale, brand, kind, reference, signedIn }) {
       <p class="muted">${esc(bi(locale, copy.titleAr, copy.titleEn))}</p>
       ${
         signedIn
-          ? `<div class="form-actions"><a class="btn btn-primary" href="/app?lang=${locale}">${esc(bi(locale, 'روح لحسابي', 'Go to my account'))}</a></div>`
+          ? `<div class="form-actions"><a class="btn btn-primary" href="${attr(merchantUrl(`/app?lang=${locale}`))}">${esc(bi(locale, 'روح لحسابي', 'Go to my account'))}</a></div>`
           : `<div class="form-actions">
-        <a class="btn btn-primary" href="/client/register?lang=${locale}">${esc(bi(locale, 'اربط الطلب بحساب', 'Attach it to an account'))}</a>
-        <a class="btn btn-ghost" href="/?lang=${locale}">${esc(bi(locale, 'رجوع للموقع', 'Back to the site'))}</a>
+        <a class="btn btn-primary" href="${attr(merchantUrl(`/client/register?lang=${locale}`))}">${esc(bi(locale, 'اربط الطلب بحساب', 'Attach it to an account'))}</a>
+        <a class="btn btn-ghost" href="${attr(merchantUrl(`/?lang=${locale}`))}">${esc(bi(locale, 'رجوع للموقع', 'Back to the site'))}</a>
       </div>
       <p class="muted small">${esc(
         bi(
@@ -1021,6 +1021,79 @@ function leadDetail(ctx, { lead, statuses = [] }) {
   });
 }
 
+// ── About: the company's own page ─────────────────────────────────────────
+/**
+ * The company platform's about page.
+ *
+ * It exists because a platform that is its own thing cannot send its visitor to
+ * another site to read who founded it. The facts are the ones the merchant about
+ * page already carries — his name with his title, his photograph, the vision and
+ * the mission in his own words — and nothing is added to them.
+ */
+function companyAboutPage({ locale, brand, signedIn }) {
+  const founder = require('../config').brand;
+  const vision = bi(
+    locale,
+    'أن تصبح ZENO شركة تقنية تقدم حلولًا رقمية لمختلف الأنشطة التجارية والمهنية والخدمية، وتساعد الأفراد والشركات على تحويل مشكلاتهم اليومية إلى عمليات أكثر سرعة وتنظيمًا وكفاءة باستخدام التكنولوجيا.',
+    'To become a technology company that delivers digital solutions to every kind of business and profession, and helps people and companies turn their daily problems into faster, better organised work.'
+  );
+  const mission = bi(
+    locale,
+    'اكتشاف المشكلات الحقيقية في الأسواق، وفهم احتياجات أصحاب الأعمال والمهن، ثم بناء تطبيقات وأنظمة ومواقع وأدوات رقمية تعالج هذه المشكلات بصورة عملية.',
+    'To find the real problems in the market, understand what business owners actually need, and then build the applications, systems, sites and tools that solve those problems in practice.'
+  );
+  const body = `<section class="section">
+  <div class="wrap">
+    ${crumbs(locale, [{ label: bi(locale, 'من نحن', 'About') }])}
+    <div class="section-head">
+      <h1>${esc(bi(locale, 'من نحن', 'About ZENO'))}</h1>
+      <p class="lead">${esc(
+        bi(
+          locale,
+          'ZENO TECH ECOSYSTEM — شركة تقنية بتبني أنظمة وحلول رقمية، وبتشتغل على مشكلة حقيقية لحد ما تبقى منتج.',
+          'ZENO TECH ECOSYSTEM — a technology company that builds systems and digital solutions, and works a real problem until it is a product.'
+        )
+      )}</p>
+    </div>
+    <div class="detail-grid">
+      <div>
+        <h2 class="sub-head">${esc(bi(locale, 'الرؤية', 'Vision'))}</h2>
+        <p>${esc(vision)}</p>
+        <h2 class="sub-head">${esc(bi(locale, 'الرسالة', 'Mission'))}</h2>
+        <p>${esc(mission)}</p>
+        <h2 class="sub-head">${esc(bi(locale, 'بنشتغل إزاي', 'How we work'))}</h2>
+        <p>${esc(
+          bi(
+            locale,
+            'بنبدأ من المشكلة مش من الفكرة: بنسجلها، وبنشوف مين بيدفع فيها فعلًا، وبعدها بنقرر الشكل اللي تنحل بيه — نظام جاهز، أو أداة صغيرة، أو حاجة مبنية على المقاس. كل مشكلة عندنا ليها مرحلة ومستوى ثقة، والاتنين منشورين في مركز الاكتشاف.',
+            'We start from the problem, not the idea: we record it, find out who actually pays for it, then decide the shape it takes — a ready system, a small tool, or something built to fit. Every problem we hold carries a stage and a level of confidence, and both are published in the discovery centre.'
+          )
+        )}</p>
+      </div>
+      <aside class="card side-card">
+        <img class="founder-frame" src="/brand/founder.png" alt="${attr(`${founder.founderName} — founder of ZENO`)}" width="720" height="960" loading="lazy" decoding="async">
+        <h3 dir="ltr">${esc(founder.founderName)}</h3>
+        <p class="muted" dir="ltr">${esc(`${founder.founderTitle} — ZENO`)}</p>
+        <p class="muted small" dir="ltr">POWER YOUR BUSINESS.</p>
+        <div class="form-actions">
+          <a class="btn btn-secondary btn-sm" href="/categories?lang=${locale}">${esc(bi(locale, 'الأنواع اللي بنشتغل فيها', 'What we build'))}</a>
+          <a class="btn btn-primary btn-sm" href="/quote?lang=${locale}">${esc(bi(locale, 'اطلب عرض سعر', 'Ask for a quote'))}</a>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>`;
+  return companyPage({
+    locale,
+    brand,
+    title: bi(locale, 'من نحن', 'About'),
+    description: bi(locale, 'ZENO TECH ECOSYSTEM: الرؤية والرسالة وطريقة الشغل.', 'ZENO TECH ECOSYSTEM: vision, mission and how we work.'),
+    body,
+    active: 'about',
+    signedIn
+  });
+}
+
 module.exports = {
   companyHead,
   categoriesPage,
@@ -1034,6 +1107,7 @@ module.exports = {
   discoveryPage,
   problemPage,
   faqPage,
+  companyAboutPage,
   requestPage,
   requestThanksPage,
   leadsPage,

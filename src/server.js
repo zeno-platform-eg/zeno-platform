@@ -18,8 +18,16 @@ const errorView = require('./views/error');
 const subscriptions = require('./services/subscriptions');
 const internalApi = require('./core/internalApi');
 
-function createApp({ migrateOnBoot = true } = {}) {
+function createApp({ migrateOnBoot = config.migrateOnBoot, surface = config.surface } = {}) {
   if (migrateOnBoot) migrate({ silent: true });
+  // Which platform this process is. 'all' is the one address the platform has
+  // always had. 'merchant' and 'company' are the two platforms after the split:
+  // one image, one database, two addresses, and each one mounts only its own
+  // pages. The merchant mount list is the one that answers today, unchanged.
+  const serves = {
+    merchant: surface === 'all' || surface === 'merchant',
+    company: surface === 'all' || surface === 'company'
+  };
 
   const app = express();
   app.set('trust proxy', config.trustProxy);
@@ -145,38 +153,55 @@ function createApp({ migrateOnBoot = true } = {}) {
   });
   // The design system's own surface: its token sheet and the component page.
   app.use('/', require('./routes/design'));
-  app.use('/webhooks', require('./routes/webhooks'));
+  // The API is the data path for both platforms: a company page reads it over
+  // loopback exactly like a merchant page does.
   app.use('/api/v1', require('./routes/api'));
-  app.use('/control', require('./routes/control'));
-  app.use('/ship', require('./routes/ship'));
-  // The courier portal: a courier's own sign-in, his own parcels.
-  app.use('/courier', require('./routes/courier'));
-  // One-shot tenant repair, switched off unless ZENO_REPAIR_TOKEN is set. It is
-  // here because a broken tenant project leaves no shell to run the script from.
-  app.use('/', require('./routes/internalRepair'));
-  // The old shipping URLs keep working: they point at the Ship system now.
-  app.use('/app/shipping', (req, res) => res.redirect(301, `/ship${req.url === '/' ? '' : req.url}`));
-  // «اربط قاعدة السيستم»: the customer's own database page, and the OAuth
-  // callback Supabase sends him back to. Mounted before the workspace router so
-  // /app/connect is not read as a workspace section.
-  app.use('/app', require('./routes/app'));
-  // The tenant's own address: /<slug>/app and /<slug>/ship are the same screens,
-  // mounted once more under the tenant's path and bound to that tenant.
-  {
-    const tenantPath = require('./routes/tenantPath');
-    tenantPath.mount('app', require('./routes/app'));
-    tenantPath.mount('ship', require('./routes/ship'));
-    app.use('/', tenantPath.router);
+
+  if (serves.merchant) {
+    app.use('/webhooks', require('./routes/webhooks'));
+    app.use('/control', require('./routes/control'));
+    app.use('/ship', require('./routes/ship'));
+    // The courier portal: a courier's own sign-in, his own parcels.
+    app.use('/courier', require('./routes/courier'));
+    // One-shot tenant repair, switched off unless ZENO_REPAIR_TOKEN is set. It is
+    // here because a broken tenant project leaves no shell to run the script from.
+    app.use('/', require('./routes/internalRepair'));
+    // The old shipping URLs keep working: they point at the Ship system now.
+    app.use('/app/shipping', (req, res) => res.redirect(301, `/ship${req.url === '/' ? '' : req.url}`));
+    // «اربط قاعدة السيستم»: the customer's own database page, and the OAuth
+    // callback Supabase sends him back to. Mounted before the workspace router so
+    // /app/connect is not read as a workspace section.
+    app.use('/app', require('./routes/app'));
+    // The tenant's own address: /<slug>/app and /<slug>/ship are the same screens,
+    // mounted once more under the tenant's path and bound to that tenant.
+    {
+      const tenantPath = require('./routes/tenantPath');
+      tenantPath.mount('app', require('./routes/app'));
+      tenantPath.mount('ship', require('./routes/ship'));
+      app.use('/', tenantPath.router);
+    }
+    app.use('/s', require('./routes/storefront'));
   }
-  app.use('/s', require('./routes/storefront'));
-  // The company site: categories, products, solutions, sectors, the discovery
-  // record, and the one request door. Mounted before the public router because
-  // those are its own paths, and before the /<slug> tenant redirect so a sector
-  // called like a shop is not read as one.
-  app.use('/', require('./routes/company'));
-  app.use('/', require('./routes/public'));
-  // Review-only page: the new enterprise hero, rendered on its own URL.
-  app.use('/', require('./routes/preview'));
+
+  if (serves.company) {
+    // The company site: categories, products, solutions, sectors, the discovery
+    // record, and the one request door. On the merchant platform it is mounted
+    // before the public router because those are its own paths; on the company
+    // platform it is the whole site.
+    app.use('/', require('./routes/company'));
+    if (!serves.merchant) {
+      // The two paths the platforms both have and must not share: the company
+      // site's own about page, and its health answer.
+      app.use('/', require('./routes/companyAbout'));
+      app.use('/', require('./routes/health'));
+    }
+  }
+
+  if (serves.merchant) {
+    app.use('/', require('./routes/public'));
+    // Review-only page: the new enterprise hero, rendered on its own URL.
+    app.use('/', require('./routes/preview'));
+  }
 
   // Which build is answering. Railway puts the deployed commit in the
   // environment, so the domain can be asked what code it runs.
@@ -190,7 +215,8 @@ function createApp({ migrateOnBoot = true } = {}) {
 
   // A merchant's address with no surface on it is their shop: /<slug> opens the
   // storefront instead of a 404, so the link a tenant is handed always works.
-  app.get('/:slug', (req, res, next) => {
+  // Only on the merchant platform: the company site's own paths are its own.
+  if (serves.merchant) app.get('/:slug', (req, res, next) => {
     const slug = String(req.params.slug || '').trim().toLowerCase();
     if (!slug || slug.includes('.')) return next();
     const tenant = require('./services/tenants').getBySlug(slug);
@@ -227,8 +253,8 @@ function createApp({ migrateOnBoot = true } = {}) {
  * Start listening and point the internal API client at this process, so page
  * controllers can call /api/v1 over loopback.
  */
-function start({ port = config.port, host = undefined, migrateOnBoot = true } = {}) {
-  const app = createApp({ migrateOnBoot });
+function start({ port = config.port, host = undefined, migrateOnBoot = config.migrateOnBoot, surface = config.surface } = {}) {
+  const app = createApp({ migrateOnBoot, surface });
   return new Promise((resolve) => {
     const server = app.listen(port, host, () => {
       const address = server.address();

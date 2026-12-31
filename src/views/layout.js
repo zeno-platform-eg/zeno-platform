@@ -356,9 +356,9 @@ function publicPage({ locale = 'ar', title, brand, body, bodyClass = '', descrip
     <div class="foot-brand">${lockupStack({ size: 'foot' })}</div>
     <div class="muted">${esc(founderLine(locale))}</div>
     <div class="foot-links">
-      <a href="/pricing?lang=${locale}">${esc(bi(locale, 'الباقات', 'Pricing'))}</a>
-      <a href="/register?lang=${locale}">${esc(bi(locale, 'اطلب حساب', 'Request access'))}</a>
-      <a href="/control/login?lang=${locale}">${esc(bi(locale, 'دخول الإدارة', 'Control'))}</a>
+      <a href="${attr(merchantUrl(`/pricing?lang=${locale}`))}">${esc(bi(locale, 'الباقات', 'Pricing'))}</a>
+      <a href="${attr(merchantUrl(`/register?lang=${locale}`))}">${esc(bi(locale, 'اطلب حساب', 'Request access'))}</a>
+      <a href="${attr(merchantUrl(`/control/login?lang=${locale}`))}">${esc(bi(locale, 'دخول الإدارة', 'Control'))}</a>
       <a href="?lang=${otherLocale}">${locale === 'en' ? 'العربية' : 'English'}</a>
     </div>
   </div>
@@ -453,6 +453,19 @@ function field({ name, label, type = 'text', value = '', error, required, hint, 
   </label>`;
 }
 
+/**
+ * Where a merchant-side page lives, seen from the page being rendered.
+ *
+ * Empty MERCHANT_BASE_URL means "this host", which is every deployment today, so
+ * this returns the path untouched and nothing renders differently. Set it and the
+ * company platform, on its own address, points at the merchant platform instead
+ * of at a page it does not serve.
+ */
+function merchantUrl(path) {
+  const base = require('../config').merchantBaseUrl || '';
+  return base ? `${base}${path}` : String(path);
+}
+
 function csrfInput(token) {
   return `<input type="hidden" name="_csrf" value="${attr(token)}">`;
 }
@@ -474,6 +487,7 @@ module.exports = { swatch, lockupStack,
   statCard,
   table,
   field,
+  merchantUrl,
   csrfInput,
   flashHtml,
   ICONS

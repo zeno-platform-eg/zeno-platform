@@ -46,6 +46,19 @@ const config = {
   // deployment's environment still boots with a readable error instead of a
   // crash: it names the SQLite file the data was migrated from.
   databaseUrl: env.DATABASE_URL || '',
+  // Which surfaces this deployment serves. 'all' is the platform as it has
+  // always been: one address, every page. 'merchant' and 'company' are the two
+  // platforms after the split, each on its own address, both from this image.
+  surface: ['all', 'merchant', 'company'].includes(String(env.ZENO_SURFACE || '').trim())
+    ? String(env.ZENO_SURFACE).trim()
+    : 'all',
+  // Where the merchant platform answers, for the company site's links to it.
+  // Empty means "this host", which is what every deployment does today, so the
+  // rendered pages are unchanged until an address is actually given.
+  merchantBaseUrl: String(env.MERCHANT_BASE_URL || '').replace(/\/+$/, ''),
+  // Whether this process applies migrations on boot. Two services sharing one
+  // database must not both migrate; one of them sets this to false.
+  migrateOnBoot: String(env.MIGRATE_ON_BOOT || 'true').toLowerCase() !== 'false',
   databaseSsl: String(env.DATABASE_SSL || '').toLowerCase() === 'on',
   legacyDbPath: env.DATABASE_PATH || path.join(ROOT, 'data', 'zeno.db'),
   sessionSecret: env.SESSION_SECRET || '',
