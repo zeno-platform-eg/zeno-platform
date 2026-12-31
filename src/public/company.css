@@ -67,7 +67,25 @@
 
 .request-form { padding: 24px; }
 .request-form .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
-.hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+/* The honeypot field a bot fills and a person never sees.
+ *
+ * This used to be `left: -9999px`, which is wrong in an Arabic document: in RTL
+ * the negative left resolves to right: 10388px, so the element sits ten thousand
+ * pixels away and stretches the page instead of hiding inside it. On a 360px
+ * phone the whole form page rendered zoomed out and near-empty. The sr-only
+ * pattern below keeps the input in the document, out of sight and out of the
+ * layout, with no left or right at all — so no direction can reintroduce it. */
+.hp-field {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 .thanks-card { padding: 28px; display: grid; gap: 10px; }
 .small { font-size: 12px; }
 .stack-form { display: grid; gap: 12px; margin: 12px 0; }
