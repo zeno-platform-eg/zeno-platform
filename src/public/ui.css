@@ -23,7 +23,12 @@ body.public.page-auth {
     radial-gradient(900px 420px at 82% -14%, rgba(34, 211, 238, 0.055), transparent 62%),
     radial-gradient(760px 480px at 6% 0%, rgba(27, 107, 255, 0.07), transparent 66%),
     linear-gradient(180deg, var(--z-ground) 0%, var(--z-void) 100%);
-  background-attachment: fixed;
+  /* Element-sized, not viewport-sized. A fixed attachment paints the ground
+     against the viewport, so on a page longer than the screen the paint stopped
+     at the fold and everything under it sat on the canvas in the dark theme's
+     light type. Scrolled, the ground is the page's own box and reaches the last
+     row of the last table. */
+  background-attachment: scroll;
   color: var(--z-ink);
   font-family: var(--font-ui);
   font-size: var(--t-body);
@@ -34,16 +39,29 @@ body.public.page-auth {
 }
 
 /*
- * Ship's ground covers the page, not the viewport.
+ * The canvas under every ground is the same dark.
  *
- * The fixed attachment paints the gradient against the viewport, so everything
- * past the first screen of a long shipping page fell through to the canvas
- * underneath: a white band carrying the dark theme's light type, which is what
- * a printed page and a screenshot of a long screen both showed. Element-sized,
- * the ground reaches the last row of the last table.
+ * Ship's ground was fixed to the viewport once and a long page ended in a white
+ * band; the shipping desk was repaired on its own, and the public pages, which
+ * carry the same fixed attachment on their own rule, kept the defect: past the
+ * first screen the gradient stopped and the plan cards sat on white. The fix
+ * belongs to the layer every surface shares, so it is here once: the ground is
+ * element-sized everywhere, the body is at least the height of the screen, and
+ * the canvas behind it is the ground's own colour, so no page can show white
+ * under its last section however long it runs or however short it is.
  */
-body.ship {
-  background-attachment: scroll;
+html:has(body.shell),
+html:has(body.ship),
+html:has(body.courier),
+html:has(body.public) {
+  background: #0a1430;
+}
+
+body.shell,
+body.ship,
+body.courier,
+body.public {
+  min-height: 100vh;
 }
 
 /* The stacked table on a phone. Ship never picked up the workspace's dark

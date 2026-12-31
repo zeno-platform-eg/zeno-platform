@@ -17,7 +17,9 @@
     radial-gradient(820px 420px at 78% -10%, rgba(34, 211, 238, 0.10), transparent 62%),
     radial-gradient(680px 420px at 8% 0%, rgba(27, 107, 255, 0.12), transparent 66%),
     linear-gradient(180deg, var(--z-ground, #070d1a) 0%, var(--z-void, #04080f) 100%);
-  background-attachment: fixed;
+  /* Element-sized, like every other ground: a phone with the keyboard up makes
+     this page taller than the screen, and the field has to follow it down. */
+  background-attachment: scroll;
   color: var(--z-ink, #f4f8ff);
   font-family: var(--font-ui);
 }

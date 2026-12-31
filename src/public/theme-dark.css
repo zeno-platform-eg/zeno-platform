@@ -63,7 +63,9 @@ body.ship {
     radial-gradient(1100px 520px at 78% -12%, var(--glow), transparent 62%),
     radial-gradient(760px 420px at 8% 4%, rgba(59, 130, 246, 0.12), transparent 66%),
     linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
-  background-attachment: fixed;
+  /* Element-sized: the ground is the page's box, not the viewport's, so it
+     reaches the last row of a long page instead of stopping at the fold. */
+  background-attachment: scroll;
   color: var(--ink);
   min-height: 100vh;
 }
@@ -402,7 +404,7 @@ body.ship .table td { border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 body.ship .table tbody tr:hover { background: rgba(59, 130, 246, 0.08); }
 
 /* ── Sign-in screens ────────────────────────────────────────────────────── */
-.page-auth { background-attachment: fixed; }
+.page-auth { background-attachment: scroll; }
 .page-auth .auth {
   background: transparent;
   grid-template-columns: 1.05fr 0.95fr;
@@ -696,7 +698,7 @@ body.ship .table tbody tr:hover { background: rgba(59, 130, 246, 0.08); }
 }
 
 /* ── Landing sections: the page is one material from top to bottom ───────── */
-body.public { background: linear-gradient(180deg, #0a1430 0%, #0d1b3e 100%); background-attachment: fixed; color: var(--ink); }
+body.public { background: linear-gradient(180deg, #0a1430 0%, #0d1b3e 100%); background-attachment: scroll; color: var(--ink); }
 body.public .section { background: transparent; }
 body.public .section-alt { background: rgba(255, 255, 255, 0.025); border-block: 1px solid var(--line); }
 body.public .section-head h2 { color: var(--ink); }
