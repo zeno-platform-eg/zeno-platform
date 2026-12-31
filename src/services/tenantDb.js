@@ -1138,21 +1138,65 @@ async function completeOAuthProject({ tenantId, ref, actor = null, req = null, f
 //   · only then does the row return to the platform database, and the audit
 //     trail records who did it and when.
 
-/** How many rows of this tenant each side holds, table by table. */
+/**
+ * Which columns each public table in the project actually has.
+ *
+ * One read, so the pre-flight can tell a table of ours from one of his that
+ * merely carries our name, without asking about every table separately.
+ */
+async function publicColumns(client) {
+  const result = await client.query(
+    `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'`
+  );
+  const columns = new Map();
+  for (const row of result.rows) {
+    const table = row.table_name;
+    if (!columns.has(table)) columns.set(table, new Set());
+    columns.get(table).add(row.column_name);
+  }
+  return columns;
+}
+
+/**
+ * How many rows of this tenant each side holds, table by table.
+ *
+ * A project that was never ours can hold tables with our names — a store built
+ * somewhere else has its own products, categories and cart_items. Counting one
+ * of those by tenant_id throws, and that used to fail the whole pre-flight, so
+ * a detach that would have been safe refused with "column tenant_id does not
+ * exist". A table without the column we count by is his, not ours: it is
+ * skipped and named in `skipped`, so whoever reads the result knows the
+ * pre-flight did not see everything. Only the missing-column case is skipped —
+ * a table that is genuinely unreadable still throws, because that one might be
+ * ours and hiding rows.
+ */
 async function compareSides({ tenantId, client }) {
   const present = await client.query(`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`);
   const ownTables = new Set(present.rows.map((r) => r.table_name));
+  const columns = await publicColumns(client);
   const out = [];
+  const skipped = [];
   for (const table of merchantTables()) {
     if (!ownTables.has(table)) continue;
     const whole = table === 'shipment_status_catalog' || table === 'cart_items';
+    // A whole-table count needs no tenant_id, but it still has to be our shape:
+    // our cart_items is the one with cart_id.
+    const countedBy = whole ? 'cart_id' : 'tenant_id';
+    const known = columns.get(table);
+    if (!known || !known.has(countedBy)) {
+      skipped.push(table);
+      continue;
+    }
     const remote = whole
       ? Number((await client.query(`SELECT count(*)::int AS n FROM ${quoteIdent(table)}`)).rows[0].n || 0)
       : Number((await client.query(`SELECT count(*)::int AS n FROM ${quoteIdent(table)} WHERE tenant_id = $1`, [tenantId])).rows[0].n || 0);
     const shared = sharedRowsFor(table, tenantId).length;
     out.push({ table, remote, shared, whole });
   }
-  return out;
+  if (skipped.length) {
+    console.warn(`detach pre-flight: skipped ${skipped.length} table(s) that carry one of our names but not the column we count by: ${skipped.join(', ')}`);
+  }
+  return { sides: out, skipped };
 }
 
 /** Bring the rows the project holds and the platform database does not. */
@@ -1215,14 +1259,24 @@ async function detach({ tenantId, actor = null, req = null, copyBack = false, cl
 
   let client = null;
   let sides = [];
+  let skipped = [];
   try {
     client = clientFactory ? clientFactory(connectionString) : pgClient(withTimeout(connectionString));
     if (client.connect) await client.connect();
-    sides = await compareSides({ tenantId, client });
+    const pre = await compareSides({ tenantId, client });
+    sides = pre.sides;
+    skipped = pre.skipped;
   } catch (err) {
+    // The one column this read counts by is tenant_id. When the project answers
+    // that it has tables with our names and no such column, say so in the red
+    // line instead of leaving the next reader to guess.
+    const hint = /does not exist|42703/.test(String(err.message))
+      ? ' المشروع فيه جداول بأسماء جداولنا من غير عمود tenant_id — دي جداول المشروع مش جداولنا، والفصل بيتخطاها.'
+      : '';
     return {
       ok: false,
-      reason: `تعذر قراءة المشروع عشان نتأكد إن مفيش بيانات هتضيع: ${err.message}. مفيش حاجة اتغيرت.`
+      reason: `تعذر قراءة المشروع عشان نتأكد إن مفيش بيانات هتضيع: ${err.message}. مفيش حاجة اتغيرت.${hint}`,
+      skipped_tables: skipped
     };
   }
 
@@ -1239,13 +1293,14 @@ async function detach({ tenantId, actor = null, req = null, copyBack = false, cl
         ok: false,
         needs_copy: true,
         tables: missing.map((side) => ({ table: side.table, in_project: side.remote, on_platform: side.shared })),
+        skipped_tables: skipped,
         reason: `المشروع فيه صفوف مش موجودة على قاعدة المنصة (${missing.map((side) => side.table).join('، ')}). لو فصلنا دلوقتي البيانات دي هتضيع — انقلها الأول.`
       };
     }
     try {
       copied = await copyBackRows({ client, sides: missing, tenantId });
       const after = await compareSides({ tenantId, client });
-      const stillShort = after.filter((side) => side.remote > side.shared);
+      const stillShort = after.sides.filter((side) => side.remote > side.shared);
       if (stillShort.length) {
         return {
           ok: false,
@@ -1263,7 +1318,13 @@ async function detach({ tenantId, actor = null, req = null, copyBack = false, cl
     /* the rows are on the platform side now */
   }
   clearLink({ tenantId, actor, req, copied });
-  return { ok: true, detached: true, copied, tables: sides.map((side) => ({ table: side.table, in_project: side.remote, on_platform: side.shared })) };
+  return {
+    ok: true,
+    detached: true,
+    copied,
+    skipped_tables: skipped,
+    tables: sides.map((side) => ({ table: side.table, in_project: side.remote, on_platform: side.shared }))
+  };
 }
 
 /** The switch back, and the audit line that says who did it. */

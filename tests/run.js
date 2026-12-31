@@ -7525,6 +7525,38 @@ async function main() {
     equal(tenantDb.state(tenantAId).status, 'none');
   });
 
+  await test('a table of his that carries one of our names but no tenant_id is skipped, not fatal', async () => {
+    // A store built somewhere else has its own products, categories and cart
+    // items. Linking it, then detaching, used to die on the first of those
+    // because the pre-flight counted it by tenant_id. It must skip it, say it
+    // skipped it, and clear the link.
+    const started = tenantDb.startOAuth({ tenantId: tenantAId, actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    const state = new URL(started.url).searchParams.get('state');
+    const attachedAgain = await tenantDb.finishOAuth({ state, code: 'stub-code', actor: OAUTH_ACTOR, sessionId: OAUTH_SESSION });
+    equal(attachedAgain.ok, true, `re-attach failed: ${attachedAgain.reason}`);
+
+    // His reviews table, not ours: uuid key, no tenant_id, one row in it.
+    const writer = new Client({ connectionString: projectUrl.toString(), ssl: false });
+    await writer.connect();
+    await writer.query('DROP TABLE IF EXISTS reviews');
+    await writer.query('CREATE TABLE reviews (id uuid PRIMARY KEY, body text)');
+    await writer.query("INSERT INTO reviews (id, body) VALUES ('3f0d9a3e-0f3b-4a1c-9a6e-3a1f0f1b2c3d', 'his own review')");
+    await writer.end();
+
+    const res = await tenantDb.detach({ tenantId: tenantAId });
+    equal(res.ok, true, `the foreign table blocked a detach that was safe: ${res.reason}`);
+    equal(res.detached, true);
+    assert((res.skipped_tables || []).includes('reviews'), 'the skipped table was not reported');
+    equal(res.copied.length, 0, 'it copied something from a table that is not ours');
+    equal(tenantDb.state(tenantAId).status, 'none');
+    // And his row is still his, untouched.
+    const check = new Client({ connectionString: projectUrl.toString(), ssl: false });
+    await check.connect();
+    const kept = await check.query('SELECT count(*)::int AS n FROM reviews');
+    await check.end();
+    equal(kept.rows[0].n, 1, 'his row did not survive the detach');
+  });
+
   await test('a tenant with nothing linked has nothing to detach', async () => {
     const res = await tenantDb.detach({ tenantId: tenantAId });
     equal(res.ok, false);
