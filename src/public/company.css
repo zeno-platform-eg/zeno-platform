@@ -1,0 +1,82 @@
+/* The company site.
+ *
+ * Everything here is additive: the header, the cards, the buttons and the form
+ * fields are the platform's own classes from base.css, so the showcase and the
+ * working side cannot drift apart. This file only adds the few shapes the
+ * showcase needs and keeps the identity dark, blue and cyan: electric blue and
+ * cyan light only, the two identities the founder specified.
+ */
+
+.company-head .wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.company-nav { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; }
+.company-nav a { color: var(--z-text-soft, #a9bcdd); text-decoration: none; padding: 4px 2px; border-bottom: 1px solid transparent; }
+.company-nav a:hover, .company-nav a.is-active { color: var(--z-text, #e6f2ff); border-bottom-color: var(--z-accent, #67e8f9); }
+.company-head-doors { display: flex; align-items: center; gap: 12px; margin-inline-start: auto; }
+
+.crumbs { display: flex; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--z-text-mute, #7288ad); margin-bottom: 14px; }
+.crumbs a { color: var(--z-text-soft, #a9bcdd); text-decoration: none; }
+
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.cat-card { display: flex; flex-direction: column; gap: 8px; padding: 20px; border-radius: 18px;
+  border: 1px solid var(--z-line, rgba(120,170,255,.16)); background: var(--z-surface, #0a1430);
+  text-decoration: none; color: inherit; transition: border-color .2s ease, transform .2s ease; }
+.cat-card:hover { border-color: var(--z-line-strong, rgba(120,170,255,.34)); transform: translateY(-2px); }
+.cat-name { font-size: 18px; font-weight: 700; color: var(--z-text, #e6f2ff); }
+.cat-summary { font-size: 14px; line-height: 1.7; color: var(--z-text-soft, #a9bcdd); }
+.cat-meta { font-size: 12px; color: var(--z-accent, #67e8f9); }
+
+.band { margin-top: 28px; display: flex; gap: 20px; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; padding: 24px; border-radius: 20px;
+  border: 1px solid var(--z-line-strong, rgba(120,170,255,.34));
+  background: radial-gradient(600px 240px at 10% 0%, rgba(37,99,235,.20), transparent 70%), var(--z-surface-2, #0d1b3e); }
+.band h2 { margin: 0 0 6px; font-size: 20px; }
+.band p { margin: 0; color: var(--z-text-soft, #a9bcdd); }
+
+.doors { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.doors-note { flex-basis: 100%; font-size: 12px; color: var(--z-text-mute, #7288ad); margin: 4px 0 0; }
+
+.sub-head { font-size: 17px; margin: 26px 0 12px; color: var(--z-text, #e6f2ff); }
+.detail-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.side-card { position: sticky; top: 16px; }
+.narrow { max-width: 820px; }
+
+.feature-list, .pain-list, .plain-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.feature-list li, .pain-list li { padding: 10px 14px; border-radius: 12px; background: var(--z-surface-2, #0d1b3e);
+  border: 1px solid var(--z-line, rgba(120,170,255,.16)); font-size: 14px; }
+.pain-list li { border-style: dashed; }
+.plain-list li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 15px; padding: 6px 0;
+  border-bottom: 1px solid var(--z-line, rgba(120,170,255,.16)); }
+.plain-list a { color: var(--z-accent, #67e8f9); text-decoration: none; }
+
+.empty-state { padding: 20px; border-radius: 16px; border: 1px dashed var(--z-line-strong, rgba(120,170,255,.34));
+  background: var(--z-surface-2, #0d1b3e); color: var(--z-text-soft, #a9bcdd); }
+
+.problem-list { display: grid; gap: 14px; }
+.problem-card { padding: 18px 20px; border-radius: 16px; border: 1px solid var(--z-line, rgba(120,170,255,.16));
+  background: var(--z-surface, #0a1430); }
+.problem-head { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.problem-head h3 { margin: 0; font-size: 17px; }
+.problem-head h3 a { color: var(--z-text, #e6f2ff); text-decoration: none; }
+.problem-pills { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+
+.faq-list { display: grid; gap: 10px; }
+.faq-item { padding: 14px 18px; border-radius: 14px; border: 1px solid var(--z-line, rgba(120,170,255,.16));
+  background: var(--z-surface, #0a1430); }
+.faq-item summary { cursor: pointer; font-weight: 600; }
+.faq-item p { margin: 10px 0 0; color: var(--z-text-soft, #a9bcdd); line-height: 1.8; }
+
+.request-form { padding: 24px; }
+.request-form .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.thanks-card { padding: 28px; display: grid; gap: 10px; }
+.small { font-size: 12px; }
+.stack-form { display: grid; gap: 12px; margin: 12px 0; }
+.chip-on { border-color: var(--z-accent, #67e8f9); color: var(--z-text, #e6f2ff); }
+.kv th { text-align: start; color: var(--z-text-mute, #7288ad); font-weight: 500; padding: 6px 10px 6px 0; }
+.kv td { padding: 6px 0; }
+
+@media (max-width: 860px) {
+  .detail-grid { grid-template-columns: 1fr; }
+  .side-card { position: static; }
+  .company-head-doors { margin-inline-start: 0; }
+}

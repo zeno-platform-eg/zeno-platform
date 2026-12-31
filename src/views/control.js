@@ -16,6 +16,7 @@ function nav(locale, counts = {}) {
       icon: ICONS.inbox
     },
     { key: 'clients', href: '/control/clients', label: `${bi(locale, 'العملاء', 'Clients')}${counts.clients ? ` (${counts.clients})` : ''}`, icon: ICONS.users },
+    { key: 'leads', href: '/control/leads', label: `${bi(locale, 'طلبات العملاء', 'Client requests')}${counts.leads ? ` (${counts.leads})` : ''}`, icon: ICONS.inbox },
     { key: 'tenants', href: '/control/tenants', label: bi(locale, 'المتاجر', 'Merchants'), icon: ICONS.building },
     { key: 'plans', href: '/control/plans', label: t(locale, 'nav.plans'), icon: ICONS.tag },
     { key: 'billing', href: '/control/billing', label: t(locale, 'nav.billing'), icon: ICONS.card },

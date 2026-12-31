@@ -2085,6 +2085,9 @@ def({
   handler: (ctx) => ({ status: 200, body: { appearance: require('../services/appearance').save(ctx.user.id, ctx.body || {}) } })
 });
 
+// The company layer: the showcase's data and the one door a stranger may use.
+require('./companyEndpoints')({ def, ApiError });
+
 // The courier portal: a third principal with its own session surface.
 require('./courierEndpoints')({ def, ApiError, couriers: require('../services/couriers'), sessions: require('../core/sessions') });
 

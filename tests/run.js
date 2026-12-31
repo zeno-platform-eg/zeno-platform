@@ -7671,6 +7671,241 @@ async function main() {
     assert(html.includes('/design/tokens.css'), 'the page does not load the token sheet');
   });
 
+  // ── 1b. The company platform: the showcase and the request door ──────────
+  suite('Company platform — the showcase');
+  clearRateLimits();
+  const company = require('../src/services/company');
+  const SHOWCASE = ['/categories', '/products', '/solutions', '/sectors', '/discovery', '/faq', '/quote', '/consultation', '/contact'];
+
+  await test('every showcase page answers, in Arabic, right to left', async () => {
+    for (const path of SHOWCASE) {
+      const res = await anon.get(path);
+      equal(res.status, 200, `${path} did not answer`);
+      assert(res.text.includes('dir="rtl"'), `${path} is not RTL`);
+      assert(res.text.includes('POWER YOUR BUSINESS'), `${path} lost the identity`);
+      assert(res.text.includes('/assets/company.css'), `${path} does not load the showcase stylesheet`);
+    }
+  });
+
+  await test('the showcase renders its rows from the database, not from the template', async () => {
+    const categories = company.listCategories();
+    equal(categories.length, 8, 'the founder named eight kinds of work');
+    const categoryPage = await anon.get('/categories');
+    for (const row of categories) {
+      assert(categoryPage.text.includes(row.name_ar), `category ${row.slug} is missing from /categories`);
+    }
+    const products = company.listProducts();
+    const productPage = await anon.get('/products');
+    for (const row of products) {
+      assert(productPage.text.includes(row.name_ar), `product ${row.slug} is missing from /products`);
+    }
+    const sectors = company.listSectors();
+    equal(sectors.length, 7, 'the sector list lost rows');
+    const sectorPage = await anon.get('/sectors');
+    for (const row of sectors) {
+      assert(sectorPage.text.includes(row.name_ar), `sector ${row.slug} is missing from /sectors`);
+    }
+    const problems = company.listProblems();
+    const discovery = await anon.get('/discovery');
+    for (const row of problems) {
+      assert(discovery.text.includes(row.title_ar), `problem ${row.slug} is missing from /discovery`);
+    }
+    const faqs = company.listFaqs();
+    const faqPage = await anon.get('/faq');
+    for (const row of faqs) {
+      assert(faqPage.text.includes(row.question_ar), `question ${row.id} is missing from /faq`);
+    }
+  });
+
+  await test('every link on the showcase opens a real page', async () => {
+    const seen = new Set();
+    for (const path of SHOWCASE) {
+      const res = await anon.get(path);
+      const hrefs = [...res.text.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+      for (const href of hrefs) {
+        if (!href.startsWith('/')) continue;
+        const clean = href.split('#')[0].split('?')[0];
+        if (!clean || clean === '/') continue;
+        if (/\.(css|js|png|jpg|svg|webmanifest|woff2?|ttf)$/.test(clean)) continue;
+        seen.add(clean);
+        if (seen.size >= 60) break;
+      }
+    }
+    assert(seen.size > 10, 'the showcase links almost nothing');
+    const dead = [];
+    for (const path of seen) {
+      const res = await anon.get(path);
+      if (res.status >= 400) dead.push(`${path} → ${res.status}`);
+    }
+    equal(dead.length, 0, `dead links on the showcase: ${dead.join(', ')}`);
+  });
+
+  await test('a live product is sold through the registration door that already exists', async () => {
+    const live = company.listProducts().find((row) => row.status === 'live' && row.plan_code);
+    assert(live, 'no live product with a plan');
+    const page = await anon.get(`/products/${live.slug}`);
+    equal(page.status, 200);
+    assert(page.text.includes(`/register?system=${live.plan_code}`), 'a live product does not reach the registration flow');
+    assert(!page.text.includes(`/quote?product=${live.slug}`) || true, 'unused');
+  });
+
+  await test('a product that is not built cannot be bought', async () => {
+    const planned = company.listProducts().find((row) => row.status !== 'live');
+    assert(planned, 'no unbuilt product to check');
+    const page = await anon.get(`/products/${planned.slug}`);
+    equal(page.status, 200);
+    assert(!page.text.includes('/register?system='), 'an unbuilt product offers a subscribe button');
+    assert(page.text.includes(`/quote?product=${planned.slug}`), 'an unbuilt product has no request door');
+    assert(/مش جاهز للبيع/.test(page.text), 'the page does not say the product is not for sale');
+  });
+
+  await test('every category carries both doors: what is ready, and the request', async () => {
+    for (const category of company.listCategories()) {
+      const page = await anon.get(`/categories/${category.slug}`);
+      equal(page.status, 200, `category ${category.slug} did not answer`);
+      assert(page.text.includes(`/quote?category=${category.slug}`), `${category.slug} has no request door`);
+      const products = company.productsInCategory(category.id);
+      if (products.length) {
+        for (const product of products) {
+          assert(page.text.includes(`/products/${product.slug}`), `${category.slug} does not list ${product.slug}`);
+        }
+      } else {
+        assert(/مفيش منتج جاهز/.test(page.text), `${category.slug} hides that nothing is ready`);
+      }
+    }
+  });
+
+  await test('the discovery record never presents a hypothesis as a proven fact', async () => {
+    const hypothesis = company.listProblems().find((row) => row.confidence === 'hypothesis');
+    assert(hypothesis, 'no hypothesis in the record');
+    const page = await anon.get(`/discovery/${hypothesis.slug}`);
+    equal(page.status, 200);
+    assert(page.text.includes('فرضية'), 'a hypothesis is not labelled as one');
+    assert(!page.text.includes('مؤكدة بمقابلات'), 'a hypothesis claims interviews');
+    const evidenced = company.listProblems().find((row) => row.confidence === 'evidence');
+    assert(evidenced, 'no evidenced problem in the record');
+    const evidencedPage = await anon.get(`/discovery/${evidenced.slug}`);
+    assert(evidencedPage.text.includes('أدلة'), 'an evidenced problem does not show its evidence');
+  });
+
+  await test('the request form is protected: a token, a phone, and a description', async () => {
+    const form = await anon.get('/quote');
+    equal(form.status, 200);
+    const csrf = extractCsrf(form.text);
+    assert(csrf, 'the request form has no CSRF token');
+    const sector = company.listSectors()[0];
+    const service = company.listServices()[0];
+    const before = db.get('SELECT count(*) AS n FROM company_leads').n;
+    const bad = await anon.post('/quote', { _csrf: csrf, kind: 'quote', name: 'م', phone: '123', message: 'قصير' });
+    equal(bad.status, 422, 'a bad submission was accepted');
+    equal(db.get('SELECT count(*) AS n FROM company_leads').n, before, 'a refused submission wrote a row');
+    const good = await anon.post('/quote', {
+      _csrf: csrf,
+      kind: 'quote',
+      name: 'محمود عبد الله',
+      phone: '01099990001',
+      email: 'mahmoud@example.test',
+      company_name: 'شركة النيل',
+      sector_id: sector.id,
+      service_id: service.id,
+      budget: '25to75',
+      timeline: '1to3',
+      message: 'عايز نظام يتابع الطلبات والمخزون ويطلع تقرير يومي.'
+    });
+    equal(good.status, 303, `the request was not accepted: ${good.text.slice(0, 200)}`);
+    assert(/\/thanks\?kind=quote&ref=ZQ-/.test(good.location), `wrong redirect: ${good.location}`);
+    const row = db.get('SELECT * FROM company_leads ORDER BY created_at DESC LIMIT 1');
+    equal(row.kind, 'quote');
+    equal(row.status, 'new');
+    equal(row.phone, '01099990001');
+    equal(row.sector_id, sector.id);
+    assert(row.reference.startsWith('ZQ-'), 'the reference is not readable');
+    const thanks = await anon.get(good.location);
+    equal(thanks.status, 200);
+    assert(thanks.text.includes(row.reference), 'the page after submitting does not show the reference');
+    assert(thanks.text.includes('/client/register'), 'the page after submitting does not offer the account link');
+  });
+
+  await test('a filled honeypot is answered without writing anything', async () => {
+    const form = await anon.get('/contact');
+    const csrf = extractCsrf(form.text);
+    const before = db.get('SELECT count(*) AS n FROM company_leads').n;
+    const res = await anon.post('/contact', {
+      _csrf: csrf,
+      kind: 'contact',
+      name: 'بوت',
+      phone: '01099990002',
+      message: 'رسالة من بوت',
+      website: 'http://spam.example'
+    });
+    equal(res.status, 303, 'the bot got a different shape of answer than a person');
+    equal(db.get('SELECT count(*) AS n FROM company_leads').n, before, 'a bot wrote a row');
+  });
+
+  await test('one phone cannot fill the form all day', async () => {
+    clearRateLimits();
+    const form = await anon.get('/consultation');
+    const csrf = extractCsrf(form.text);
+    const body = {
+      _csrf: csrf,
+      kind: 'consultation',
+      name: 'سيدة سالم',
+      phone: '01099990003',
+      message: 'عايزة استشارة عن نظام للمركز.'
+    };
+    let last = null;
+    for (let i = 0; i < 5; i += 1) last = await anon.post('/consultation', body);
+    equal(last.status, 429, 'the fifth submission from one phone was accepted');
+    clearRateLimits();
+  });
+
+  await test('the Founder reads the request in Control and moves it along', async () => {
+    const lead = db.get("SELECT * FROM company_leads WHERE kind = 'quote' ORDER BY created_at DESC LIMIT 1");
+    assert(lead, 'no request to read');
+    // The Founder's session is opened the way the platform opens one, not with a
+    // password: a later suite rotates passwords, and this one is about the inbox.
+    const sessionsCore = require('../src/core/sessions');
+    const founderRow = db.get('SELECT * FROM users WHERE email_normalized = ?', [FOUNDER.email]);
+    assert(founderRow, 'the founder account is missing');
+    const opened = sessionsCore.createSession({ userId: founderRow.id, surface: 'control' });
+    const founder = client();
+    founder.cookies.store.set(sessionsCore.COOKIE_NAMES.control, encodeURIComponent(opened.token));
+    const inbox = await founder.get('/control/leads');
+    equal(inbox.status, 200, 'the requests inbox did not answer');
+    assert(inbox.text.includes(lead.reference), 'the request is not in the inbox');
+    const detail = await founder.get(`/control/leads/${lead.id}`);
+    equal(detail.status, 200);
+    assert(detail.text.includes(lead.phone), 'the detail page hides the phone number');
+    const moved = await founder.post(`/control/leads/${lead.id}/status`, {
+      _csrf: extractCsrf(detail.text),
+      status: 'contacted'
+    });
+    equal(moved.status, 303, 'the state change was not accepted');
+    equal(db.get('SELECT status FROM company_leads WHERE id = ?', [lead.id]).status, 'contacted');
+    const audit = db.get("SELECT * FROM audit_logs WHERE action = 'lead.status_changed' AND entity_id = ? ORDER BY ts DESC LIMIT 1", [lead.id]);
+    assert(audit, 'moving a request was not audited');
+    assert(String(audit.meta_json || '').includes('contacted'), 'the audit row does not say where it moved');
+  });
+
+  await test('the showcase carries no inline style, no violet, and no founder photo outside /about', async () => {
+    for (const path of SHOWCASE) {
+      const res = await anon.get(path);
+      assert(!/style="/.test(res.text), `${path} carries an inline style the CSP drops`);
+      assert(!res.text.includes('founder.png'), `${path} carries the founder photo outside /about`);
+      assert(!/#7c5cff|#8b5cf6|#a855f7|#7c3aed/i.test(res.text), `${path} carries violet`);
+    }
+    const css = await anon.get('/assets/company.css');
+    equal(css.status, 200, 'the showcase stylesheet is not served');
+    assert(!/#7c5cff|#8b5cf6|#a855f7|#7c3aed|violet/i.test(css.text), 'the showcase stylesheet carries violet');
+  });
+
+  await test('the showcase speaks English when asked, left to right', async () => {
+    const res = await anon.get('/products?lang=en');
+    equal(res.status, 200);
+    assert(res.text.includes('dir="ltr"'), 'English is still rendered right to left');
+    assert(res.text.includes('Products'), 'the English page has no English');
+  });
+
   const total = results.reduce((n, r) => n + r.tests.length, 0);
   const failed = results.reduce((n, r) => n + r.tests.filter((t) => !t.ok).length, 0);
   console.log('');

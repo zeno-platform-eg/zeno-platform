@@ -78,17 +78,17 @@ that variable first and change the password afterwards.
 
 ## Where the data lives
 
-One file: `data/zeno.db`, or whatever `DATABASE_PATH` points at. That is the
-whole database, so:
+PostgreSQL, at `DATABASE_URL`. (This section used to describe a single SQLite
+file and said PostgreSQL was not implemented; the code has been PostgreSQL-only
+since the data layer moved, and `src/db/pg.js` holds the only connection. The
+SQLite text was stale and is corrected here rather than left to mislead.)
 
-- put it on a **persistent disk** on your host, never on an ephemeral filesystem;
-- back it up by copying the file while the app is stopped, or with `sqlite3
-  data/zeno.db ".backup backup.db"`;
-- moving to another machine means copying the file.
+The platform database is one PostgreSQL database, so:
 
-PostgreSQL with row-level security is the documented long-term target and is
-**not implemented**: the code speaks SQLite today. Do not promise a Postgres
-migration to a client until that work is done.
+- back it up with `pg_dump` on a schedule, and test a restore once;
+- a tenant who links his own Supabase project moves his trading data there, and
+  the router in `src/db/router.js` sends his statements to it from then on;
+- moving to another machine means restoring the dump.
 
 ---
 

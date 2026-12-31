@@ -169,6 +169,11 @@ function createApp({ migrateOnBoot = true } = {}) {
     app.use('/', tenantPath.router);
   }
   app.use('/s', require('./routes/storefront'));
+  // The company site: categories, products, solutions, sectors, the discovery
+  // record, and the one request door. Mounted before the public router because
+  // those are its own paths, and before the /<slug> tenant redirect so a sector
+  // called like a shop is not read as one.
+  app.use('/', require('./routes/company'));
   app.use('/', require('./routes/public'));
   // Review-only page: the new enterprise hero, rendered on its own URL.
   app.use('/', require('./routes/preview'));

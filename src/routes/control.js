@@ -5,6 +5,7 @@ const api = require('../core/internalApi');
 const http = require('../core/http');
 const sessions = require('../core/sessions');
 const views = require('../views/control');
+const companyViews = require('../views/company');
 const publicViews = require('../views/public');
 const errorView = require('../views/error');
 const page = require('./pageContext');
@@ -1735,6 +1736,76 @@ router.post('/profile/password', async (req, res, next) => {
       message: (result.body.error && result.body.error.message_ar) || 'تعذر تغيير كلمة المرور'
     });
     return res.redirect(303, '/control/profile');
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// ── Client requests: what came through the company site ───────────────────
+// The other end of the request door. A lead is read here, moved along the
+// pipeline here, and every move is audited by the API under the Founder's name.
+router.get('/leads', async (req, res, next) => {
+  try {
+    const status = String(req.query.status || '');
+    const kind = String(req.query.kind || '');
+    const result = await callPage(req, res, () => api.get(req, '/api/v1/leads', { query: { status, kind } }));
+    if (!result) return;
+    if (result.status !== 200) {
+      return errorView.send(res, result.status, {
+        titleAr: 'خطأ',
+        titleEn: 'Error',
+        messageAr: 'تعذر تحميل الطلبات',
+        messageEn: 'Could not load the requests'
+      });
+    }
+    const ctx = await page.ctxFor(req);
+    ctx.counts = { ...(ctx.counts || {}), leads: (result.body.counts || {}).new || 0 };
+    return res.type('html').send(
+      companyViews.leadsPage(ctx, {
+        leads: result.body.leads || [],
+        counts: result.body.counts || {},
+        status,
+        kind
+      })
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/leads/:id', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () => api.get(req, `/api/v1/leads/${encodeURIComponent(req.params.id)}`));
+    if (!result) return;
+    if (result.status !== 200) {
+      return errorView.send(res, result.status, {
+        titleAr: 'الطلب مش موجود',
+        titleEn: 'Request not found',
+        messageAr: 'الطلب ده مش موجود.',
+        messageEn: 'That request does not exist.'
+      });
+    }
+    const ctx = await page.ctxFor(req);
+    return res.type('html').send(companyViews.leadDetail(ctx, { lead: result.body.lead, statuses: result.body.statuses || [] }));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/leads/:id/status', async (req, res, next) => {
+  try {
+    const result = await callPage(req, res, () =>
+      api.post(req, `/api/v1/leads/${encodeURIComponent(req.params.id)}/status`, { status: req.body.status })
+    );
+    if (!result) return;
+    http.setFlash(res, {
+      type: result.status < 400 ? 'ok' : 'error',
+      message:
+        result.status < 400
+          ? bi(req.locale, 'تم تحديث حالة الطلب.', 'The request state was updated.')
+          : (result.body && result.body.error && result.body.error.message_ar) || 'تعذر التحديث'
+    });
+    return res.redirect(303, `/control/leads/${encodeURIComponent(req.params.id)}`);
   } catch (err) {
     return next(err);
   }

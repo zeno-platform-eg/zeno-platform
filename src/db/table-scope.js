@@ -49,7 +49,19 @@ const PLATFORM = [
   // their data in two different databases. It carries both tenant ids and is
   // read and written by both sides, so it cannot live in either one's trading
   // database: it is the platform's record of the handoff, not a parcel.
-  'ship_handoffs'
+  'ship_handoffs',
+  // The company layer. None of it is a tenant's trading: a sector, a service, a
+  // product, a recorded problem, a published question, or a person who asked for
+  // a quote. All of it is the platform's own record, and every page that reads it
+  // is a public page on the platform database.
+  'company_categories', 'company_sectors', 'company_services', 'company_products',
+  'company_problems', 'company_faqs', 'company_leads',
+  // The research side of the same layer: the kinds of product ZENO searches for,
+  // the shapes a solution can take, the sources, the competitors, the
+  // opportunities and the comparison that decides a shape. All platform records,
+  // none of them a merchant's trading.
+  'company_product_types', 'company_solution_shapes', 'company_sources',
+  'company_competitors', 'company_opportunities', 'company_shape_checks'
 ];
 
 const TENANT = [
