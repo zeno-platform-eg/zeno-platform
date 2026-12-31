@@ -69,6 +69,33 @@ layer — the showcase, the request door, the research schema — is new on bran
    merchant count, the real COD leak, the Facebook-group complaints, and the
    authority text behind the e-invoicing threshold.
 
+## A defect in the money chain (fixed)
+
+The transition log ordered by `created_at, rowid`, and `rowid` is translated to
+PostgreSQL's `ctid`: the physical address of the row. An UPDATE rewrites a row at
+a new address, so an edited row sorts as if it were written later, and two
+transitions inside one millisecond were ordered by where the bytes landed. On a
+real table, a no-op `UPDATE ... SET reason = reason` moved a middle row from
+`ctid (0,5)` to `(0,29)`.
+
+What changed in `src/services/shipLifecycle.js`:
+- `history()` orders by `created_at, id`. The id is assigned once, never changes
+  on update, and exists in every database this table lives in. A sequence column
+  was considered and rejected: `shipment_transitions` is a tenant table built from
+  the merchant baseline, so a new column would not exist in a merchant's own
+  project and `ORDER BY seq` would break his log instead of fixing ours.
+- `transition()` stamps each row at least one millisecond after the last one, so
+  the log has a total order and two transitions can never tie.
+- `verifyChain()` no longer depends on ordering at all: each row is checked
+  against the predecessor it names, then the structure is checked (one start, no
+  duplicates, no missing predecessor, every row reachable). An edited row is
+  caught wherever it sits.
+- The test picks the row to edit through `history()`, not `ORDER BY rowid`, and a
+  new test freezes the clock, makes three transitions inside one millisecond,
+  and asserts the chain verifies and the order survives an update to a middle row.
+
+Suite: 411/411, twice, from a fresh database each time.
+
 ## A finding about the test harness (fixed)
 
 Four existing suites failed whenever the company suite ran before them, and

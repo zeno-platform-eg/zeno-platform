@@ -1,7 +1,7 @@
 {
-  "ran_at": "2026-12-31T21:37:11.899Z",
-  "total": 410,
-  "passed": 410,
+  "ran_at": "2026-12-31T21:42:45.214Z",
+  "total": 411,
+  "passed": 411,
   "failed": 0,
   "suites": [
     {
@@ -1562,6 +1562,10 @@
         },
         {
           "name": "the log is chained, and editing a row breaks the chain",
+          "ok": true
+        },
+        {
+          "name": "transitions inside one millisecond keep one chain, in the order they happened",
           "ok": true
         },
         {

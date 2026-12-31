@@ -6288,13 +6288,76 @@ async function main() {
   await test('the log is chained, and editing a row breaks the chain', async () => {
     const ok = lifecycle.verifyChain(tenantAId, global.__lifeShipment);
     assert(ok.ok, 'the chain did not verify on an untouched log');
-    const row = db.get('SELECT * FROM shipment_transitions WHERE shipment_id = ? ORDER BY rowid LIMIT 1', [global.__lifeShipment]);
+    // The row to edit is the first one *the log itself* names, read through the
+    // same ordering the chain check uses. Picking it with `ORDER BY rowid` chose
+    // by physical address, which an UPDATE moves: the test could edit one row and
+    // then blame its neighbour.
+    const row = lifecycle.history(tenantAId, global.__lifeShipment)[0];
+    assert(row, 'the log is empty');
     db.run("UPDATE shipment_transitions SET reason = 'تم التعديل' WHERE id = ?", [row.id]);
     const broken = lifecycle.verifyChain(tenantAId, global.__lifeShipment);
     assert(!broken.ok, 'an edited row was not detected');
     equal(broken.brokenAt, row.id);
     db.run('UPDATE shipment_transitions SET reason = ? WHERE id = ?', [row.reason, row.id]);
     assert(lifecycle.verifyChain(tenantAId, global.__lifeShipment).ok, 'the chain did not recover after restoring the row');
+  });
+
+  await test('transitions inside one millisecond keep one chain, in the order they happened', async () => {
+    // A shipment of its own, cloned from a real row so it carries every column
+    // the table requires.
+    const template = db.get('SELECT * FROM shipments WHERE tenant_id = ? LIMIT 1', [tenantAId]);
+    assert(template, 'no shipment to clone');
+    const columns = Object.keys(template);
+    const clone = {
+      ...template,
+      id: security.randomId('shp'),
+      lifecycle_status: 'new',
+      status: 'pending',
+      tracking_number: null,
+      status_changed_at: null
+    };
+    db.run(
+      `INSERT INTO shipments (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+      columns.map((column) => clone[column])
+    );
+
+    // The clock is frozen for the three moves, so all three want the same
+    // millisecond: the case that used to be decided by where the bytes landed.
+    const RealDate = Date;
+    const frozen = '2026-12-31T20:00:00.000Z';
+    class FrozenDate extends RealDate {
+      constructor(...args) {
+        if (args.length) super(...args);
+        else super(frozen);
+      }
+      static now() {
+        return new RealDate(frozen).getTime();
+      }
+    }
+    global.Date = FrozenDate;
+    try {
+      const actor = { id: 'usr_lifecycle_probe', name: 'موظف الشحن' };
+      lifecycle.transition({ tenantId: tenantAId, shipmentId: clone.id, to: 'confirmed', actor, source: 'manual' });
+      lifecycle.transition({ tenantId: tenantAId, shipmentId: clone.id, to: 'awaiting_pickup', actor, source: 'manual' });
+      lifecycle.transition({ tenantId: tenantAId, shipmentId: clone.id, to: 'picked_up', actor, source: 'manual' });
+    } finally {
+      global.Date = RealDate;
+    }
+
+    const rows = lifecycle.history(tenantAId, clone.id);
+    equal(rows.length, 3, 'the log lost a row');
+    equal(rows.map((r) => r.to_status).join(','), 'confirmed,awaiting_pickup,picked_up', 'the log is not in the order it happened');
+    equal(new Set(rows.map((r) => r.created_at)).size, 3, 'two transitions share a timestamp, so the order is not total');
+    const chain = lifecycle.verifyChain(tenantAId, clone.id);
+    assert(chain.ok, `three transitions inside one millisecond broke the chain at ${chain.brokenAt}`);
+
+    // And the order does not move when a row is rewritten: this UPDATE touches no
+    // content, but it does give the row a new physical address.
+    const before = rows.map((r) => r.id).join(',');
+    db.run('UPDATE shipment_transitions SET reason = reason WHERE id = ?', [rows[1].id]);
+    const after = lifecycle.history(tenantAId, clone.id).map((r) => r.id).join(',');
+    equal(after, before, 'an update moved a row in the log');
+    assert(lifecycle.verifyChain(tenantAId, clone.id).ok, 'an update that changed nothing broke the chain');
   });
 
   await test('the tariff is copied onto the shipment and never repriced', async () => {

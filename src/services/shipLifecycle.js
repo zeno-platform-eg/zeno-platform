@@ -88,9 +88,25 @@ function legacyFor(lifecycle) {
   return LEGACY[lifecycle] || 'pending';
 }
 
+/**
+ * The log, in the order it happened.
+ *
+ * This used to be `ORDER BY created_at, rowid`. `rowid` is a SQLite idea, and the
+ * PostgreSQL translator turns it into `ctid` — the physical address of the tuple.
+ * A physical address is not an order: an UPDATE rewrites a row at a new address,
+ * so a row edited today sorts as if it were written today, and two transitions
+ * inside the same millisecond were ordered by where the bytes happened to land.
+ * The chain is money evidence, so its order cannot be a property of the disk.
+ *
+ * The order is `created_at` first, and the row's own id as the tiebreak: the id is
+ * assigned once, never changes on update, and exists in every database this table
+ * lives in (a merchant's own project carries the same table, built from a
+ * baseline, so a new column would not exist there — an order that needs one would
+ * break his log, not fix it).
+ */
 function history(tenantId, shipmentId) {
   return db.all(
-    'SELECT * FROM shipment_transitions WHERE tenant_id = ? AND shipment_id = ? ORDER BY created_at, rowid',
+    'SELECT * FROM shipment_transitions WHERE tenant_id = ? AND shipment_id = ? ORDER BY created_at, id',
     [tenantId, shipmentId]
   );
 }
@@ -110,13 +126,40 @@ function hashRow(prevHash, row) {
  */
 function verifyChain(tenantId, shipmentId) {
   const rows = history(tenantId, shipmentId);
-  let prev = null;
+  if (!rows.length) return { ok: true, count: 0 };
+
+  // First: every row against the predecessor it names. This check needs no
+  // ordering at all — each row carries its own prev_hash — so an edited row is
+  // caught wherever it sits and however the database returns the rows.
   for (const row of rows) {
-    const expected = hashRow(prev, row);
-    if (row.hash !== expected || (row.prev_hash || null) !== (prev || null)) {
-      return { ok: false, brokenAt: row.id, count: rows.length };
+    if (hashRow(row.prev_hash || null, row) !== row.hash) {
+      return { ok: false, brokenAt: row.id, count: rows.length, reason: 'hash_mismatch' };
     }
-    prev = row.hash;
+  }
+
+  // Then the structure: one start, every predecessor present exactly once, and
+  // every row reachable from the start. A duplicate hash, a fork or a row whose
+  // predecessor is gone is a broken log even when each row hashes to itself.
+  const byHash = new Map();
+  for (const row of rows) {
+    if (byHash.has(row.hash)) return { ok: false, brokenAt: row.id, count: rows.length, reason: 'duplicate_hash' };
+    byHash.set(row.hash, row);
+  }
+  const heads = rows.filter((row) => !row.prev_hash);
+  const orphans = rows.filter((row) => row.prev_hash && !byHash.has(row.prev_hash));
+  if (orphans.length) return { ok: false, brokenAt: orphans[0].id, count: rows.length, reason: 'missing_predecessor' };
+  if (heads.length !== 1) return { ok: false, brokenAt: (heads[1] || rows[0]).id, count: rows.length, reason: 'wrong_start' };
+
+  const seen = new Set();
+  let row = heads[0];
+  while (row) {
+    seen.add(row.id);
+    const next = rows.find((candidate) => (candidate.prev_hash || null) === row.hash && !seen.has(candidate.id));
+    row = next || null;
+  }
+  if (seen.size !== rows.length) {
+    const missed = rows.find((candidate) => !seen.has(candidate.id));
+    return { ok: false, brokenAt: missed.id, count: rows.length, reason: 'unreachable' };
   }
   return { ok: true, count: rows.length };
 }
@@ -146,11 +189,26 @@ function transition({ tenantId, shipmentId, to, reason = null, actor = null, sou
   if (NEEDS_REASON.includes(target) && !note) throw new Error('السبب مطلوب في التغيير ده');
 
   const now = new Date().toISOString();
+  // Two transitions can land inside the same millisecond, and a timestamp is only
+  // an order if it is strictly increasing. The next row is stamped at least one
+  // millisecond after the last one, so the log has a total order on every
+  // database without a sequence column this table cannot carry on a merchant's
+  // own project.
+  const tail = db.get(
+    'SELECT created_at FROM shipment_transitions WHERE tenant_id = ? AND shipment_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
+    [tenantId, shipmentId]
+  );
+  let stamp = now;
+  if (tail && tail.created_at && String(tail.created_at) >= stamp) {
+    const previousMs = Date.parse(tail.created_at);
+    const nextMs = (Number.isFinite(previousMs) ? previousMs : Date.parse(stamp)) + 1;
+    stamp = new Date(nextMs).toISOString();
+  }
   const actorId = actor && actor.id ? actor.id : req && req.user ? req.user.id : null;
   const actorName = actor && (actor.name || actor.fullName) ? actor.name || actor.fullName : req && req.user ? req.user.fullName : null;
   const actorRole = actor && actor.role ? actor.role : null;
 
-  const previous = db.get('SELECT hash FROM shipment_transitions WHERE tenant_id = ? AND shipment_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1', [tenantId, shipmentId]);
+  const previous = db.get('SELECT hash FROM shipment_transitions WHERE tenant_id = ? AND shipment_id = ? ORDER BY created_at DESC, id DESC LIMIT 1', [tenantId, shipmentId]);
   const prevHash = previous ? previous.hash : null;
   const row = {
     id: security.randomId('trn'),
@@ -163,7 +221,7 @@ function transition({ tenantId, shipmentId, to, reason = null, actor = null, sou
     actor_name: actorName,
     actor_role: actorRole,
     source: String(source || 'manual'),
-    created_at: now
+    created_at: stamp
   };
   const hash = hashRow(prevHash, row);
 
@@ -206,7 +264,7 @@ function open({ tenantId, shipmentId, status = 'new', actor = null, req = null, 
   // The log may already have rows (a shipment imported from an older flow), so
   // the opening row chains onto the last one instead of starting a second chain.
   const previous = db.get(
-    'SELECT hash FROM shipment_transitions WHERE tenant_id = ? AND shipment_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1',
+    'SELECT hash FROM shipment_transitions WHERE tenant_id = ? AND shipment_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
     [tenantId, shipmentId]
   );
   const prevHash = previous ? previous.hash : null;
@@ -253,7 +311,7 @@ function record({ tenantId, shipmentId, to, from = null, reason = null, actor = 
   const shipment = db.get('SELECT * FROM shipments WHERE id = ? AND tenant_id = ?', [shipmentId, tenantId]);
   if (!shipment) return null;
   const previous = db.get(
-    'SELECT hash FROM shipment_transitions WHERE tenant_id = ? AND shipment_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1',
+    'SELECT hash FROM shipment_transitions WHERE tenant_id = ? AND shipment_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
     [tenantId, shipmentId]
   );
   const prevHash = previous ? previous.hash : null;
