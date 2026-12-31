@@ -97,14 +97,14 @@ function companyHead({ locale, signedIn = false, active = '' }) {
 </header>`;
 }
 
-function companyPage({ locale, brand, title, description, body, active = '', signedIn = false }) {
+function companyPage({ locale, brand, title, description, body, active = '', signedIn = false, bodyClass = 'page-company' }) {
   return publicPage({
     locale,
     title,
     brand,
     description,
-    bodyClass: 'page-company',
-    extraCss: ['/assets/company.css'],
+    bodyClass,
+    extraCss: ['/assets/company.css', '/assets/company-look.css'],
     body: `${companyHead({ locale, signedIn, active })}${body}`
   });
 }
@@ -146,7 +146,9 @@ function categoriesPage({ locale, brand, categories, signedIn }) {
   const body = `<section class="section">
   <div class="wrap">
     <div class="section-head">
-      <h1>${esc(bi(locale, 'أنواع الشغل اللي ZENO بتعمله', 'The kinds of work ZENO does'))}</h1>
+      <h1>${esc(bi(locale, 'أنواع الشغل اللي ', 'The kinds of work '))}<span class="w-accent">ZENO</span>${esc(
+        bi(locale, ' بتعمله', ' does')
+      )}</h1>
       <p>${esc(
         bi(
           locale,
@@ -395,7 +397,9 @@ function solutionsPage({ locale, brand, services, signedIn }) {
   const body = `<section class="section">
   <div class="wrap">
     <div class="section-head">
-      <h1>${esc(bi(locale, 'الحلول والخدمات', 'Solutions and services'))}</h1>
+      <h1>${esc(bi(locale, 'الحلول و', 'Solutions and '))}<span class="w-accent">${esc(
+        bi(locale, 'الخدمات', 'services')
+      )}</span></h1>
       <p>${esc(bi(locale, 'اللي بنعمله لما تحتاج حاجة مبنية على مقاس شغلك.', 'What we do when you need something built to the shape of your work.'))}</p>
     </div>
     <div class="grid-3">
@@ -490,7 +494,9 @@ function sectorsPage({ locale, brand, sectors, signedIn }) {
   const body = `<section class="section">
   <div class="wrap">
     <div class="section-head">
-      <h1>${esc(bi(locale, 'القطاعات اللي بنشتغل فيها', 'The sectors we work in'))}</h1>
+      <h1>${esc(bi(locale, 'القطاعات اللي ', 'The sectors we '))}<span class="w-accent">${esc(
+        bi(locale, 'بنشتغل فيها', 'work in')
+      )}</span></h1>
       <p>${esc(
         bi(
           locale,
@@ -596,7 +602,9 @@ function discoveryPage({ locale, brand, problems, signedIn }) {
   const body = `<section class="section">
   <div class="wrap">
     <div class="section-head">
-      <h1>${esc(bi(locale, 'مركز اكتشاف المشكلات', 'Problem discovery centre'))}</h1>
+      <h1>${esc(bi(locale, 'مركز اكتشاف ', 'Problem discovery '))}<span class="w-accent">${esc(
+        bi(locale, 'المشكلات', 'centre')
+      )}</span></h1>
       <p>${esc(
         bi(
           locale,
@@ -679,7 +687,9 @@ function faqPage({ locale, brand, faqs, signedIn }) {
   const body = `<section class="section">
   <div class="wrap">
     <div class="section-head">
-      <h1>${esc(bi(locale, 'الأسئلة الشائعة', 'Questions'))}</h1>
+      <h1>${esc(bi(locale, 'الأسئلة ', 'Common '))}<span class="w-accent">${esc(
+        bi(locale, 'الشائعة', 'questions')
+      )}</span></h1>
     </div>
     <div class="faq-list">
       ${faqs
@@ -1046,7 +1056,7 @@ function companyAboutPage({ locale, brand, signedIn }) {
   <div class="wrap">
     ${crumbs(locale, [{ label: bi(locale, 'من نحن', 'About') }])}
     <div class="section-head">
-      <h1>${esc(bi(locale, 'من نحن', 'About ZENO'))}</h1>
+      <h1>${esc(bi(locale, 'من ', 'About '))}<span class="w-accent">${esc(bi(locale, 'نحن', 'ZENO'))}</span></h1>
       <p class="lead">${esc(
         bi(
           locale,
@@ -1090,7 +1100,10 @@ function companyAboutPage({ locale, brand, signedIn }) {
     description: bi(locale, 'ZENO TECH ECOSYSTEM: الرؤية والرسالة وطريقة الشغل.', 'ZENO TECH ECOSYSTEM: vision, mission and how we work.'),
     body,
     active: 'about',
-    signedIn
+    signedIn,
+    // Its own class as well as the surface's, so the look can treat the one page
+    // that carries a person's photograph differently from the rest.
+    bodyClass: 'page-company page-company-about'
   });
 }
 

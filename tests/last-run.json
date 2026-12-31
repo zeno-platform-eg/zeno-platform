@@ -1,7 +1,7 @@
 {
-  "ran_at": "2026-12-31T22:15:01.266Z",
-  "total": 416,
-  "passed": 416,
+  "ran_at": "2026-12-31T22:27:40.561Z",
+  "total": 420,
+  "passed": 420,
   "failed": 0,
   "suites": [
     {
@@ -91,6 +91,22 @@
         },
         {
           "name": "the showcase carries no inline style, no violet, and no founder photo outside /about",
+          "ok": true
+        },
+        {
+          "name": "the look is scoped to the company platform, never to the merchant one",
+          "ok": true
+        },
+        {
+          "name": "every company page loads the look, after the company stylesheet",
+          "ok": true
+        },
+        {
+          "name": "the merchant about page is the merchant page, and does not load the look",
+          "ok": true
+        },
+        {
+          "name": "the company about page carries its own class and the founder photograph",
           "ok": true
         },
         {

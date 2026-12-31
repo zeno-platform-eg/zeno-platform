@@ -655,6 +655,48 @@ async function main() {
     assert(!/#7c5cff|#8b5cf6|#a855f7|#7c3aed|violet/i.test(css.text), 'the showcase stylesheet carries violet');
   });
 
+  await test('the look is scoped to the company platform, never to the merchant one', async () => {
+    const css = await anon.get('/assets/company-look.css');
+    equal(css.status, 200, 'the company look is not served');
+    assert(css.text.includes('body.page-company'), 'the look does not key on the company surface');
+    assert(!css.text.includes('page-about'), 'the look still keys on the merchant about page');
+    assert(!/body\.public\b/.test(css.text), 'the look keys on the shared public body class');
+    assert(!/#7c5cff|#8b5cf6|#a855f7|#7c3aed/i.test(css.text), 'the look carries violet');
+  });
+
+  await test('every company page loads the look, after the company stylesheet', async () => {
+    for (const path of SHOWCASE) {
+      const res = await anon.get(path);
+      const html = res.text;
+      assert(html.includes('/assets/company.css'), `${path} lost the company stylesheet`);
+      assert(html.includes('/assets/company-look.css'), `${path} does not load the look`);
+      assert(
+        html.indexOf('/assets/company.css') < html.indexOf('/assets/company-look.css'),
+        `${path} loads the look before the stylesheet it builds on`
+      );
+    }
+  });
+
+  await test('the merchant about page is the merchant page, and does not load the look', async () => {
+    const res = await anon.get('/about');
+    equal(res.status, 200);
+    assert(res.text.includes('page-about'), 'the merchant about page lost its own body class');
+    assert(!res.text.includes('page-company'), 'the company surface class leaked onto the merchant page');
+    assert(!res.text.includes('company-look'), 'the merchant page loads the company look');
+  });
+
+  await test('the company about page carries its own class and the founder photograph', async () => {
+    await asSurface('company', async (base) => {
+      const res = await fetch(base + '/about');
+      equal(res.status, 200);
+      const html = await res.text();
+      assert(html.includes('page-company page-company-about'), 'the company about page has no class of its own');
+      assert(html.includes('/brand/founder.png'), 'the company about page has no photograph');
+      assert(html.includes('company-look.css'), 'the company about page does not load the look');
+      assert(html.includes('w-accent'), 'the company about heading carries no gradient phrase');
+    });
+  });
+
   await test('the showcase speaks English when asked, left to right', async () => {
     // A visitor of his own, because ?lang= writes a one-year cookie on whoever
     // asks. Asking on the shared client is what made four unrelated suites fail

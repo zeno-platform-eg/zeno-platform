@@ -1,0 +1,404 @@
+/* ZENO company surface: the DOPAMINE language in ZENO's palette.
+ *
+ * Source: the reference at dopamine90.lovable.app, measured in the browser and
+ * written out in docs/company-platform/look.md. The palette is ZENO's: the ground
+ * is the navy pushed to near-black, the aura and the one gradient phrase are
+ * electric blue to light blue, and there is no second accent hue.
+ *
+ * Scope: `body.page-company` and nothing else. The draft this came from also
+ * matched the merchant's about body class — the merchant platform must stay
+ * exactly as it is, so that half of the selector is gone. Nothing here keys on
+ * the shared public body class either: /pricing and /register carry it and are
+ * merchant pages.
+ *
+ * Loaded after company.css, on company pages only, from views/company.js.
+ * It changes the look and nothing else: no markup, no copy, no route.
+ */
+
+/* ZENO company surface — DOPAMINE language, ZENO palette.
+ *
+ * Loaded after company.css, on the company pages only (body.page-company).
+ * It changes the look and nothing else: no markup, no copy, no route, and the
+ * merchant surface (/, /register, /app, /control, /ship) never sees it.
+ *
+ * Every number here is taken from the reference (dopamine90.lovable.app) and
+ * re-tuned to ZENO's blue. The mapping is written out in look-numbers.md.
+ */
+
+body.page-company {
+  /* ── palette ─────────────────────────────────────────────────────────── */
+  --zd-bg: #050b14;              /* reference #080610, ZENO's navy pushed to near-black */
+  --zd-card: rgba(11, 33, 56, 0.70);
+  --zd-card-2: rgba(13, 35, 41, 0.55);
+  --zd-line: rgba(120, 170, 255, 0.16);
+  --zd-line-2: rgba(96, 165, 250, 0.34);
+  --zd-text: #f2f7ff;
+  --zd-soft: #9fb6d4;
+  --zd-mute: #6f86a6;
+  --zd-accent: #1b6bff;
+  --zd-accent-2: #4f9bff;
+  --zd-grad: linear-gradient(135deg, #1b6bff, #4f9bff);
+  --zd-glow: 0 0 0 1px rgba(27, 107, 255, 0.40), 0 10px 40px -10px rgba(27, 107, 255, 0.60);
+  --zd-aura: radial-gradient(60% 50% at 50% 0%, rgba(27, 107, 255, 0.30), rgba(0, 0, 0, 0) 70%);
+  --zd-r-card: 26px;
+  --zd-r-btn: 12px;
+
+  background: var(--zd-bg);
+  color: var(--zd-text);
+}
+
+/* The aura and the faint grid sit behind the page, not inside it: two fixed
+ * layers on ::before/::after so no section has to carry a background. */
+body.page-company::before {
+  content: "";
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    var(--zd-aura),
+    linear-gradient(rgba(120, 170, 255, 0.07) 1px, transparent 1px) 0 0 / 64px 64px,
+    linear-gradient(90deg, rgba(120, 170, 255, 0.07) 1px, transparent 1px) 0 0 / 64px 64px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 520px, transparent 780px);
+  mask-image: linear-gradient(180deg, #000 0, #000 520px, transparent 780px);
+}
+body.page-company > * { position: relative; z-index: 1; }
+
+/* ── header ─────────────────────────────────────────────────────────────
+ * Reference: 72px, no rule under it, no fill, the aura showing through. */
+body.page-company .site-head {
+  position: relative;
+  background: transparent;
+  backdrop-filter: none;
+  border-bottom: 0;
+}
+body.page-company .site-head .wrap { height: 72px; gap: 16px; }
+body.page-company .head-nav a:not(.btn) {
+  color: var(--zd-soft);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 8px 12px;
+  border-radius: var(--zd-r-btn);
+  background: transparent;
+}
+body.page-company .head-nav a:not(.btn):hover { color: var(--zd-text); background: rgba(255, 255, 255, 0.05); }
+/* the one live pill in the nav, the way the reference marks the current door */
+body.page-company .head-nav a.is-active,
+body.page-company .company-nav a.is-active {
+  color: #fff;
+  background: var(--zd-grad);
+  border-bottom-color: transparent;
+  box-shadow: var(--zd-glow);
+}
+body.page-company .company-nav a { color: var(--zd-soft); font-size: 14px; font-weight: 500; }
+body.page-company .company-nav a:hover { color: var(--zd-text); border-bottom-color: var(--zd-accent-2); }
+body.page-company .head-login { color: var(--zd-soft); font-size: 14px; }
+body.page-company .head-login:hover { color: #fff; }
+
+/* ── rhythm ─────────────────────────────────────────────────────────────
+ * Reference: 64px between blocks, and a 1px rule, never a shadow, as the seam. */
+body.page-company .section { padding: 64px 0; background: transparent; }
+body.page-company .section + .section { border-top: 1px solid var(--zd-line); }
+body.page-company .wrap { max-width: 1152px; padding: 0 20px; }
+
+/* ── the page head ──────────────────────────────────────────────────────
+ * Reference: one centred column, a pill above it, a 60px heading with one
+ * gradient phrase, then a 16px muted line capped at 640px. */
+body.page-company .section-head { max-width: 768px; margin: 0 auto 40px; text-align: center; }
+body.page-company .section-head h1,
+body.page-company .section-head h2,
+body.page-company .about-title {
+  color: var(--zd-text);
+  font-size: 34px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0 0 12px;
+}
+body.page-company .section-head p,
+body.page-company .about-lead,
+body.page-company .lead {
+  color: var(--zd-soft);
+  font-size: 16px;
+  line-height: 1.75;
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+/* the pill above the heading */
+body.page-company .about-kicker,
+body.page-company .section-head .badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 16px; margin: 0 0 24px;
+  border-radius: 999px;
+  border: 1px solid var(--zd-line);
+  background: var(--zd-card);
+  backdrop-filter: blur(6px);
+  color: var(--zd-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+body.page-company .about-kicker { padding: 6px 16px; }
+body.page-company .badge::before { background: currentColor; }
+
+/* the one coloured phrase in a heading, carried by gradient text */
+body.page-company .grad,
+body.page-company .about-title-accent,
+body.page-company .hero-line .grad,
+body.page-company .w-accent {
+  background: var(--zd-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ── cards ──────────────────────────────────────────────────────────────
+ * Reference: 26px radius, 1px border, a translucent fill over the page,
+ * no shadow at all, and the border is the only thing that reacts. */
+body.page-company .card,
+body.page-company .cat-card,
+body.page-company .pkg-card,
+body.page-company .offer-card,
+body.page-company .problem-card,
+body.page-company .vision-card,
+body.page-company .thanks-card,
+body.page-company .panel,
+body.page-company .request-form,
+body.page-company .hero-card,
+body.page-company .band {
+  background: var(--zd-card);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--zd-line);
+  border-radius: var(--zd-r-card);
+  box-shadow: none;
+  padding: 28px;
+}
+body.page-company .card:hover,
+body.page-company .cat-card:hover,
+body.page-company .pkg-card:hover,
+body.page-company .offer-card:hover {
+  border-color: var(--zd-line-2);
+  transform: translateY(-2px);
+  box-shadow: none;
+}
+body.page-company .card-accent {
+  border-color: var(--zd-line-2);
+  background: linear-gradient(180deg, rgba(27, 107, 255, 0.12), var(--zd-card) 60%);
+}
+body.page-company .card h3,
+body.page-company .cat-name { color: var(--zd-text); font-size: 18px; font-weight: 700; line-height: 1.4; }
+body.page-company .cat-name { font-size: 20px; }
+body.page-company .card p,
+body.page-company .cat-summary,
+body.page-company .pkg-systems,
+body.page-company .pkg-edition { color: var(--zd-soft); font-size: 14px; line-height: 1.7; }
+body.page-company .cat-meta { color: var(--zd-accent-2); font-size: 12px; }
+body.page-company .grid-2, body.page-company .grid-3 { gap: 20px; }
+body.page-company .cat-grid { gap: 20px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+
+/* price rows, the way the reference lists a trial and a month */
+body.page-company .price,
+body.page-company .price-annual,
+body.page-company .price-offer {
+  border: 1px solid var(--zd-line);
+  border-radius: var(--zd-r-btn);
+  padding: 8px 14px;
+  font-size: 14px;
+  color: var(--zd-soft);
+  background: rgba(255, 255, 255, 0.02);
+}
+body.page-company .price-num,
+body.page-company .price-annual-sum { color: var(--zd-text); font-weight: 700; }
+
+/* ── buttons ────────────────────────────────────────────────────────────
+ * Reference: 40px, 12px radius, the primary is a gradient plus a glow, the
+ * second door is the page colour with a hairline. */
+body.page-company .btn {
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: var(--zd-r-btn);
+  font-size: 14px;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+body.page-company .btn-sm { min-height: 34px; padding: 0 14px; font-size: 13px; border-radius: var(--zd-r-btn); }
+body.page-company .btn-primary {
+  background: var(--zd-grad);
+  background-size: 100% 100%;
+  color: #fff;
+  box-shadow: var(--zd-glow);
+}
+body.page-company .btn-primary:hover { box-shadow: 0 0 0 1px rgba(27, 107, 255, 0.55), 0 14px 44px -10px rgba(27, 107, 255, 0.75); }
+body.page-company .btn-secondary {
+  background: var(--zd-bg);
+  color: var(--zd-text);
+  border-color: var(--zd-line);
+}
+body.page-company .btn-secondary:hover { border-color: var(--zd-line-2); color: #fff; }
+body.page-company .btn-ghost { background: transparent; color: var(--zd-soft); border-color: transparent; }
+body.page-company .btn-ghost:hover { background: rgba(255, 255, 255, 0.05); color: #fff; }
+body.page-company .doors { gap: 12px; }
+
+/* ── the closing band ───────────────────────────────────────────────────
+ * Reference: the last block is the same card, lit from the top. */
+body.page-company .band {
+  margin-top: 32px;
+  padding: 32px;
+  background:
+    radial-gradient(600px 240px at 50% 0%, rgba(27, 107, 255, 0.18), rgba(0, 0, 0, 0) 70%),
+    var(--zd-card);
+}
+body.page-company .band h2 { color: var(--zd-text); font-size: 24px; font-weight: 700; }
+body.page-company .band p { color: var(--zd-soft); }
+
+/* ── forms ──────────────────────────────────────────────────────────────
+ * Reference: 36–40px controls, 12px radius, hairline border, no fill. */
+body.page-company input:not([type="radio"]):not([type="checkbox"]):not([type="file"]),
+body.page-company select,
+body.page-company textarea {
+  min-height: 40px;
+  border-radius: var(--zd-r-btn);
+  border: 1px solid var(--zd-line);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--zd-text);
+  font-size: 14px;
+  padding: 8px 12px;
+}
+body.page-company input::placeholder, body.page-company textarea::placeholder { color: var(--zd-mute); }
+body.page-company input:focus, body.page-company select:focus, body.page-company textarea:focus {
+  outline: none;
+  border-color: var(--zd-accent);
+  box-shadow: 0 0 0 3px rgba(27, 107, 255, 0.22);
+}
+body.page-company .field-label { color: var(--zd-soft); font-size: 13px; font-weight: 600; }
+
+/* ── small print, lists, chips ─────────────────────────────────────────── */
+body.page-company .muted, body.page-company .small, body.page-company .panel-sub { color: var(--zd-mute); }
+body.page-company .feature-list li, body.page-company .pain-list li, body.page-company .faq-item,
+body.page-company .plain-list li, body.page-company .problem-card { border-color: var(--zd-line); background: var(--zd-card-2); }
+body.page-company .problem-head h3, body.page-company .problem-head h3 a,
+body.page-company .plain-list a { color: var(--zd-text); }
+body.page-company .sys-row { border-color: var(--zd-line); }
+body.page-company .sys-row strong { color: var(--zd-text); }
+body.page-company .sys-row span { color: var(--zd-mute); }
+body.page-company .sys-dot {
+  border-radius: var(--zd-r-btn);
+  background: var(--zd-grad);
+  color: #fff;
+  border: 0;
+}
+
+/* ── the founder block ───────────────────────────────────────────────── */
+body.page-company .founder-frame { border-radius: var(--zd-r-card); overflow: hidden; border: 1px solid var(--zd-line); }
+body.page-company .founder-name, body.page-company .about-h2 { color: var(--zd-text); font-size: 24px; font-weight: 700; }
+body.page-company .founder-role, body.page-company .founder-call, body.page-company .about-body,
+body.page-company .about-signature, body.page-company .about-tagline, body.page-company .founder-copy { color: var(--zd-soft); }
+body.page-company .why-dot { background: var(--zd-grad); color: #fff; }
+body.page-company .offer-icon { color: var(--zd-accent-2); }
+body.page-company .contact-phone { color: var(--zd-text); }
+
+/* ── footer ─────────────────────────────────────────────────────────────
+ * Reference: nothing but a hairline and quiet text. */
+body.page-company .site-foot {
+  background: transparent;
+  border-top: 1px solid var(--zd-line);
+  color: var(--zd-mute);
+  padding: 32px 0;
+  font-size: 13px;
+}
+body.page-company .foot-links a { color: var(--zd-soft); }
+body.page-company .foot-links a:hover { color: var(--zd-accent-2); }
+body.page-company .foot-inner .muted { color: var(--zd-mute); }
+
+/* ── desktop: the heading scale the reference uses from 640px up ──────── */
+@media (min-width: 640px) {
+  body.page-company .section-head h1,
+  body.page-company .section-head h2,
+  body.page-company .about-title { font-size: 60px; line-height: 1.15; }
+  body.page-company .section-head p,
+  body.page-company .about-lead { font-size: 18px; }
+  body.page-company .section { padding: 72px 0; }
+  body.page-company .card, body.page-company .cat-card, body.page-company .pkg-card,
+  body.page-company .offer-card, body.page-company .panel, body.page-company .request-form,
+  body.page-company .hero-card, body.page-company .band { padding: 32px; }
+}
+
+@media (max-width: 639px) {
+  body.page-company .section { padding: 48px 0; }
+  body.page-company .section-head { margin-bottom: 28px; }
+  body.page-company .band { flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px; }
+  body.page-company .band h2 { font-size: 20px; }
+  body.page-company .btn { width: 100%; }
+  body.page-company .doors { width: 100%; }
+  body.page-company .head-nav a:not(.btn) { padding: 6px 8px; font-size: 13px; }
+  body.page-company .site-head .wrap { height: 64px; }
+}
+
+/* ── the hero gets the reference's breathing room ────────────────────── */
+body.page-company .section:first-of-type { padding-top: 104px; }
+
+@media (min-width: 1100px) {
+  body.page-company .cat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* ── phone: one bar for the brand and the doors, one scrollable row for the
+ * nav, the way the reference keeps a 64px head on a phone ─────────────── */
+@media (max-width: 639px) {
+  body.page-company .site-head .wrap {
+    height: auto; padding: 12px 20px; gap: 10px; flex-wrap: wrap; row-gap: 8px;
+  }
+  body.page-company .company-nav,
+  body.page-company .head-nav {
+    order: 3; flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto;
+    -ms-overflow-style: none; scrollbar-width: none; padding-bottom: 2px;
+  }
+  body.page-company .company-nav::-webkit-scrollbar,
+  body.page-company .head-nav::-webkit-scrollbar { display: none; }
+  body.page-company .company-nav a,
+  body.page-company .head-nav a:not(.btn) { white-space: nowrap; }
+  body.page-company .company-head-doors { order: 2; margin-inline-start: auto; gap: 8px; }
+  body.page-company .site-head .btn,
+  body.page-company .site-head .btn-sm { width: auto; }
+  body.page-company .section:first-of-type { padding-top: 32px; }
+  body.page-company .section-head h1,
+  body.page-company .about-title { font-size: 36px; }
+  body.page-company .card,
+  body.page-company .cat-card,
+  body.page-company .pkg-card,
+  body.page-company .offer-card,
+  body.page-company .panel,
+  body.page-company .request-form { padding: 24px; }
+  body.page-company .band .btn,
+  body.page-company .doors .btn { width: 100%; }
+}
+
+/* ── the form pages: the reference centres the head above the card ────── */
+body.page-company .wrap.narrow > h1 {
+  text-align: center;
+  font-size: 36px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em;
+  margin: 0 0 12px; color: var(--zd-text);
+}
+body.page-company .wrap.narrow > p.lead {
+  text-align: center; max-width: 640px; margin: 0 auto 28px;
+  color: var(--zd-soft); font-size: 16px; line-height: 1.75;
+}
+@media (min-width: 640px) {
+  body.page-company .wrap.narrow > h1 { font-size: 60px; line-height: 1.15; }
+  body.page-company .wrap.narrow > p.lead { font-size: 18px; }
+}
+
+/* the pill above the about hero sits centred over the heading, as in the reference */
+body.page-company .about-kicker { display: flex; width: max-content; margin-inline: auto; }
+body.page-company .head-login { white-space: nowrap; }
+
+/* ── the founder photograph ──────────────────────────────────────────────
+ * The class sits on the image itself here, not on a wrapper, so the browser's
+ * default is the file's own 720x960: on a wide screen the card grew to 1134px
+ * and the column beside it was mostly empty ground. A portrait ratio, capped,
+ * with the picture cropped to it, keeps the block the size of what is in it. */
+body.page-company .founder-frame {
+  display: block;
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  margin: 0 auto 16px;
+}
