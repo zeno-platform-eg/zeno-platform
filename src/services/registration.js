@@ -151,8 +151,11 @@ async function submit(input, { req, locale = 'ar' } = {}) {
   }
 
   if (result.data.emailNormalized) {
-    const existingUser = db.get('SELECT id FROM users WHERE email_normalized = ?', [result.data.emailNormalized]);
-    if (existingUser) errors.email = { ar: 'فيه حساب مسجل بالبريد ده بالفعل. سجّل الدخول.', en: 'An account already exists for this email. Sign in instead.' };
+    // An existing account is not a reason to refuse a request: a person who
+    // already has one asks for another system with the same email, and approval
+    // attaches the new tenant to the account he holds. Only a second open
+    // request on the same email is refused, because that is the same request
+    // sent twice.
     const pending = db.get(
       "SELECT id FROM registration_requests WHERE email_normalized = ? AND status IN ('pending','info_requested')",
       [result.data.emailNormalized]
@@ -380,17 +383,49 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ownerEmailNormalized)) throw new Error('The owner email is not valid');
   const ownerName = validate.text(options.ownerName, { max: 120 }) || request.full_name;
 
+  // A person who already has an account is not a second person. The request is
+  // approved onto the account he holds: no second row in users, and his own
+  // password is left exactly as it is — nothing here writes over it, and no
+  // setup link is minted for him, because a setup link is a password change.
+  const existingUser = db.get('SELECT id, is_platform, status FROM users WHERE email_normalized = ?', [ownerEmailNormalized]);
+  const reusingAccount = Boolean(existingUser);
+
+  // One account, one system of each kind. If this person already owns a tenant
+  // of the system being approved, approving again would hand him a second
+  // workspace of the same kind with no way to tell them apart, so the approval
+  // stops and names the one he has. A different system is allowed: that is how a
+  // customer adds a second system to the account he already holds.
+  if (reusingAccount) {
+    const owned = db.all(
+      "SELECT t.id, t.name, t.slug, s.plan_id FROM tenants t LEFT JOIN subscriptions s ON s.tenant_id = t.id WHERE t.owner_user_id = ? AND t.status <> 'closed'",
+      [existingUser.id]
+    );
+    for (const row of owned) {
+      const ownedPlan = row.plan_id ? plans.getById(row.plan_id) : null;
+      const ownedSystem = ownedPlan ? accessLinks.family(ownedPlan.system) : '';
+      if (ownedSystem && ownedSystem === accessLinks.family(system)) {
+        const label = accessLinks.forSystem({ slug: row.slug, system: ownedSystem }).labelAr;
+        throw new Error(
+          `الحساب ده عنده ${label} بالفعل: «${row.name}» على /${row.slug}/app. مش بنعمل نظامين من نفس النوع على نفس الحساب — لو ده نظام مختلف، غيّر النظام المطلوب، أو استخدم حساب تاني للعميل.`
+        );
+      }
+    }
+  }
+
   const minLen = Number(settings.get('security.password_min_length', 10));
   let password = String(options.password || '');
   let generatedPassword = null;
-  if (!password) {
-    generatedPassword = security.generatePassword(14);
-    password = generatedPassword;
-  } else {
-    const problems = security.passwordProblems(password, { email: ownerEmail, name: ownerName, minLength: minLen });
-    if (problems.length) throw new Error(problems[0]);
+  let passwordHash = null;
+  if (!reusingAccount) {
+    if (!password) {
+      generatedPassword = security.generatePassword(14);
+      password = generatedPassword;
+    } else {
+      const problems = security.passwordProblems(password, { email: ownerEmail, name: ownerName, minLength: minLen });
+      if (problems.length) throw new Error(problems[0]);
+    }
+    passwordHash = await security.hashPassword(password);
   }
-  const passwordHash = await security.hashPassword(password);
 
   // Only a file this platform stored: the logo field arrives from a form, and a
   // form field must never become an arbitrary address on the customer's page.
@@ -423,19 +458,18 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
 
   const now = new Date().toISOString();
   const tenantId = security.randomId('tnt');
-  const userId = security.randomId('usr');
+  const userId = reusingAccount ? existingUser.id : security.randomId('usr');
   const slug = slugFor({ typed: options.slug, storeName });
   const access = accessLinks.forSystem({ slug, system });
 
-  const existingUser = db.get('SELECT * FROM users WHERE email_normalized = ?', [ownerEmailNormalized]);
-  if (existingUser) throw new Error('A user with this email already exists');
-
   db.tx(() => {
-    db.run(
-      `INSERT INTO users (id, email, email_normalized, phone, full_name, password_hash, status, is_platform, locale, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'active', 0, 'ar', ?, ?)`,
-      [userId, ownerEmail, ownerEmailNormalized, request.phone, ownerName, passwordHash, now, now]
-    );
+    if (!reusingAccount) {
+      db.run(
+        `INSERT INTO users (id, email, email_normalized, phone, full_name, password_hash, status, is_platform, locale, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'active', 0, 'ar', ?, ?)`,
+        [userId, ownerEmail, ownerEmailNormalized, request.phone, ownerName, passwordHash, now, now]
+      );
+    }
     db.run(
       `INSERT INTO tenants (id, slug, name, status, business_activity, business_description, country, city, owner_user_id, access_url, created_at, activated_at, updated_at)
        VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -528,8 +562,8 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
     // the approval stands; a missing link is repaired the next time he registers
   }
 
-  const setup = tokens.create(userId, 'account_setup', { ttlHours: 72, createdBy: actor ? actor.id : null });
-  const setupUrl = `${config.publicBaseUrl}/set-password?token=${setup.token}`;
+  const setup = reusingAccount ? null : tokens.create(userId, 'account_setup', { ttlHours: 72, createdBy: actor ? actor.id : null });
+  const setupUrl = setup ? `${config.publicBaseUrl}/set-password?token=${setup.token}` : null;
 
   notifications.notify({
     userId,
@@ -576,7 +610,7 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
     entityType: 'registration_request',
     entityId: requestId,
     tenantId,
-    meta: { tenantId, userId, plan: plan.code, system, accessUrl: access.url, trial: mode === 'trial' ? trialDays : mode, trialOverride: trialBlocked && trialBlocked.overridden }
+    meta: { tenantId, userId, plan: plan.code, system, accessUrl: access.url, trial: mode === 'trial' ? trialDays : mode, trialOverride: trialBlocked && trialBlocked.overridden, existingAccount: reusingAccount }
   });
 
   return {
@@ -591,6 +625,10 @@ async function approve({ requestId, actor = null, req = null, options = {} }) {
     accessLabelAr: access.labelAr,
     accessLabelEn: access.labelEn,
     setupUrl,
+    // True when the request was approved onto an account that already existed:
+    // there is no new password and no setup link, and the person signs in with
+    // the account he already has.
+    existingAccount: reusingAccount,
     // Returned once, to the Founder: it is never stored in the clear.
     password: generatedPassword,
     plan: plan.code,
