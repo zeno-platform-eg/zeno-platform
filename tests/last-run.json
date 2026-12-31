@@ -1,9 +1,18 @@
 {
-  "ran_at": "2026-12-28T17:11:10.366Z",
-  "total": 301,
-  "passed": 301,
+  "ran_at": "2026-12-31T21:37:11.899Z",
+  "total": 410,
+  "passed": 410,
   "failed": 0,
   "suites": [
+    {
+      "suite": "Migrations",
+      "tests": [
+        {
+          "name": "a migration numbered below one already applied is refused, not run",
+          "ok": true
+        }
+      ]
+    },
     {
       "suite": "Public pages",
       "tests": [
@@ -16,7 +25,7 @@
           "ok": true
         },
         {
-          "name": "no page renders the founder name in Arabic",
+          "name": "every public page names the founder with his title and never bare",
           "ok": true
         },
         {
@@ -29,6 +38,63 @@
         },
         {
           "name": "security headers are set",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Company platform — the showcase",
+      "tests": [
+        {
+          "name": "every showcase page answers, in Arabic, right to left",
+          "ok": true
+        },
+        {
+          "name": "the showcase renders its rows from the database, not from the template",
+          "ok": true
+        },
+        {
+          "name": "every link on the showcase opens a real page",
+          "ok": true
+        },
+        {
+          "name": "a live product is sold through the registration door that already exists",
+          "ok": true
+        },
+        {
+          "name": "a product that is not built cannot be bought",
+          "ok": true
+        },
+        {
+          "name": "every category carries both doors: what is ready, and the request",
+          "ok": true
+        },
+        {
+          "name": "the discovery record never presents a hypothesis as a proven fact",
+          "ok": true
+        },
+        {
+          "name": "the request form is protected: a token, a phone, and a description",
+          "ok": true
+        },
+        {
+          "name": "a filled honeypot is answered without writing anything",
+          "ok": true
+        },
+        {
+          "name": "one phone cannot fill the form all day",
+          "ok": true
+        },
+        {
+          "name": "the Founder reads the request in Control and moves it along",
+          "ok": true
+        },
+        {
+          "name": "the showcase carries no inline style, no violet, and no founder photo outside /about",
+          "ok": true
+        },
+        {
+          "name": "the showcase speaks English when asked, left to right",
           "ok": true
         }
       ]
@@ -87,6 +153,10 @@
       "suite": "Approval and tenant creation",
       "tests": [
         {
+          "name": "the Founder types the link name himself, and it wins when he fills it",
+          "ok": true
+        },
+        {
           "name": "approving a request creates the tenant, owner, subscription and branding",
           "ok": true
         },
@@ -126,6 +196,52 @@
         },
         {
           "name": "a tenant user cannot reach platform administration",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "the shared stylesheet bundle is newer than its sources",
+      "tests": [
+        {
+          "name": "the bundle matches its sources byte for byte, so it can never be quietly older",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "a signed assertion carries the identity, and the checks still run",
+      "tests": [
+        {
+          "name": "a live assertion answers without the second read, and the database path still answers without one",
+          "ok": true
+        },
+        {
+          "name": "a revoked session is refused even when it holds a valid assertion",
+          "ok": true
+        },
+        {
+          "name": "a membership switched off is refused even when the session holds a valid assertion",
+          "ok": true
+        },
+        {
+          "name": "a closed tenant is refused even when the session holds a valid assertion",
+          "ok": true
+        },
+        {
+          "name": "an assertion minted for one cookie does not authenticate another",
+          "ok": true
+        },
+        {
+          "name": "an expired assertion is ignored and the database path answers",
+          "ok": true
+        },
+        {
+          "name": "a brand setting saved in this process is read back on the next read, not five seconds later",
+          "ok": true
+        },
+        {
+          "name": "a courier session is still checked, assertion or not",
           "ok": true
         },
         {
@@ -192,6 +308,18 @@
           "ok": true
         },
         {
+          "name": "the Founder changes a client plan from the tenant page, and the screen says what it costs",
+          "ok": true
+        },
+        {
+          "name": "a member switched back on counts against the plan, like one added",
+          "ok": true
+        },
+        {
+          "name": "the member screen opens, the role saves, and removing a member ends his access",
+          "ok": true
+        },
+        {
           "name": "the platform staff role cannot manage platform settings",
           "ok": true
         }
@@ -202,6 +330,22 @@
       "tests": [
         {
           "name": "a price change is audited and does not rewrite existing subscriptions",
+          "ok": true
+        },
+        {
+          "name": "a merchant reads his own package against the one above it",
+          "ok": true
+        },
+        {
+          "name": "the plan limits screen and the catalogue both answer",
+          "ok": true
+        },
+        {
+          "name": "a limit changed on a plan is read back on the very next ask",
+          "ok": true
+        },
+        {
+          "name": "one tenant is never answered with another tenant plan",
           "ok": true
         },
         {
@@ -256,7 +400,11 @@
           "ok": true
         },
         {
-          "name": "registration is rate limited per IP",
+          "name": "registration is rate limited per email address, at the third request",
+          "ok": true
+        },
+        {
+          "name": "the per-IP ceiling refuses a flood without refusing a shared address",
           "ok": true
         },
         {
@@ -370,6 +518,10 @@
         {
           "name": "the tenant billing page lists invoices and plan changes",
           "ok": true
+        },
+        {
+          "name": "the Founder types the length and the amount, at approval and after it, and the client reads them",
+          "ok": true
         }
       ]
     },
@@ -451,6 +603,38 @@
           "ok": true
         },
         {
+          "name": "the colours a merchant saves reach the shop and the panel",
+          "ok": true
+        },
+        {
+          "name": "a white or pale primary still gives the shop a readable price",
+          "ok": true
+        },
+        {
+          "name": "an accent too dark for the panel is lifted, and his stored value is untouched",
+          "ok": true
+        },
+        {
+          "name": "the impersonation bar carries an ink that reads on its own colour",
+          "ok": true
+        },
+        {
+          "name": "a tenant with no store keeps his company identity in the panel",
+          "ok": true
+        },
+        {
+          "name": "a switch posted as the string \"0\" turns the thing off",
+          "ok": true
+        },
+        {
+          "name": "a logo uploaded on the identity screen is applied without a second save",
+          "ok": true
+        },
+        {
+          "name": "the ink written on a merchant colour stays readable",
+          "ok": true
+        },
+        {
           "name": "a product without a cost price is refused",
           "ok": true
         },
@@ -521,6 +705,14 @@
           "ok": true
         },
         {
+          "name": "a part-paid parcel is its own queue with its own remainder",
+          "ok": true
+        },
+        {
+          "name": "the assignment desk scans parcels and hands the whole run over at once",
+          "ok": true
+        },
+        {
           "name": "delivering the shipment delivers the order",
           "ok": true
         },
@@ -547,6 +739,10 @@
         },
         {
           "name": "a ship-only tenant can open the shipping desk",
+          "ok": true
+        },
+        {
+          "name": "the shipping entry plan can dispatch: couriers belong to it",
           "ok": true
         },
         {
@@ -653,6 +849,10 @@
         },
         {
           "name": "a downgrade is scheduled, keeps the modules until it lands, then suspends them without touching data",
+          "ok": true
+        },
+        {
+          "name": "a change that lands now closes the modules the new plan does not carry",
           "ok": true
         },
         {
@@ -856,6 +1056,34 @@
           "ok": true
         },
         {
+          "name": "a carrier with no sandbox is stored as production, whatever the form posts",
+          "ok": true
+        },
+        {
+          "name": "a new connection is production unless the sandbox is asked for on purpose",
+          "ok": true
+        },
+        {
+          "name": "changing the environment drops a green connection until the new pair is tested",
+          "ok": true
+        },
+        {
+          "name": "the card shows its environment and offers a choice only where one exists",
+          "ok": true
+        },
+        {
+          "name": "a sandbox key is accepted on the sandbox host, and the same pair on production is not connected",
+          "ok": true
+        },
+        {
+          "name": "changing the district keeps a working connection, and a new key clears it",
+          "ok": true
+        },
+        {
+          "name": "the Bosta adapter speaks Bosta’s own endpoints and payload shape",
+          "ok": true
+        },
+        {
           "name": "a shipment cannot be created at the carrier before a real call has succeeded",
           "ok": true
         },
@@ -889,6 +1117,10 @@
           "ok": true
         },
         {
+          "name": "a carrier with no webhook API gets an address and a one-time secret, and a wrong header is refused",
+          "ok": true
+        },
+        {
           "name": "a signed webhook moves the shipment and stores the raw payload",
           "ok": true
         },
@@ -910,6 +1142,101 @@
         },
         {
           "name": "the carrier's documented status names all map to a ZENO state",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Shipment intake",
+      "tests": [
+        {
+          "name": "the desk offers a new-shipment form and a spreadsheet import",
+          "ok": true
+        },
+        {
+          "name": "a walk-in parcel becomes an order and a shipment the rest of the system reads",
+          "ok": true
+        },
+        {
+          "name": "a parcel with no name or phone is refused and nothing is written",
+          "ok": true
+        },
+        {
+          "name": "a write without the form token is refused",
+          "ok": true
+        },
+        {
+          "name": "the day's list imports from a CSV, and a bad row is reported instead of stopping the batch",
+          "ok": true
+        },
+        {
+          "name": "the same list imports from an Excel file",
+          "ok": true
+        },
+        {
+          "name": "the desk is closed to an account with no shipping permission",
+          "ok": true
+        },
+        {
+          "name": "a parcel the desk took in is not counted as the shop's own sale",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Waybills",
+      "tests": [
+        {
+          "name": "the waybill is the shipping company's own paper, and carries what a courier reads",
+          "ok": true
+        },
+        {
+          "name": "the thermal label is the same parcel in a 100 × 150 mm shape",
+          "ok": true
+        },
+        {
+          "name": "a whole run prints in one document, one waybill per sheet",
+          "ok": true
+        },
+        {
+          "name": "a run with nothing chosen says so instead of printing an empty page",
+          "ok": true
+        },
+        {
+          "name": "another company's parcel is not printable",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "Merchant to shipping handoff",
+      "tests": [
+        {
+          "name": "a shipping company exists to hand a parcel to",
+          "ok": true
+        },
+        {
+          "name": "a merchant hands a prepared order to the company, and it leaves his database as one row on the platform",
+          "ok": true
+        },
+        {
+          "name": "the parcel shows up in the shipping desk, and taking it in writes it in the company database",
+          "ok": true
+        },
+        {
+          "name": "a second accept of the same handoff is refused instead of writing a second parcel",
+          "ok": true
+        },
+        {
+          "name": "a refusal needs a reason, keeps the reason, and deletes nothing on either side",
+          "ok": true
+        },
+        {
+          "name": "another company cannot take or refuse a handoff that is not addressed to it",
+          "ok": true
+        },
+        {
+          "name": "the merchant is left holding exactly the modules he had before this suite",
           "ok": true
         }
       ]
@@ -1116,6 +1443,26 @@
           "ok": true
         },
         {
+          "name": "an order written for an area carries that zone's price, and the policy default when it has none",
+          "ok": true
+        },
+        {
+          "name": "the policy sets the default numbers, when a courier earns, and an office status of its own",
+          "ok": true
+        },
+        {
+          "name": "the money accounts are the books, and a withdrawal moves money only when it is approved",
+          "ok": true
+        },
+        {
+          "name": "the courier day sheet counts the parcels, and the cash he handed over decides the difference",
+          "ok": true
+        },
+        {
+          "name": "a rep switched on counts against the plan, like one added",
+          "ok": true
+        },
+        {
           "name": "the merchant sets the courier sign-in, and the PIN is stored hashed",
           "ok": true
         },
@@ -1278,6 +1625,51 @@
       ]
     },
     {
+      "suite": "An address that is not there",
+      "tests": [
+        {
+          "name": "an Arabic company name becomes a readable address instead of a random one",
+          "ok": true
+        },
+        {
+          "name": "a latin company name keeps the address it has always had",
+          "ok": true
+        },
+        {
+          "name": "a name already taken gets a suffix rather than a collision",
+          "ok": true
+        },
+        {
+          "name": "a store address that does not exist is not the platform 404",
+          "ok": true
+        },
+        {
+          "name": "a tenant path under a slug nobody owns is not the platform 404 either",
+          "ok": true
+        },
+        {
+          "name": "an unknown path under a real store stays that store's page, with its name on it",
+          "ok": true
+        },
+        {
+          "name": "an unknown path under a real tenant workspace is that tenant's page",
+          "ok": true
+        },
+        {
+          "name": "the shop header carries the door into the client's own sign-in",
+          "ok": true
+        },
+        {
+          "name": "the shop door points at the tenant's address, not the shop's own slug",
+          "ok": true
+        },
+        {
+          "name": "the shop door and the copyable link on the tenant page are the same path",
+          "ok": true
+        }
+      ]
+    },
+    {
       "suite": "The admin screens",
       "tests": [
         {
@@ -1343,7 +1735,11 @@
           "ok": true
         },
         {
-          "name": "the router says where a tenant lives, and changes its mind only on a verified project",
+          "name": "the router says where a tenant lives, and changes its mind only on an attached project",
+          "ok": true
+        },
+        {
+          "name": "the router refuses a statement that straddles the line instead of running it where it cannot work",
           "ok": true
         },
         {
@@ -1408,6 +1804,91 @@
         },
         {
           "name": "a project that really answers is marked verified, and still nothing is switched",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "suite": "One press on Supabase",
+      "tests": [
+        {
+          "name": "the app credentials are stored encrypted and the secret is never returned",
+          "ok": true
+        },
+        {
+          "name": "the button builds a real authorize URL with PKCE and our callback",
+          "ok": true
+        },
+        {
+          "name": "a state nobody issued is refused",
+          "ok": true
+        },
+        {
+          "name": "a callback from a different person, and from a different session, is refused",
+          "ok": true
+        },
+        {
+          "name": "a state is single use: the second arrival is refused",
+          "ok": true
+        },
+        {
+          "name": "an expired state is refused",
+          "ok": true
+        },
+        {
+          "name": "a state belonging to another tenant is refused, never redirected into it",
+          "ok": true
+        },
+        {
+          "name": "the whole press works: token, project, key, role, schema, copy, switch",
+          "ok": true
+        },
+        {
+          "name": "a refusal from Supabase leaves the tenant where he was and says so in Arabic",
+          "ok": true
+        },
+        {
+          "name": "the whole press works through the real routes, not just the service",
+          "ok": true
+        },
+        {
+          "name": "«دخول كالعميل» carries the client's identity, says so, and comes back to Control",
+          "ok": true
+        },
+        {
+          "name": "the impersonation bar takes its own space, and the sidebar starts below it",
+          "ok": true
+        },
+        {
+          "name": "the pooler list is read as a list, and session mode wins over transaction mode",
+          "ok": true
+        },
+        {
+          "name": "the connection string goes through the pooler when the project reports one",
+          "ok": true
+        },
+        {
+          "name": "detaching refuses while the project holds rows the platform does not, and names them",
+          "ok": true
+        },
+        {
+          "name": "bringing the rows back and detaching puts the tenant on the platform database again",
+          "ok": true
+        },
+        {
+          "name": "a link with nothing left behind detaches on the first press, without the copy",
+          "ok": true
+        },
+        {
+          "name": "a table of his that carries one of our names but no tenant_id is skipped, not fatal",
+          "ok": true
+        },
+        {
+          "name": "a tenant with nothing linked has nothing to detach",
+          "ok": true
+        },
+        {
+          "name": "without the app configured, the button says so instead of failing mid-flow",
           "ok": true
         }
       ]

@@ -23,7 +23,9 @@ POS EGP 299 a month or EGP 3,000 once, restaurants held by Foodics at EGP 2,849.
 a carrier collected, what it deducted, and what never arrived.
 
 **The bet.** Online sellers; product one is cash-on-delivery reconciliation and
-dispute recovery (`opp_cod`).
+dispute recovery (`opp_cod`), with four more products sequenced behind it
+(`opp_dispatch`, `opp_returns`, `opp_einvoice`, `opp_advance`) and one segment
+dropped with its reason recorded (`opp_tutoring`).
 
 **What we could not verify.** The founder's actual merchant count, and real loss
 figures from named merchants. Both are recorded as open in the opportunity row.
@@ -32,6 +34,14 @@ figures from named merchants. Both are recorded as open in the opportunity row.
 `verified`: that word is kept for a problem confirmed in client interviews, and no
 interviews are recorded yet.
 
-**Sources.** One row (`src_day1`). The per-vendor URLs are missing because the
-report file was not on the build machine; it needs re-supplying before this entry
-can carry its citations.
+**Sources.** 27 rows in `company_sources`, each with its URL, publisher and the
+date it was read: CAPMAS's sixth economic census, the MCIT/CAPMAS e-commerce
+survey, ShopRank's store counts, Cloumerce's own COD note and pricing page,
+Ordex's settlement page, the carrier and POS price pages, ETA Decision 361/2025,
+and the three Reddit threads (marked as search excerpts, because Reddit blocked a
+full fetch).
+
+**Recorded as open, not as findings.** Four gaps sit in `company_research_gaps`:
+the merchant count, the real COD leak, seller complaints at scale in Facebook
+groups, and the authority text behind the EGP 250,000 threshold and the EGP 1,000
+penalty (vendor blogs, not the authority page).

@@ -13,6 +13,7 @@ what the test suite must show; nothing is done because a page exists.
 | A4 | The request door | `/quote`, `/consultation`, `/contact`, `POST`, `/thanks` | a real post writes one row; a bad post writes none; 429 after four from one phone |
 | A5 | The Founder's inbox | `/control/leads`, `/control/leads/:id`, status change | the reference appears in the inbox; the change is audited |
 | A6 | The product door rule | `productDoor()` | live product links `/register?system=`; unbuilt product links `/quote?product=` and never `/register` |
+| A9 | **Next run, first job**: the visual pass, seen in a browser | the ten references' language on the showcase home, product and category pages: lit hero panel, real gauges fed by the database, device framing | a screenshot of each surface, reviewed before it is called done; the numbers on it match the tables |
 | A7 | **Not done, deliberately**: the company home at `/` | — | the showcase home is `/categories` today; swapping `/` changes what a merchant lands on, so it waits for his word |
 | A8 | **Not done, blocked on him**: blog and case studies | — | needs his words and real clients; no invented articles or results |
 
@@ -32,7 +33,7 @@ what the test suite must show; nothing is done because a page exists.
 | C1 | Research schema | migrations 085–086: product types, shapes, sources, competitors, opportunities, shape checks | migrate on empty DB; the seeded opportunity has 6 shape rows |
 | C2 | The gate | `ready_for_development` computed, never typed | an opportunity without a shape decision and a founder approval cannot reach `approved` |
 | C3 | Control research screens | list + detail for opportunities, competitors, sources | create → read → edit round trip over HTTP |
-| C4 | Re-supply the day-one report file | `company_sources` rows per vendor with URLs | the source count per competitor is > 0 |
+| C4 | ~~Re-supply the day-one report file~~ **done** | 27 source rows with URLs (migration 087) | every competitor carries a `source_id`, and the four gaps are rows in `company_research_gaps` |
 | C5 | The eleven reports | one view per product type plus the database view, all over the same rows | each report's totals equal the table totals for that type |
 | C6 | Export | CSV and XLSX from the same rows (the repo already ships `exceljs`) | a downloaded file parses back to the same row count |
 

@@ -25,12 +25,15 @@ layer — the showcase, the request door, the research schema — is new on bran
 3. `084_company_leads_permissions.sql` — `control.leads.view` / `.manage`.
 4. `085_company_research.sql` — the research gate: product types (the ten he
    named), solution shapes, sources, competitors, opportunities, shape checks.
-5. `086_company_research_seed.sql` — day one of the research database, from the
-   31 December market pass.
-6. `src/services/company.js`, `src/api/companyEndpoints.js`,
+5. `086_company_research_seed.sql` — the first cut of day one, with a placeholder
+   source row.
+6. `087_research_from_day_one.sql` — day one rebuilt from the real report: 27
+   sources with URLs, 11 competitors with their prices, 6 opportunities (5 to
+   build, 1 dropped with its reason), 14 shape comparisons, and 4 open gaps.
+7. `src/services/company.js`, `src/api/companyEndpoints.js`,
    `src/routes/company.js`, `src/views/company.js`, `src/public/company.css`.
-7. Control: `/control/leads` inbox, lead detail, status change (audited).
-8. 13 new tests covering the pages, the doors, the forms, the pipeline and the
+8. Control: `/control/leads` inbox, lead detail, status change (audited).
+9. 13 new tests covering the pages, the doors, the forms, the pipeline and the
    identity rules.
 
 ## Decisions taken (and why)
@@ -60,10 +63,24 @@ layer — the showcase, the request door, the research schema — is new on bran
    everywhere.)
 2. Does `/` become the company showcase, with the merchant landing moved to
    `/systems`?
-3. The day-one research report file was not on the build machine. It is needed to
-   add one source row per vendor with its URL.
-4. Blog and case studies: when he supplies the words and the clients, the tables
+3. Blog and case studies: when he supplies the words and the clients, the tables
    and pages follow the same pattern as the rest of the showcase.
+4. The four research gaps in `company_research_gaps` are his to close: the
+   merchant count, the real COD leak, the Facebook-group complaints, and the
+   authority text behind the e-invoicing threshold.
+
+## A finding about the test harness (fixed)
+
+Four existing suites failed whenever the company suite ran before them, and
+passed when it ran last. The cause was not the application: `?lang=en` writes a
+one-year `zeno_lang` cookie on the client that asks, and the company suite asked
+on the shared client, so every page any later suite opened rendered English and
+its Arabic assertions missed. The suite now asks on a visitor of its own, and a
+test asserts that one visitor's language choice does not leak to another. The
+company suite runs early again, and the whole run is 410/410 from that position.
+
+The lesson worth keeping: a suite that shares one HTTP client shares its cookies.
+Any test that sets a preference must own its client.
 
 ## How to run it
 

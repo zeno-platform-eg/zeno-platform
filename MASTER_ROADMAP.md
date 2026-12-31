@@ -10,7 +10,7 @@ live in `docs/company-platform/tasks.md`; this file is the order and the state.
 | 3 | Site map, UX, database design | **done for the showcase**; the rest follows the tasks file |
 | 4 | The public site and identity | **done**: 11 showcase pages, 3 request pages, the reference page, Control inbox; 13 tests. Not done: the company home at `/`, blog, case studies |
 | 5 | Accounts, permissions, isolation | **partly**: permissions for leads exist; content editing and the approval-time link are next (B1–B4) |
-| 6 | Discovery centre and research | **schema done** (085–086), public record done; Control screens, the eleven reports and export are next (C1–C6) |
+| 6 | Discovery centre and research | **schema and day-one data done** (085–087: 27 sources, 11 competitors, 6 opportunities, 14 shape comparisons, 4 open gaps), public record done; Control screens, the eleven reports and export are next (C3–C6) |
 | 7 | Product catalogue | **public side done**; Control-side product management next (D1) |
 | 8 | CRM, requests, projects | **requests done**; pipeline, projects, quote PDFs next (D2–D4) |
 | 9 | Client portal, subscriptions, billing | reuses the shipped subscription engine; the portal page is next (E1–E2) |

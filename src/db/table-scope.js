@@ -61,7 +61,8 @@ const PLATFORM = [
   // opportunities and the comparison that decides a shape. All platform records,
   // none of them a merchant's trading.
   'company_product_types', 'company_solution_shapes', 'company_sources',
-  'company_competitors', 'company_opportunities', 'company_shape_checks'
+  'company_competitors', 'company_opportunities', 'company_shape_checks',
+  'company_research_gaps'
 ];
 
 const TENANT = [
